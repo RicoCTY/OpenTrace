@@ -50,11 +50,13 @@ public struct CapsuleSearchField: View {
     var placeholder: String
     var accessory: String?
     var onTap: (() -> Void)?
-    public init(text: Binding<String>, placeholder: String, accessory: String? = nil, onTap: (() -> Void)? = nil) {
+    var onSubmit: (() -> Void)?
+    public init(text: Binding<String>, placeholder: String, accessory: String? = nil, onTap: (() -> Void)? = nil, onSubmit: (() -> Void)? = nil) {
         _text = text
         self.placeholder = placeholder
         self.accessory = accessory
         self.onTap = onTap
+        self.onSubmit = onSubmit
     }
     public var body: some View {
         HStack(spacing: 8) {
@@ -62,6 +64,8 @@ public struct CapsuleSearchField: View {
             TextField(placeholder, text: $text)
                 .font(.body)
                 .disabled(onTap != nil)
+                .submitLabel(.search)
+                .onSubmit { onSubmit?() }
             if let accessory {
                 Text(accessory)
                     .font(.subheadline.weight(.semibold))

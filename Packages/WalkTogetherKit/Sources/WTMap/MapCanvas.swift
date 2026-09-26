@@ -11,8 +11,14 @@ public final class MapState {
     public var showCooling = false
     public var visitedCells: Set<String> = []
     public var panelHeight: CGFloat = 220
+    public var focusToken = 0
     public init(region: MKCoordinateRegion = MapState.hongKong) {
         self.region = region
+    }
+
+    public func show(_ region: MKCoordinateRegion) {
+        self.region = region
+        focusToken += 1
     }
     public static let hongKong = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 22.33, longitude: 114.16),
@@ -73,6 +79,10 @@ public struct MapCanvas: UIViewRepresentable {
         context.coordinator.state = state
         context.coordinator.onSelect = onSelect
         map.layoutMargins.bottom = state.panelHeight
+        if context.coordinator.appliedFocus != state.focusToken {
+            context.coordinator.appliedFocus = state.focusToken
+            map.setRegion(state.region, animated: true)
+        }
         let existing = map.annotations.compactMap { $0 as? PinAnnotation }
         let ids = Set(pins.map(\.id))
         for annotation in existing where !ids.contains(annotation.pinID) {
@@ -109,10 +119,12 @@ final class PinAnnotation: NSObject, MKAnnotation {
 public final class MapCoordinator: NSObject, MKMapViewDelegate {
     var state: MapState
     var onSelect: (String?) -> Void
+    var appliedFocus: Int
     private var regionWork: DispatchWorkItem?
     init(state: MapState, onSelect: @escaping (String?) -> Void) {
         self.state = state
         self.onSelect = onSelect
+        appliedFocus = state.focusToken
     }
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
         regionWork?.cancel()

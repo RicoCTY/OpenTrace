@@ -1,19 +1,34 @@
+import AVFoundation
+import MapKit
+import Speech
 import SwiftUI
 import WTCore
 import WTDesignSystem
+import WTMap
+
+private let voiceButtonColor = Color(hex: 0x0B2F8F)
 
 struct HomeScreen: View {
     var name: String
     var plans: [Itinerary]
-    var weatherText: String
-    var explored: Double
+    @Binding var searchNotice: String
     var onOpenPlan: () -> Void
     var onExplore: () -> Void
     var onRoutes: () -> Void
     var onAccount: () -> Void
+    var onSearch: (String) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @State private var shown = false
+    @State private var prompt = ""
+    @State private var invitation = 0
+    @State private var showSearch = false
+    @State private var voice = RouteVoiceInput()
+
+    private var asksInChinese: Bool {
+        locale.language.languageCode == .chinese
+    }
 
     private var calendar: Calendar { Calendar.current }
     private var upcoming: [Itinerary] {
@@ -37,6 +52,19 @@ struct HomeScreen: View {
         }
         .background(Theme.background)
         .onAppear { shown = true }
+        .onDisappear { voice.stop() }
+        .fullScreenCover(isPresented: $showSearch) {
+            PlaceSearchPage(
+                text: $prompt,
+                suggestions: invitations,
+                notice: searchNotice,
+                voice: voice,
+                asksInChinese: asksInChinese,
+                reduceMotion: reduceMotion,
+                onPick: { pick($0) },
+                onClose: { showSearch = false }
+            )
+        }
     }
 
     private var header: some View {
@@ -74,83 +102,152 @@ struct HomeScreen: View {
     }
 
     private var placeCard: some View {
-        ZStack(alignment: .topLeading) {
-            LinearGradient(
-                colors: [Color(hex: 0x16324F), Color(hex: 0x1A5CFF), Color(hex: 0x7AA2FF)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        Button {
+            showSearch = true
+        } label: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Current place")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.82))
-                HStack(spacing: 4) {
-                    Text("Central · Hong Kong")
-                        .font(.title2.bold())
-                        .foregroundStyle(.white)
-                    Image(systemName: "chevron.right")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
-                }
-                Text("\(Int((explored * 100).rounded()))% walked · \(weatherText)")
+                Text(asksInChinese ? "今日想去哪裏玩？" : "Where do you want to go?")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(asksInChinese ? "我陪你走。" : "I'll walk with you.")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(.white.opacity(0.92))
             }
             .padding(18)
-            .padding(.trailing, 72)
-
-            HStack {
-                Spacer()
-                Button(action: onOpenPlan) {
-                    Image(systemName: "sparkles")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.black)
-                        .frame(width: 52, height: 52)
-                        .background(Color(hex: 0xB6F25C), in: Circle())
-                }
-                .buttonStyle(SoftPress())
-                .accessibilityLabel("Plan a walk")
-                .padding(.trailing, 16)
+            .padding(.trailing, 120)
+            .frame(maxWidth: .infinity, minHeight: 176, alignment: .topLeading)
+            .background(alignment: .trailing) {
+                Image("HomeAsk", bundle: .main)
+                    .resizable()
+                    .scaledToFill()
+                    .accessibilityHidden(true)
             }
-            .frame(maxHeight: .infinity, alignment: .center)
-            .padding(.bottom, 18)
+            .background(Color(hex: 0x1A5CFF))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
-        .frame(height: 156)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .onTapGesture(perform: onExplore)
-        .accessibilityElement(children: .contain)
+        .buttonStyle(SoftPress())
+        .accessibilityLabel(asksInChinese ? "今日想去哪裏玩？我陪你走。" : "Where do you want to go? I'll walk with you.")
+        .accessibilityHint(asksInChinese ? "打開搜尋" : "Opens search")
+    }
+
+    private var invitations: [String] {
+        if asksInChinese {
+            ["東涌餐廳", "旺角", "銅鑼灣", "維港"]
+        } else {
+            ["Tung Chung restaurant", "Mong Kok", "Causeway Bay", "Victoria Harbour"]
+        }
+    }
+
+    private var fieldPrompt: String {
+        if voice.isListening { return asksInChinese ? "聽緊…" : "Listening…" }
+        switch voice.notice {
+        case .permission: return asksInChinese ? "請允許麥克風" : "Allow the microphone"
+        case .unavailable: return asksInChinese ? "而家未能用語音" : "Voice isn't available"
+        case nil: return invitations[invitation % invitations.count]
+        }
     }
 
     private var searchBar: some View {
         HStack(spacing: 10) {
-            Button(action: onExplore) {
+            Button {
+                showSearch = true
+            } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
-                    Text("Where to walk")
+                        .accessibilityHidden(true)
+                    Text(prompt.isEmpty ? fieldPrompt : prompt)
                         .font(.body)
-                        .foregroundStyle(Theme.textSecondary)
-                    Spacer(minLength: 8)
+                        .foregroundStyle(prompt.isEmpty ? Theme.textSecondary : Theme.textPrimary)
+                        .lineLimit(1)
+                        .id(fieldPrompt)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .background(Theme.surfaceElevated, in: Capsule())
+                .overlay { searchGlow }
             }
-            .buttonStyle(SoftPress())
-            .accessibilityLabel("Search where to walk")
+            .buttonStyle(.plain)
+            .accessibilityLabel(asksInChinese ? "搜尋地方" : "Search a place")
+            .task(id: reduceMotion) { await cycleInvitations() }
 
-            Button(action: onOpenPlan) {
-                Image(systemName: "line.3.horizontal.decrease")
+            Button(action: voice.toggle) {
+                Image(systemName: voice.isListening ? "stop.fill" : "mic.fill")
                     .font(.body.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 54, height: 54)
-                    .background(.black, in: Circle())
+                    .background(voiceButtonColor, in: Circle())
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.pulse, options: .repeating, isActive: voice.isListening && !reduceMotion)
             }
             .buttonStyle(SoftPress())
-            .accessibilityLabel("Plan filters")
+            .accessibilityLabel(voice.isListening
+                ? (asksInChinese ? "停止語音" : "Stop voice input")
+                : (asksInChinese ? "語音輸入" : "Voice input"))
         }
         .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
+        .overlay(alignment: .bottomLeading) {
+            if !searchNotice.isEmpty {
+                Text(searchNotice)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.danger)
+                    .padding(.leading, 18)
+                    .offset(y: 22)
+            }
+        }
+        .onChange(of: voice.transcript) { _, text in
+            guard !text.isEmpty else { return }
+            prompt = text
+        }
+        .onChange(of: voice.completion) { _, _ in
+            let text = voice.completedTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return }
+            pick(text)
+        }
+    }
+
+    private func pick(_ raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        prompt = text
+        voice.stop()
+        showSearch = false
+        onSearch(text)
+    }
+
+    private var searchGlow: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
+            let turn = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
+            Capsule()
+                .strokeBorder(
+                    AngularGradient(
+                        colors: [
+                            Color(hex: 0x1A5CFF),
+                            Color(hex: 0x7EC8FF),
+                            Color.white,
+                            Color(hex: 0x1A5CFF),
+                        ],
+                        center: .center,
+                        angle: .degrees(turn * 360)
+                    ),
+                    lineWidth: 1.5
+                )
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func cycleInvitations() async {
+        guard !reduceMotion else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3.2))
+            guard !Task.isCancelled, prompt.isEmpty, !voice.isListening, !showSearch else { continue }
+            withAnimation(.easeInOut(duration: 0.45)) {
+                invitation = (invitation + 1) % invitations.count
+            }
+        }
     }
 
     private var shortcuts: some View {
@@ -350,5 +447,404 @@ private extension View {
         opacity(shown || reduceMotion ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : 14)
             .animation(reduceMotion ? nil : .spring(duration: 0.48).delay(Double(index) * 0.06), value: shown)
+    }
+}
+
+private struct PlaceSearchPage: View {
+    @Binding var text: String
+    var suggestions: [String]
+    var notice: String
+    var voice: RouteVoiceInput
+    var asksInChinese: Bool
+    var reduceMotion: Bool
+    var onPick: (String) -> Void
+    var onClose: () -> Void
+    @State private var completer = PlaceCompleter()
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 10) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .accessibilityHidden(true)
+                        KeyboardSearchField(
+                            text: $text,
+                            placeholder: asksInChinese ? "搜尋地方" : "Search a place",
+                            onSubmit: { onPick(text) }
+                        )
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(Theme.surface, in: Capsule())
+
+                    Button(action: voice.toggle) {
+                        Image(systemName: voice.isListening ? "stop.fill" : "mic.fill")
+                            .font(.body.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 54, height: 54)
+                            .background(voiceButtonColor, in: Circle())
+                            .symbolEffect(.pulse, options: .repeating, isActive: voice.isListening && !reduceMotion)
+                    }
+                    .buttonStyle(SoftPress())
+                    .accessibilityLabel(voice.isListening
+                        ? (asksInChinese ? "停止語音" : "Stop voice input")
+                        : (asksInChinese ? "語音輸入" : "Voice input"))
+                }
+
+                if !notice.isEmpty {
+                    Text(notice)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.danger)
+                }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if trimmed.isEmpty {
+                            sectionTitle(asksInChinese ? "試試" : "Try")
+                            ForEach(suggestions, id: \.self) { item in
+                                resultRow(item, subtitle: asksInChinese ? "香港" : "Hong Kong") { onPick(item) }
+                            }
+                        } else {
+                            resultRow(asksInChinese ? "搜尋「\(trimmed)」" : "Search “\(trimmed)”", subtitle: "") { onPick(trimmed) }
+                            ForEach(completer.results) { item in
+                                resultRow(item.title, subtitle: item.subtitle) { onPick(item.title) }
+                            }
+                        }
+                    }
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.background)
+            .navigationTitle(asksInChinese ? "搜尋" : "Search")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(asksInChinese ? "取消" : "Cancel", action: onClose)
+                }
+            }
+        }
+        .onChange(of: text) { _, new in completer.update(new) }
+    }
+
+    private var trimmed: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func resultRow(_ title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "mappin.and.ellipse")
+                    .foregroundStyle(voiceButtonColor)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct KeyboardSearchField: UIViewRepresentable {
+    @Binding var text: String
+    var placeholder: String
+    var onSubmit: () -> Void
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.placeholder = placeholder
+        field.returnKeyType = .search
+        field.autocorrectionType = .no
+        field.clearButtonMode = .whileEditing
+        field.font = .preferredFont(forTextStyle: .body)
+        field.textColor = .label
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        if field.text != text { field.text = text }
+        context.coordinator.onSubmit = onSubmit
+        field.placeholder = placeholder
+        guard !context.coordinator.didFocus else { return }
+        context.coordinator.didFocus = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            field.becomeFirstResponder()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text, onSubmit: onSubmit)
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var text: Binding<String>
+        var onSubmit: () -> Void
+        var didFocus = false
+
+        init(text: Binding<String>, onSubmit: @escaping () -> Void) {
+            self.text = text
+            self.onSubmit = onSubmit
+        }
+
+        @objc func changed(_ field: UITextField) {
+            text.wrappedValue = field.text ?? ""
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            onSubmit()
+            return true
+        }
+    }
+}
+
+private struct PlaceSuggestion: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var subtitle: String
+}
+
+@MainActor
+@Observable
+private final class PlaceCompleter: NSObject, MKLocalSearchCompleterDelegate {
+    var results: [PlaceSuggestion] = []
+    @ObservationIgnored private let completer = MKLocalSearchCompleter()
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.region = MapState.hongKong
+        completer.resultTypes = [.address, .pointOfInterest, .query]
+    }
+
+    func update(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            results = []
+            completer.queryFragment = ""
+            return
+        }
+        completer.queryFragment = trimmed
+    }
+
+    nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        let rows = completer.results.map {
+            PlaceSuggestion(id: "\($0.title)|\($0.subtitle)", title: $0.title, subtitle: $0.subtitle)
+        }
+        Task { @MainActor in
+            self.results = rows
+        }
+    }
+
+    nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {}
+}
+
+private enum VoiceNotice {
+    case permission
+    case unavailable
+}
+
+@MainActor
+@Observable
+private final class RouteVoiceInput {
+    var isListening = false
+    var transcript = ""
+    var notice: VoiceNotice?
+    var completedTranscript = ""
+    var completion = 0
+
+    @ObservationIgnored private let recognizer = SFSpeechRecognizer(locale: .current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-HK"))
+    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private let buffers = SpeechBufferForwarder()
+    @ObservationIgnored private var task: SFSpeechRecognitionTask?
+    @ObservationIgnored private var tapInstalled = false
+    @ObservationIgnored private var session = 0
+    @ObservationIgnored private var published = ""
+
+    func toggle() {
+        if isListening {
+            finish()
+        } else {
+            askAndStart()
+        }
+    }
+
+    func stop() {
+        session += 1
+        teardown(endAudio: false)
+    }
+
+    private func finish() {
+        let text = transcript
+        session += 1
+        teardown(endAudio: true)
+        let session = session
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard session == self.session else { return }
+            self.publish(text)
+        }
+    }
+
+    private func publish(_ fallback: String) {
+        let text = (transcript.isEmpty ? fallback : transcript).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text != published else { return }
+        published = text
+        completedTranscript = text
+        completion += 1
+    }
+
+    private func teardown(endAudio: Bool) {
+        isListening = false
+        if engine.isRunning { engine.stop() }
+        if tapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
+        if endAudio {
+            buffers.endAudio()
+        } else {
+            buffers.setRequest(nil)
+            task?.cancel()
+            task = nil
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func askAndStart() {
+        guard !isListening else { return }
+        isListening = true
+        notice = nil
+        let session = session
+        SFSpeechRecognizer.requestAuthorization { status in
+            Task { @MainActor in
+                guard session == self.session else { return }
+                guard status == .authorized else {
+                    self.isListening = false
+                    self.notice = .permission
+                    return
+                }
+                AVAudioApplication.requestRecordPermission { allowed in
+                    Task { @MainActor in
+                        guard session == self.session else { return }
+                        guard allowed else {
+                            self.isListening = false
+                            self.notice = .permission
+                            return
+                        }
+                        self.start()
+                    }
+                }
+            }
+        }
+    }
+
+    private func start() {
+        guard let recognizer, recognizer.isAvailable else {
+            isListening = false
+            notice = .unavailable
+            return
+        }
+        if tapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.taskHint = .dictation
+        buffers.setRequest(request)
+        let audio = AVAudioSession.sharedInstance()
+        do {
+            try audio.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+            try audio.setActive(true, options: .notifyOthersOnDeactivation)
+            let node = engine.inputNode
+            let format = node.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                notice = .unavailable
+                return
+            }
+            let buffers = buffers
+            node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                buffers.append(buffer)
+            }
+            tapInstalled = true
+            engine.prepare()
+            try engine.start()
+        } catch {
+            notice = .unavailable
+            teardown(endAudio: false)
+            return
+        }
+        isListening = true
+        notice = nil
+        transcript = ""
+        published = ""
+        let session = session
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            let text = result?.bestTranscription.formattedString
+            let code = (error as NSError?)?.code
+            let cancelled = code == 216 || code == 301
+            let finished = result?.isFinal == true || (error != nil && !cancelled)
+            Task { @MainActor in
+                guard let self, session == self.session else { return }
+                if let text, !text.isEmpty {
+                    self.transcript = text
+                }
+                guard finished else { return }
+                self.publish(text ?? "")
+                self.teardown(endAudio: false)
+            }
+        }
+    }
+}
+
+private final class SpeechBufferForwarder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+
+    func setRequest(_ request: SFSpeechAudioBufferRecognitionRequest?) {
+        lock.lock()
+        self.request = request
+        lock.unlock()
+    }
+
+    func endAudio() {
+        lock.lock()
+        let current = request
+        lock.unlock()
+        current?.endAudio()
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        let current = request
+        lock.unlock()
+        current?.append(buffer)
     }
 }

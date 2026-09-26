@@ -15,15 +15,18 @@ public struct ExploreView: View {
     var onPlan: () -> Void
     var onWalk: () -> Void
     var onShortcut: (AmenityKind) -> Void
-    @State private var query = ""
+    @Binding var query: String
+    var onSearch: (String) -> Void
     @State private var detent = PanelDetent.peek
-    public init(mapState: Binding<MapState>, weatherText: String, warning: WeatherWarning?, areaLabel: String, pins: [MapPin], amenities: [Amenity], onPlan: @escaping () -> Void, onWalk: @escaping () -> Void, onShortcut: @escaping (AmenityKind) -> Void) {
+    public init(mapState: Binding<MapState>, weatherText: String, warning: WeatherWarning?, areaLabel: String, pins: [MapPin], amenities: [Amenity], query: Binding<String>, onSearch: @escaping (String) -> Void, onPlan: @escaping () -> Void, onWalk: @escaping () -> Void, onShortcut: @escaping (AmenityKind) -> Void) {
         _mapState = mapState
         self.weatherText = weatherText
         self.warning = warning
         self.areaLabel = areaLabel
         self.pins = pins
         self.amenities = amenities
+        _query = query
+        self.onSearch = onSearch
         self.onPlan = onPlan
         self.onWalk = onWalk
         self.onShortcut = onShortcut
@@ -61,7 +64,9 @@ public struct ExploreView: View {
             }
             BottomPanel(detent: $detent) {
                 VStack(alignment: .leading, spacing: 12) {
-                    CapsuleSearchField(text: $query, placeholder: "Where to explore?", accessory: "2h")
+                    CapsuleSearchField(text: $query, placeholder: "Where to explore?", accessory: "2h", onSubmit: {
+                        onSearch(query)
+                    })
                     if detent == .peek {
                         HStack {
                             ShortcutCircle("Plan a walk", symbol: "point.topleft.down.to.point.bottomright.curvepath", action: onPlan)

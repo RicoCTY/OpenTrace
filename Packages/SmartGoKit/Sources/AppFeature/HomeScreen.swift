@@ -224,7 +224,7 @@ struct HomeScreen: View {
         }
         .buttonStyle(SoftPress())
         .accessibilityLabel(asksInChinese ? "AI 行程" : "AI plan")
-        .accessibilityHint(asksInChinese ? "選擇地區、時間、同行同目的" : "Choose an area, time, company, and purpose")
+        .accessibilityHint(asksInChinese ? "選擇同行、目的同時間" : "Choose who you're with, a purpose, and the time")
     }
 
     private func openAIPlan() {

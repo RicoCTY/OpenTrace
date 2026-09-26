@@ -24,8 +24,6 @@ struct AIPlanFlow: View {
     @State private var areaQuery = ""
     @State private var showCalendar = false
     @State private var startDay: Date?
-    @State private var endDay: Date?
-    @State private var flexible = false
     @State private var startTime = AIPlanFlow.clock(hour: 10, minute: 0)
     @State private var endTime = AIPlanFlow.clock(hour: 18, minute: 0)
     @State private var triedContinue = false
@@ -33,7 +31,7 @@ struct AIPlanFlow: View {
     @State private var companion: Companion?
     @State private var purpose: OutingPurpose?
     @State private var note = ""
-    @State private var triedCompany = false
+    @State private var triedArea = false
     @State private var generating = false
     @State private var generation = 0
     @State private var showChat = false
@@ -62,8 +60,6 @@ struct AIPlanFlow: View {
         .sheet(isPresented: $showCalendar) {
             DateTimeSheet(
                 startDay: $startDay,
-                endDay: $endDay,
-                flexible: $flexible,
                 startTime: $startTime,
                 endTime: $endTime,
                 asksInChinese: asksInChinese,
@@ -137,39 +133,45 @@ struct AIPlanFlow: View {
 
     private var stepOne: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(localized(asksInChinese, zh: "想去哪裡？", en: "Where do you want to go?"))
+            Text(localized(asksInChinese, zh: "這次和誰去？", en: "Who are you going with?"))
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
-
-            areaField
-
-            if area.isEmpty {
-                Text(areaQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    ? localized(asksInChinese, zh: "熱門地區", en: "Popular areas")
-                    : localized(asksInChinese, zh: "搜尋結果", en: "Results"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                FlowChips(spacing: 8) {
-                    ForEach(visibleAreas) { item in
-                        areaChip(item.title(asksInChinese)) { selectArea(item) }
-                    }
-                    if let custom = customAreaTitle {
-                        areaChip(localized(asksInChinese, zh: "就去「\(custom)」", en: "Use “\(custom)”")) {
-                            area = custom
-                            areaQuery = ""
-                            areaFocused = false
-                        }
+            FlowChips(spacing: 10) {
+                ForEach(Companion.allCases) { item in
+                    choiceChip(
+                        title: item.title(asksInChinese),
+                        symbol: item.symbol,
+                        selected: companion == item
+                    ) {
+                        companion = item
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                 }
             }
 
-            Text(localized(asksInChinese, zh: "去多久？", en: "How long?"))
+            Text(localized(asksInChinese, zh: "這次的目的？", en: "What's this outing for?"))
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.top, 8)
+            FlowChips(spacing: 10) {
+                ForEach(OutingPurpose.allCases) { item in
+                    choiceChip(
+                        title: item.title(asksInChinese),
+                        symbol: item.symbol,
+                        selected: purpose == item
+                    ) {
+                        purpose = item
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                }
+            }
+
+            Text(localized(asksInChinese, zh: "什麼時候？", en: "When?"))
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
                 .padding(.top, 8)
 
             Button {
-                areaFocused = false
                 showCalendar = true
             } label: {
                 HStack(spacing: 10) {
@@ -185,7 +187,7 @@ struct AIPlanFlow: View {
             }
             .buttonStyle(.plain)
             .modifier(CapsuleField())
-            .accessibilityHint(localized(asksInChinese, zh: "選擇日期同時間", en: "Choose the date and time"))
+            .accessibilityHint(localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time"))
 
             if let hint = stepOneHint {
                 Text(hint)
@@ -232,30 +234,62 @@ struct AIPlanFlow: View {
 
     private var stepTwo: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(localized(asksInChinese, zh: "探索熱門景點", en: "Explore popular spots"))
+            Text(localized(asksInChinese, zh: "想去哪裡？", en: "Where do you want to go?"))
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
-            Text(localized(
-                asksInChinese,
-                zh: "圍繞「\(area)」，可以揀景點、活動或餐廳",
-                en: "Around \(area). Pick a place, event, or restaurant."
-            ))
-            .font(.subheadline)
-            .foregroundStyle(Theme.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
 
-            if usingCitywideFallback {
+            areaField
+
+            if area.isEmpty {
+                Text(areaQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? localized(asksInChinese, zh: "熱門地區", en: "Popular areas")
+                    : localized(asksInChinese, zh: "搜尋結果", en: "Results"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                FlowChips(spacing: 8) {
+                    ForEach(visibleAreas) { item in
+                        areaChip(item.title(asksInChinese)) { selectArea(item) }
+                    }
+                    if let custom = customAreaTitle {
+                        areaChip(localized(asksInChinese, zh: "就去「\(custom)」", en: "Use “\(custom)”")) {
+                            area = custom
+                            areaQuery = ""
+                            areaFocused = false
+                        }
+                    }
+                }
+                if triedArea {
+                    Text(localized(asksInChinese, zh: "先選擇地區", en: "Choose an area first"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.danger)
+                }
+            } else {
+                Text(localized(asksInChinese, zh: "探索熱門景點", en: "Explore popular spots"))
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.top, 8)
                 Text(localized(
                     asksInChinese,
-                    zh: "呢個地區未有專屬建議，先睇香港熱門。",
-                    en: "No local picks yet. Here are popular Hong Kong spots."
+                    zh: "圍繞「\(area)」，可以揀景點、活動或餐廳",
+                    en: "Around \(area). Pick a place, event, or restaurant."
                 ))
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
-            }
+                .fixedSize(horizontal: false, vertical: true)
 
-            ForEach(Array(suggested.enumerated()), id: \.element.id) { index, spot in
-                spotRow(spot, rank: index + 1)
+                if usingCitywideFallback {
+                    Text(localized(
+                        asksInChinese,
+                        zh: "呢個地區未有專屬建議，先睇香港熱門。",
+                        en: "No local picks yet. Here are popular Hong Kong spots."
+                    ))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                }
+
+                ForEach(Array(suggested.enumerated()), id: \.element.id) { index, spot in
+                    spotRow(spot, rank: index + 1)
+                }
             }
         }
     }
@@ -306,38 +340,9 @@ struct AIPlanFlow: View {
 
     private var stepThree: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(localized(asksInChinese, zh: "這次和誰去？", en: "Who are you going with?"))
+            Text(localized(asksInChinese, zh: "還有要補充的嗎？", en: "Anything else to add?"))
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
-            FlowChips(spacing: 10) {
-                ForEach(Companion.allCases) { item in
-                    choiceChip(
-                        title: item.title(asksInChinese),
-                        symbol: item.symbol,
-                        selected: companion == item
-                    ) {
-                        companion = item
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    }
-                }
-            }
-
-            Text(localized(asksInChinese, zh: "這次的目的？", en: "What's this outing for?"))
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(Theme.textPrimary)
-                .padding(.top, 8)
-            FlowChips(spacing: 10) {
-                ForEach(OutingPurpose.allCases) { item in
-                    choiceChip(
-                        title: item.title(asksInChinese),
-                        symbol: item.symbol,
-                        selected: purpose == item
-                    ) {
-                        purpose = item
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    }
-                }
-            }
 
             HStack(spacing: 8) {
                 Text(localized(asksInChinese, zh: "補充其他偏好", en: "Other notes"))
@@ -362,12 +367,6 @@ struct AIPlanFlow: View {
             .overlay {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .stroke(Theme.separator, lineWidth: 1)
-            }
-
-            if triedCompany && (companion == nil || purpose == nil) {
-                Text(localized(asksInChinese, zh: "請選擇同行同目的", en: "Choose who you're with and the purpose"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.danger)
             }
         }
     }
@@ -432,7 +431,7 @@ struct AIPlanFlow: View {
     }
 
     private var showsSparkle: Bool {
-        (step == 2 && pickedIDs.isEmpty) || step == 3
+        (step == 2 && !area.isEmpty && pickedIDs.isEmpty) || step == 3
     }
 
     private var primaryTitle: String {
@@ -440,9 +439,9 @@ struct AIPlanFlow: View {
         case 1:
             localized(asksInChinese, zh: "下一步", en: "Next")
         case 2:
-            pickedIDs.isEmpty
-                ? localized(asksInChinese, zh: "跳過，給我驚喜", en: "Skip, surprise me")
-                : localized(asksInChinese, zh: "下一步", en: "Next")
+            area.isEmpty || !pickedIDs.isEmpty
+                ? localized(asksInChinese, zh: "下一步", en: "Next")
+                : localized(asksInChinese, zh: "跳過，給我驚喜", en: "Skip, surprise me")
         default:
             localized(asksInChinese, zh: "生成行程", en: "Create the plan")
         }
@@ -735,32 +734,24 @@ struct AIPlanFlow: View {
     }
 
     private var hasSchedule: Bool {
-        flexible || startDay != nil
+        startDay != nil
     }
 
     private var dateSummary: String {
         let time = "\(clockText(startTime))–\(clockText(endTime))"
-        if flexible, startDay == nil {
-            return localized(asksInChinese, zh: "日期彈性 · \(time)", en: "Flexible dates · \(time)")
-        }
         guard let start = startDay else {
-            return localized(asksInChinese, zh: "開始日期、時間 - 結束日期、時間", en: "Start date, time – end date, time")
+            return localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time")
         }
-        let end = endDay ?? start
-        if hongKongCalendar().isDate(start, inSameDayAs: end) {
-            return "\(monthDay(start)) · \(time)"
-        }
-        return "\(monthDay(start)) – \(monthDay(end)) · \(time)"
+        return "\(monthDay(start)) · \(time)"
     }
 
     private var stepOneHint: String? {
         guard triedContinue else { return nil }
-        let typed = areaQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if area.isEmpty, typed.isEmpty {
-            return localized(asksInChinese, zh: "先選擇地區", en: "Choose an area first")
+        if companion == nil || purpose == nil {
+            return localized(asksInChinese, zh: "請選擇同行同目的", en: "Choose who you're with and the purpose")
         }
         if !hasSchedule {
-            return localized(asksInChinese, zh: "選擇日期同時間", en: "Choose the date and time")
+            return localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time")
         }
         return nil
     }
@@ -819,20 +810,29 @@ struct AIPlanFlow: View {
         case 1:
             continueStepOne()
         case 2:
-            advance(to: 3)
+            continueStepTwo()
         default:
             generate()
         }
     }
 
     private func continueStepOne() {
-        commitTypedArea()
-        guard !area.isEmpty, hasSchedule else {
+        guard companion != nil, purpose != nil, hasSchedule else {
             triedContinue = true
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
             return
         }
         advance(to: 2)
+    }
+
+    private func continueStepTwo() {
+        commitTypedArea()
+        guard !area.isEmpty else {
+            triedArea = true
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+            return
+        }
+        advance(to: 3)
     }
 
     private func advance(to next: Int) {
@@ -853,8 +853,7 @@ struct AIPlanFlow: View {
     }
 
     private func generate() {
-        guard companion != nil, purpose != nil else {
-            triedCompany = true
+        guard companion != nil, purpose != nil, hasSchedule, !area.isEmpty else {
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
             return
         }
@@ -881,7 +880,7 @@ struct AIPlanFlow: View {
         let chosenCompanion = companion ?? .friend
         return AIPlanCard(
             title: planTitle(days: days, purpose: chosenPurpose),
-            dateLine: dateLine(days: days),
+            dateLine: dateLine(),
             dayLine: dayLine(purpose: chosenPurpose),
             stops: names,
             companion: chosenCompanion.title(asksInChinese),
@@ -1020,18 +1019,10 @@ struct AIPlanFlow: View {
         return "\(purpose.compactEn) · \(days) days in \(area)"
     }
 
-    private func dateLine(days: Int) -> String {
+    private func dateLine() -> String {
         let time = "\(clockText(startTime))–\(clockText(endTime))"
-        let dayWord = asksInChinese ? "\(days)天" : (days == 1 ? "1 day" : "\(days) days")
-        if flexible, startDay == nil {
-            return localized(asksInChinese, zh: "日期彈性 · \(time) · \(dayWord)", en: "Flexible dates · \(time) · \(dayWord)")
-        }
-        guard let start = startDay else { return "\(time) · \(dayWord)" }
-        let end = endDay ?? start
-        if hongKongCalendar().isDate(start, inSameDayAs: end) {
-            return "\(monthDay(start)) · \(time) · \(dayWord)"
-        }
-        return "\(monthDay(start)) – \(monthDay(end)) · \(time) · \(dayWord)"
+        guard let start = startDay else { return time }
+        return "\(monthDay(start)) · \(time)"
     }
 
     private func dayLine(purpose: OutingPurpose) -> String {
@@ -1042,11 +1033,7 @@ struct AIPlanFlow: View {
     }
 
     private func dayCount() -> Int {
-        guard let start = startDay else { return 1 }
-        let end = endDay ?? start
-        let calendar = hongKongCalendar()
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end)).day ?? 0
-        return max(1, days + 1)
+        1
     }
 
     private func monthDay(_ date: Date) -> String {
@@ -1084,58 +1071,38 @@ private struct CapsuleField: ViewModifier {
 
 private struct DateTimeSheet: View {
     @Binding var startDay: Date?
-    @Binding var endDay: Date?
-    @Binding var flexible: Bool
     @Binding var startTime: Date
     @Binding var endTime: Date
     var asksInChinese: Bool
     var onConfirm: () -> Void
 
     @State private var draftStart: Date?
-    @State private var draftEnd: Date?
-    @State private var draftFlexible: Bool
     @State private var draftStartTime: Date
     @State private var draftEndTime: Date
     @State private var error = ""
 
     init(
         startDay: Binding<Date?>,
-        endDay: Binding<Date?>,
-        flexible: Binding<Bool>,
         startTime: Binding<Date>,
         endTime: Binding<Date>,
         asksInChinese: Bool,
         onConfirm: @escaping () -> Void
     ) {
         _startDay = startDay
-        _endDay = endDay
-        _flexible = flexible
         _startTime = startTime
         _endTime = endTime
         self.asksInChinese = asksInChinese
         self.onConfirm = onConfirm
         _draftStart = State(initialValue: startDay.wrappedValue)
-        _draftEnd = State(initialValue: endDay.wrappedValue)
-        _draftFlexible = State(initialValue: flexible.wrappedValue)
         _draftStartTime = State(initialValue: startTime.wrappedValue)
         _draftEndTime = State(initialValue: endTime.wrappedValue)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
-                Text(localized(asksInChinese, zh: "你想去多久？", en: "How long?"))
-                    .font(.title2.bold())
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: 8)
-                Toggle(localized(asksInChinese, zh: "彈性", en: "Flexible"), isOn: $draftFlexible)
-                    .labelsHidden()
-                    .tint(Theme.brand)
-                    .accessibilityLabel(localized(asksInChinese, zh: "彈性", en: "Flexible"))
-                Text(localized(asksInChinese, zh: "彈性", en: "Flexible"))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textPrimary)
-            }
+            Text(localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time"))
+                .font(.title2.bold())
+                .foregroundStyle(Theme.textPrimary)
 
             Text(localized(asksInChinese, zh: "時區：Asia/Hong_Kong (GMT+8:00)", en: "Time zone: Asia/Hong_Kong (GMT+8:00)"))
                 .font(.subheadline)
@@ -1262,110 +1229,57 @@ private struct DateTimeSheet: View {
     private func dayButton(_ date: Date, calendar: Calendar) -> some View {
         let role = role(for: date, calendar: calendar)
         let mark = dayMark(for: date, calendar: calendar)
-        let endpoint = role == .single || role == .start || role == .end
+        let selected = role == .single
         return Button {
             select(date, calendar: calendar)
         } label: {
             VStack(spacing: 0) {
                 Text("\(calendar.component(.day, from: date))")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(endpoint ? Color(hex: 0x2498B4) : Theme.textPrimary)
+                    .foregroundStyle(selected ? Color(hex: 0x2498B4) : Theme.textPrimary)
                 Text(mark?.label(asksInChinese) ?? " ")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(mark?.color ?? .clear)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 48)
-            .background { dayBackground(role) }
+            .background {
+                if selected {
+                    Circle()
+                        .fill(Color(hex: 0xD4F1FA))
+                        .frame(width: 42, height: 42)
+                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityDay(date, mark: mark))
-        .accessibilityAddTraits(endpoint || role == .middle ? .isSelected : [])
-    }
-
-    @ViewBuilder
-    private func dayBackground(_ role: DayRole) -> some View {
-        ZStack {
-            if role == .middle {
-                Rectangle()
-                    .fill(Color(hex: 0xE7F6FC))
-                    .frame(height: 36)
-            }
-            if role == .start || role == .end {
-                HStack(spacing: 0) {
-                    Rectangle().fill(role == .start ? .clear : Color(hex: 0xE7F6FC))
-                    Rectangle().fill(role == .end ? .clear : Color(hex: 0xE7F6FC))
-                }
-                .frame(height: 36)
-            }
-            if role == .single || role == .start || role == .end {
-                Circle()
-                    .fill(Color(hex: 0xD4F1FA))
-                    .frame(width: 42, height: 42)
-            }
-        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func select(_ date: Date, calendar: Calendar) {
-        let day = calendar.startOfDay(for: date)
         error = ""
-        if draftStart == nil || draftEnd != nil {
-            draftStart = day
-            draftEnd = nil
-            return
-        }
-        guard let start = draftStart else { return }
-        let startDay = calendar.startOfDay(for: start)
-        if day < startDay {
-            draftEnd = startDay
-            draftStart = day
-        } else if calendar.isDate(day, inSameDayAs: startDay) {
-            draftEnd = nil
-        } else {
-            draftEnd = day
-        }
+        draftStart = calendar.startOfDay(for: date)
     }
 
     private func role(for date: Date, calendar: Calendar) -> DayRole {
         guard let start = draftStart else { return .none }
         let day = calendar.startOfDay(for: date)
-        let startDay = calendar.startOfDay(for: start)
-        guard let end = draftEnd else {
-            return calendar.isDate(day, inSameDayAs: startDay) ? .single : .none
-        }
-        let endDay = calendar.startOfDay(for: end)
-        if calendar.isDate(startDay, inSameDayAs: endDay) {
-            return calendar.isDate(day, inSameDayAs: startDay) ? .single : .none
-        }
-        if calendar.isDate(day, inSameDayAs: startDay) { return .start }
-        if calendar.isDate(day, inSameDayAs: endDay) { return .end }
-        if day > startDay, day < endDay { return .middle }
-        return .none
+        return calendar.isDate(day, inSameDayAs: calendar.startOfDay(for: start)) ? .single : .none
     }
 
     private func confirm() {
         let calendar = hongKongCalendar()
-        if !draftFlexible, draftStart == nil {
-            error = localized(asksInChinese, zh: "請選擇日期", en: "Choose a date")
+        guard let start = draftStart else {
+            error = localized(asksInChinese, zh: "請選擇一日", en: "Choose one day")
             return
         }
-        if let start = draftStart {
-            let end = draftEnd ?? start
-            if calendar.isDate(start, inSameDayAs: end) {
-                let startMinutes = minutes(draftStartTime, calendar: calendar)
-                let endMinutes = minutes(draftEndTime, calendar: calendar)
-                if endMinutes <= startMinutes {
-                    error = localized(asksInChinese, zh: "結束時間要遲過開始時間", en: "End time has to be after the start")
-                    return
-                }
-            }
-            startDay = calendar.startOfDay(for: start)
-            endDay = calendar.startOfDay(for: end)
-        } else {
-            startDay = nil
-            endDay = nil
+        let startMinutes = minutes(draftStartTime, calendar: calendar)
+        let endMinutes = minutes(draftEndTime, calendar: calendar)
+        if endMinutes <= startMinutes {
+            error = localized(asksInChinese, zh: "結束時間要遲過開始時間", en: "End time has to be after the start")
+            return
         }
-        flexible = draftFlexible
+        startDay = calendar.startOfDay(for: start)
         startTime = draftStartTime
         endTime = draftEndTime
         error = ""
@@ -1434,7 +1348,7 @@ private struct DateTimeSheet: View {
 }
 
 private enum DayRole {
-    case none, single, start, end, middle
+    case none, single
 }
 
 private struct PlanDetailSheet: View {

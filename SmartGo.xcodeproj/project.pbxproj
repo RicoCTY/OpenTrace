@@ -111,6 +111,7 @@
 			knownRegions = (
 				en,
 				Base,
+				"zh-HK",
 			);
 			mainGroup = B1F46221305FD47500200363;
 			minimizedProjectReferenceProxies = 1;

@@ -1,0 +1,16 @@
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+Config/Secrets.xcconfig
+.env
+supabase/.temp/
+supabase/.branches/
+data-pipeline/.cache/
+data-pipeline/.venv/
+**/.build/
+Packages/WalkTogetherKit/.build/
+*.pyc
+__pycache__/
+.venv/

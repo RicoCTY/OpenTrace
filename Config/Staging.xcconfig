@@ -1,0 +1,8 @@
+#include? "Secrets.xcconfig"
+
+SUPABASE_URL = https:/$()/placeholder.supabase.co
+SUPABASE_PUBLISHABLE_KEY = sb_publishable_placeholder
+SENTRY_DSN = https:/$()/placeholder@placeholder.ingest.sentry.io/0
+TELEMETRYDECK_APP_ID = 00000000-0000-0000-0000-000000000000
+LINK_DOMAIN = walktogether.example
+APP_ENVIRONMENT = staging

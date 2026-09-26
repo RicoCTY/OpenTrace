@@ -1,0 +1,1639 @@
+# WalkTogether curated POI seed (editorial).
+# These entries are hand-picked well-known Hong Kong places for AI itinerary
+# grounding. They are NOT licensed venue data, NOT scraped restaurant listings,
+# and must not be presented as official FEHD/LandsD records. apple_place_id may
+# be empty until matched via Apple Maps on device.
+# Categories: hidden_gems | photo_spots | views | history | food_markets | family | nature | shopping
+
+pois:
+  - id: poi-pmq
+    category: hidden_gems
+    name_en: PMQ
+    name_zh: 元創方
+    lat: 22.2835
+    lon: 114.1515
+    district_code: CW
+    tags: [design, shops, heritage]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 60
+    opening_hours: "11:00-20:00"
+    blurb_en: Creative hub in the former Police Married Quarters with indie shops and courtyards.
+    blurb_zh: 前警察宿舍改建的文創園區，有獨立商店與庭院。
+    apple_place_id: ""
+
+  - id: poi-tai-kwun
+    category: history
+    name_en: Tai Kwun
+    name_zh: 大館
+    lat: 22.2815
+    lon: 114.1540
+    district_code: CW
+    tags: [heritage, museum, courtyard]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: "10:00-23:00"
+    blurb_en: Restored Central Police Station compound with galleries, prisons and courtyards.
+    blurb_zh: 中區警察總部保育項目，有展覽、監獄與廣場。
+    apple_place_id: ""
+
+  - id: poi-man-mo-temple
+    category: history
+    name_en: Man Mo Temple
+    name_zh: 文武廟
+    lat: 22.2840
+    lon: 114.1502
+    district_code: CW
+    tags: [temple, incense, heritage]
+    indoor: true
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 25
+    opening_hours: "08:00-18:00"
+    blurb_en: Historic temple on Hollywood Road thick with incense coils.
+    blurb_zh: 荷李活道古廟，香火鼎盛。
+    apple_place_id: ""
+
+  - id: poi-mid-levels-escalator
+    category: photo_spots
+    name_en: Mid-Levels Escalator
+    name_zh: 中環至半山自動扶梯
+    lat: 22.2825
+    lon: 114.1550
+    district_code: CW
+    tags: [urban, walkway]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: The world's longest outdoor covered escalator system linking Central and Mid-Levels.
+    blurb_zh: 連接中環與半山的全球最長戶外有蓋自動扶梯系統。
+    apple_place_id: ""
+
+  - id: poi-victoria-peak
+    category: views
+    name_en: Victoria Peak
+    name_zh: 太平山
+    lat: 22.2759
+    lon: 114.1455
+    district_code: CW
+    tags: [viewpoint, skyline]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: null
+    blurb_en: Classic harbour skyline views from Hong Kong's highest accessible hill.
+    blurb_zh: 從香港島最高可達山頭眺望維港天際線。
+    apple_place_id: ""
+
+  - id: poi-peak-circle-walk
+    category: nature
+    name_en: Peak Circle Walk
+    name_zh: 山頂環迴步行徑
+    lat: 22.2710
+    lon: 114.1480
+    district_code: CW
+    tags: [walk, viewpoint]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 60
+    opening_hours: null
+    blurb_en: Easy paved loop around the Peak with harbour and south-side views.
+    blurb_zh: 山頂平坦環迴徑，可看維港與南區景色。
+    apple_place_id: ""
+
+  - id: poi-avenue-of-stars
+    category: photo_spots
+    name_en: Avenue of Stars
+    name_zh: 星光大道
+    lat: 22.2935
+    lon: 114.1745
+    district_code: YTM
+    tags: [waterfront, skyline]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Tsim Sha Tsui waterfront promenade facing the Island skyline.
+    blurb_zh: 尖沙咀海濱長廊，正對港島天際線。
+    apple_place_id: ""
+
+  - id: poi-symphony-of-lights
+    category: views
+    name_en: Symphony of Lights viewpoint
+    name_zh: 幻彩詠香江觀賞點
+    lat: 22.2940
+    lon: 114.1735
+    district_code: YTM
+    tags: [night, harbour]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Best TST waterfront spot for the nightly harbour light show.
+    blurb_zh: 尖沙咀海旁觀看每晚幻彩詠香江的熱門地點。
+    apple_place_id: ""
+
+  - id: poi-clock-tower
+    category: history
+    name_en: Former Kowloon-Canton Railway Clock Tower
+    name_zh: 前九廣鐵路鐘樓
+    lat: 22.2940
+    lon: 114.1695
+    district_code: YTM
+    tags: [heritage, landmark]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 15
+    opening_hours: null
+    blurb_en: Red-brick clock tower remnant of the old TST railway terminus.
+    blurb_zh: 尖沙咀舊火車站遺下的紅磚鐘樓。
+    apple_place_id: ""
+
+  - id: poi-temple-street
+    category: food_markets
+    name_en: Temple Street Night Market
+    name_zh: 廟街夜市
+    lat: 22.3065
+    lon: 114.1700
+    district_code: YTM
+    tags: [market, night, street-food]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 60
+    opening_hours: "17:00-00:00"
+    blurb_en: Famous night market for street food, fortune-tellers and bargain stalls.
+    blurb_zh: 著名夜市，有街頭小食、算命與攤檔。
+    apple_place_id: ""
+
+  - id: poi-ladies-market
+    category: food_markets
+    name_en: Ladies' Market
+    name_zh: 女人街
+    lat: 22.3185
+    lon: 114.1705
+    district_code: YTM
+    tags: [market, shopping]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 45
+    opening_hours: "12:00-23:30"
+    blurb_en: Mong Kok street market packed with clothes, souvenirs and snacks.
+    blurb_zh: 旺角街頭市集，服裝紀念品與小食林立。
+    apple_place_id: ""
+
+  - id: poi-flower-market
+    category: food_markets
+    name_en: Flower Market Road
+    name_zh: 花墟道
+    lat: 22.3255
+    lon: 114.1720
+    district_code: YTM
+    tags: [flowers, market]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: "07:00-20:00"
+    blurb_en: Colourful wholesale and retail flower shops near Prince Edward.
+    blurb_zh: 太子一帶鮮豔的花卉批發與零售街。
+    apple_place_id: ""
+
+  - id: poi-goldfish-market
+    category: hidden_gems
+    name_en: Goldfish Market
+    name_zh: 金魚街
+    lat: 22.3240
+    lon: 114.1705
+    district_code: YTM
+    tags: [market, quirky]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 30
+    opening_hours: "10:00-20:00"
+    blurb_en: Tung Choi Street stalls selling goldfish and aquarium pets.
+    blurb_zh: 通菜街售賣金魚與水族寵物的攤檔。
+    apple_place_id: ""
+
+  - id: poi-bird-garden
+    category: hidden_gems
+    name_en: Yuen Po Street Bird Garden
+    name_zh: 園圃街雀鳥花園
+    lat: 22.3260
+    lon: 114.1725
+    district_code: YTM
+    tags: [birds, market]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 30
+    opening_hours: "07:00-20:00"
+    blurb_en: Traditional bird market garden next to the flower market.
+    blurb_zh: 花墟旁的傳統雀鳥花園。
+    apple_place_id: ""
+
+  - id: poi-nan-lian
+    category: hidden_gems
+    name_en: Nan Lian Garden
+    name_zh: 南蓮園池
+    lat: 22.3395
+    lon: 114.2050
+    district_code: WTS
+    tags: [garden, zen, photo]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 60
+    opening_hours: "07:00-21:00"
+    blurb_en: Tang-style Chinese garden beside Chi Lin Nunnery.
+    blurb_zh: 毗鄰志蓮淨苑的唐代風格園林。
+    apple_place_id: ""
+
+  - id: poi-chi-lin
+    category: history
+    name_en: Chi Lin Nunnery
+    name_zh: 志蓮淨苑
+    lat: 22.3405
+    lon: 114.2040
+    district_code: WTS
+    tags: [temple, timber, garden]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: "09:00-16:30"
+    blurb_en: Wooden Buddhist complex built without nails, next to Nan Lian Garden.
+    blurb_zh: 以傳統榫卯建造的木造佛寺，旁為南蓮園池。
+    apple_place_id: ""
+
+  - id: poi-sik-sik-yuen
+    category: history
+    name_en: Sik Sik Yuen Wong Tai Sin Temple
+    name_zh: 嗇色園黃大仙祠
+    lat: 22.3425
+    lon: 114.1935
+    district_code: WTS
+    tags: [temple, fortune]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: "07:00-17:30"
+    blurb_en: Popular Taoist temple famous for kau cim fortune sticks.
+    blurb_zh: 以求簽聞名的道教廟宇。
+    apple_place_id: ""
+
+  - id: poi-kowloon-walled-city-park
+    category: history
+    name_en: Kowloon Walled City Park
+    name_zh: 九龍寨城公園
+    lat: 22.3320
+    lon: 114.1905
+    district_code: KC
+    tags: [park, heritage]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 50
+    opening_hours: "06:30-23:00"
+    blurb_en: Qing-style garden on the site of the former Kowloon Walled City.
+    blurb_zh: 建於舊九龍寨城原址的園林公園。
+    apple_place_id: ""
+
+  - id: poi-cattle-depot
+    category: hidden_gems
+    name_en: Cattle Depot Artist Village
+    name_zh: 牛棚藝術村
+    lat: 22.3205
+    lon: 114.1910
+    district_code: KC
+    tags: [art, heritage]
+    indoor: true
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 50
+    opening_hours: "10:00-20:00"
+    blurb_en: Former slaughterhouse turned indie art studios in To Kwa Wan.
+    blurb_zh: 土瓜灣舊屠場改建的藝術村。
+    apple_place_id: ""
+
+  - id: poi-museum-of-history
+    category: family
+    name_en: Hong Kong Museum of History
+    name_zh: 香港歷史博物館
+    lat: 22.3015
+    lon: 114.1775
+    district_code: YTM
+    tags: [museum, indoor]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: "10:00-18:00"
+    blurb_en: Story of Hong Kong exhibits including the Folk Culture gallery.
+    blurb_zh: 介紹香港故事的博物館，包括民俗展廳。
+    apple_place_id: ""
+
+  - id: poi-space-museum
+    category: family
+    name_en: Hong Kong Space Museum
+    name_zh: 香港太空館
+    lat: 22.2945
+    lon: 114.1720
+    district_code: YTM
+    tags: [museum, planetarium]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 75
+    opening_hours: "13:00-21:00"
+    blurb_en: Dome planetarium and astronomy exhibits on the TST waterfront.
+    blurb_zh: 尖沙咀海旁的穹頂天象廳與天文展覽。
+    apple_place_id: ""
+
+  - id: poi-science-museum
+    category: family
+    name_en: Hong Kong Science Museum
+    name_zh: 香港科學館
+    lat: 22.3010
+    lon: 114.1770
+    district_code: YTM
+    tags: [museum, interactive]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: "10:00-19:00"
+    blurb_en: Hands-on science museum popular with families.
+    blurb_zh: 適合家庭的互動科學館。
+    apple_place_id: ""
+
+  - id: poi-art-museum
+    category: history
+    name_en: Hong Kong Museum of Art
+    name_zh: 香港藝術館
+    lat: 22.2938
+    lon: 114.1722
+    district_code: YTM
+    tags: [museum, art]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 75
+    opening_hours: "10:00-18:00"
+    blurb_en: Harbourfront art museum with Chinese antiquities and modern works.
+    blurb_zh: 海傍藝術館，有中國文物與現代作品。
+    apple_place_id: ""
+
+  - id: poi-symphony
+    category: views
+    name_en: Tsim Sha Tsui Promenade
+    name_zh: 尖沙咀海濱長廊
+    lat: 22.2948
+    lon: 114.1755
+    district_code: YTM
+    tags: [waterfront, walk]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Continuous waterfront walk from the Cultural Centre to Hung Hom.
+    blurb_zh: 由文化中心延伸至紅磡的海濱步行帶。
+    apple_place_id: ""
+
+  - id: poi-star-ferry
+    category: photo_spots
+    name_en: Star Ferry Pier (TST)
+    name_zh: 天星碼頭（尖沙咀）
+    lat: 22.2938
+    lon: 114.1685
+    district_code: YTM
+    tags: [ferry, harbour]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 30
+    opening_hours: null
+    blurb_en: Iconic green-and-white ferries crossing Victoria Harbour.
+    blurb_zh: 橫渡維多利亞港的經典綠白渡輪。
+    apple_place_id: ""
+
+  - id: poi-central-market
+    category: hidden_gems
+    name_en: Central Market
+    name_zh: 中環街市
+    lat: 22.2838
+    lon: 114.1555
+    district_code: CW
+    tags: [heritage, shops, food]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: "10:00-22:00"
+    blurb_en: Revitalised Bauhaus market hall with food and cultural events.
+    blurb_zh: 活化後的包豪斯街市大樓，有飲食與文化活動。
+    apple_place_id: ""
+
+  - id: poi-graham-street
+    category: food_markets
+    name_en: Graham Street Market
+    name_zh: 嘉咸街市集
+    lat: 22.2828
+    lon: 114.1535
+    district_code: CW
+    tags: [wet-market, street]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 30
+    opening_hours: "06:00-18:00"
+    blurb_en: One of Hong Kong's oldest surviving street markets.
+    blurb_zh: 香港現存最古老街市之一。
+    apple_place_id: ""
+
+  - id: poi-wan-chai-market
+    category: food_markets
+    name_en: Wan Chai Market Building
+    name_zh: 灣仔街市大樓
+    lat: 22.2765
+    lon: 114.1735
+    district_code: WC
+    tags: [heritage, market]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 30
+    opening_hours: "06:00-20:00"
+    blurb_en: Streamline Moderne market building now housing shops and eateries.
+    blurb_zh: 流線型街市建築，現有商店與食肆。
+    apple_place_id: ""
+
+  - id: poi-bowen-road
+    category: nature
+    name_en: Bowen Road Fitness Trail
+    name_zh: 寶雲道健身徑
+    lat: 22.2730
+    lon: 114.1700
+    district_code: WC
+    tags: [walk, jogging]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 50
+    opening_hours: null
+    blurb_en: Tree-shaded contour path popular with joggers above Wan Chai.
+    blurb_zh: 灣仔山上綠蔭緩跑徑。
+    apple_place_id: ""
+
+  - id: poi-hopewell
+    category: views
+    name_en: Hopewell Centre revolving restaurant view
+    name_zh: 合和中心景觀
+    lat: 22.2755
+    lon: 114.1715
+    district_code: WC
+    tags: [viewpoint, skyline]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: "11:00-23:00"
+    blurb_en: Circular tower with wide Wan Chai and harbour outlooks.
+    blurb_zh: 圓形大樓，可眺望灣仔與維港。
+    apple_place_id: ""
+
+  - id: poi-happy-valley-racecourse
+    category: photo_spots
+    name_en: Happy Valley Racecourse
+    name_zh: 跑馬地馬場
+    lat: 22.2715
+    lon: 114.1815
+    district_code: WC
+    tags: [sport, night]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: null
+    blurb_en: Floodlit urban racecourse in a valley bowl of apartment towers.
+    blurb_zh: 位於住宅谷地的燈光賽馬場。
+    apple_place_id: ""
+
+  - id: poi-victoria-park
+    category: family
+    name_en: Victoria Park
+    name_zh: 維多利亞公園
+    lat: 22.2818
+    lon: 114.1885
+    district_code: WC
+    tags: [park, sports]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Large Causeway Bay park with lakes, courts and the Lunar New Year fair.
+    blurb_zh: 銅鑼灣大型公園，有湖、球場與年宵市場。
+    apple_place_id: ""
+
+  - id: poi-noon-day-gun
+    category: history
+    name_en: Noonday Gun
+    name_zh: 午炮
+    lat: 22.2828
+    lon: 114.1835
+    district_code: WC
+    tags: [heritage, quirky]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 15
+    opening_hours: null
+    blurb_en: Jardines' daily noon cannon on the Causeway Bay typhoon shelter.
+    blurb_zh: 銅鑼灣避風塘旁怡和每日正午鳴炮。
+    apple_place_id: ""
+
+  - id: poi-quarry-bay-park
+    category: family
+    name_en: Quarry Bay Park
+    name_zh: 鰂魚涌公園
+    lat: 22.2860
+    lon: 114.2145
+    district_code: E
+    tags: [park, waterfront]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Harbourfront park with playgrounds and the old Fireboat Alexander Grantham.
+    blurb_zh: 海濱公園，有遊樂設施與葛量洪號滅火輪展覽。
+    apple_place_id: ""
+
+  - id: poi-east-coast-park
+    category: views
+    name_en: East Coast Park Precinct
+    name_zh: 東岸公園主題區
+    lat: 22.2855
+    lon: 114.2050
+    district_code: E
+    tags: [waterfront, new]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 50
+    opening_hours: null
+    blurb_en: New North Point waterfront boardwalk with skyline seating.
+    blurb_zh: 北角新海濱木板路與觀景座位。
+    apple_place_id: ""
+
+  - id: poi-dragon-back
+    category: nature
+    name_en: Dragon's Back
+    name_zh: 龍脊
+    lat: 22.2435
+    lon: 114.2420
+    district_code: S
+    tags: [hike, viewpoint]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 150
+    opening_hours: null
+    blurb_en: Famous ridge hike above Shek O with South China Sea views.
+    blurb_zh: 石澳山上著名山脊行山徑，可望南海。
+    apple_place_id: ""
+
+  - id: poi-stanley-market
+    category: food_markets
+    name_en: Stanley Market
+    name_zh: 赤柱市集
+    lat: 22.2185
+    lon: 114.2125
+    district_code: S
+    tags: [market, seaside]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 60
+    opening_hours: "10:00-18:30"
+    blurb_en: Seaside market alleys for souvenirs and casual browsing.
+    blurb_zh: 海邊市集小巷，售賣紀念品。
+    apple_place_id: ""
+
+  - id: poi-stanley-promenade
+    category: views
+    name_en: Stanley Promenade
+    name_zh: 赤柱海濱長廊
+    lat: 22.2195
+    lon: 114.2110
+    district_code: S
+    tags: [waterfront, family]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Palm-lined bay walk with Murray House and waterfront cafés.
+    blurb_zh: 棕櫚海濱步行徑，旁有美利樓與咖啡店。
+    apple_place_id: ""
+
+  - id: poi-repulse-bay
+    category: family
+    name_en: Repulse Bay Beach
+    name_zh: 淺水灣泳灘
+    lat: 22.2365
+    lon: 114.1970
+    district_code: S
+    tags: [beach, swim]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: null
+    blurb_en: Popular sandy beach on the Island's south side.
+    blurb_zh: 港島南區受歡迎的沙灘。
+    apple_place_id: ""
+
+  - id: poi-ocean-park
+    category: family
+    name_en: Ocean Park
+    name_zh: 海洋公園
+    lat: 22.2465
+    lon: 114.1755
+    district_code: S
+    tags: [theme-park, animals]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 300
+    opening_hours: "10:00-18:00"
+    blurb_en: Marine-life theme park on the southern headland.
+    blurb_zh: 南區海岬上的海洋主題公園。
+    apple_place_id: ""
+
+  - id: poi-aberdeen-typhoon
+    category: photo_spots
+    name_en: Aberdeen Typhoon Shelter
+    name_zh: 香港仔避風塘
+    lat: 22.2475
+    lon: 114.1555
+    district_code: S
+    tags: [harbour, junks]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Working harbour with sampans and floating restaurants views.
+    blurb_zh: 仍有舢舨活動的避風塘景觀。
+    apple_place_id: ""
+
+  - id: poi-ap-lei-chau-waterfront
+    category: hidden_gems
+    name_en: Ap Lei Chau Waterfront Promenade
+    name_zh: 鴨脷洲海濱長廊
+    lat: 22.2430
+    lon: 114.1520
+    district_code: S
+    tags: [waterfront, local]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 35
+    opening_hours: null
+    blurb_en: Quiet island promenade looking back at Aberdeen.
+    blurb_zh: 望向香港仔的寧靜海濱長廊。
+    apple_place_id: ""
+
+  - id: poi-ngong-ping-360
+    category: views
+    name_en: Ngong Ping 360
+    name_zh: 昂坪360
+    lat: 22.2555
+    lon: 113.9015
+    district_code: IS
+    tags: [cable-car, buddha]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 180
+    opening_hours: "10:00-18:00"
+    blurb_en: Cable car to the Big Buddha and Ngong Ping Village.
+    blurb_zh: 前往天壇大佛與昂坪市集的纜車。
+    apple_place_id: ""
+
+  - id: poi-big-buddha
+    category: photo_spots
+    name_en: Tian Tan Buddha
+    name_zh: 天壇大佛
+    lat: 22.2540
+    lon: 113.9050
+    district_code: IS
+    tags: [buddha, viewpoint]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 60
+    opening_hours: "10:00-17:30"
+    blurb_en: Giant bronze Buddha atop 268 steps on Lantau.
+    blurb_zh: 大嶼山268級石階上的巨型青銅大佛。
+    apple_place_id: ""
+
+  - id: poi-tai-o
+    category: hidden_gems
+    name_en: Tai O fishing village
+    name_zh: 大澳漁村
+    lat: 22.2545
+    lon: 113.8620
+    district_code: IS
+    tags: [stilt-houses, village]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 90
+    opening_hours: null
+    blurb_en: Stilt-house village famous for shrimp paste and boat trips.
+    blurb_zh: 以棚屋、蝦膏與遊船聞名的漁村。
+    apple_place_id: ""
+
+  - id: poi-muni-wo
+    category: nature
+    name_en: Mui Wo waterfront
+    name_zh: 梅窩海濱
+    lat: 22.2645
+    lon: 114.0015
+    district_code: IS
+    tags: [ferry, beach]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 60
+    opening_hours: null
+    blurb_en: Laid-back Lantau ferry town with Silvermine Bay Beach nearby.
+    blurb_zh: 悠閒的大嶼山渡輪市鎮，近銀礦灣泳灘。
+    apple_place_id: ""
+
+  - id: poi-cheung-chau
+    category: family
+    name_en: Cheung Chau Pak Tai Temple area
+    name_zh: 長洲北帝廟一帶
+    lat: 22.2085
+    lon: 114.0285
+    district_code: IS
+    tags: [island, temple]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 120
+    opening_hours: null
+    blurb_en: Car-free island lanes, temples and Bun Festival fame.
+    blurb_zh: 無車小島的街巷、廟宇與太平清醮聞名。
+    apple_place_id: ""
+
+  - id: poi-lamma-yung-shui
+    category: nature
+    name_en: Lamma Island family trail start (Yung Shue Wan)
+    name_zh: 南丫島榕樹灣起步
+    lat: 22.2240
+    lon: 114.1095
+    district_code: IS
+    tags: [island, hike]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 150
+    opening_hours: null
+    blurb_en: Ferry village start of the popular walk to Sok Kwu Wan.
+    blurb_zh: 往索罟灣熱門步行徑的渡輪村起點。
+    apple_place_id: ""
+
+  - id: poi-disneyland
+    category: family
+    name_en: Hong Kong Disneyland
+    name_zh: 香港迪士尼樂園
+    lat: 22.3130
+    lon: 114.0415
+    district_code: IS
+    tags: [theme-park]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 360
+    opening_hours: "10:30-20:30"
+    blurb_en: Disney theme park on Lantau with classic lands and shows.
+    blurb_zh: 大嶼山迪士尼主題樂園。
+    apple_place_id: ""
+
+  - id: poi-sai-kung-waterfront
+    category: food_markets
+    name_en: Sai Kung waterfront promenade
+    name_zh: 西貢海濱長廊
+    lat: 22.3815
+    lon: 114.2730
+    district_code: SK
+    tags: [seafood, harbour]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 60
+    opening_hours: null
+    blurb_en: Seafood town promenade and gateway to country-park hikes.
+    blurb_zh: 海鮮小鎮海濱，通往郊野公園行山徑。
+    apple_place_id: ""
+
+  - id: poi-high-island
+    category: nature
+    name_en: High Island Reservoir East Dam
+    name_zh: 萬宜水庫東壩
+    lat: 22.3615
+    lon: 114.3720
+    district_code: SK
+    tags: [hexagon, hike, unesco]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 180
+    opening_hours: null
+    blurb_en: Hexagonal volcanic rock columns at the UNESCO geopark dam.
+    blurb_zh: 聯合國教科文組織地質公園東壩的六角岩柱。
+    apple_place_id: ""
+
+  - id: poi-clear-water-bay
+    category: family
+    name_en: Clear Water Bay Second Beach
+    name_zh: 清水灣第二灣泳灘
+    lat: 22.2870
+    lon: 114.2940
+    district_code: SK
+    tags: [beach]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 90
+    opening_hours: null
+    blurb_en: Scenic beach on the Clear Water Bay peninsula.
+    blurb_zh: 清水灣半島景色優美的泳灘。
+    apple_place_id: ""
+
+  - id: poi-sha-tin-park
+    category: family
+    name_en: Sha Tin Park
+    name_zh: 沙田公園
+    lat: 22.3805
+    lon: 114.1895
+    district_code: ST
+    tags: [park, riverside]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Riverside gardens beside the Sha Tin town centre and racecourse.
+    blurb_zh: 沙田市中心與馬場旁的河畔公園。
+    apple_place_id: ""
+
+  - id: poi-ten-thousand-buddhas
+    category: history
+    name_en: Ten Thousand Buddhas Monastery
+    name_zh: 萬佛寺
+    lat: 22.3875
+    lon: 114.1850
+    district_code: ST
+    tags: [temple, statues]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 60
+    opening_hours: "09:00-17:30"
+    blurb_en: Hillside monastery approached via a path lined with golden Buddhas.
+    blurb_zh: 沿途金身佛像的山腰寺院。
+    apple_place_id: ""
+
+  - id: poi-ma-on-shan-promenade
+    category: views
+    name_en: Ma On Shan Promenade
+    name_zh: 馬鞍山海濱長廊
+    lat: 22.4245
+    lon: 114.2310
+    district_code: ST
+    tags: [waterfront, cycle]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 50
+    opening_hours: null
+    blurb_en: Long Tolo Harbour waterfront path with mountain backdrops.
+    blurb_zh: 吐露港長長海濱徑，背景是山巒。
+    apple_place_id: ""
+
+  - id: poi-tai-po-waterfront
+    category: family
+    name_en: Tai Po Waterfront Park
+    name_zh: 大埔海濱公園
+    lat: 22.4505
+    lon: 114.1755
+    district_code: TP
+    tags: [park, pier]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 60
+    opening_hours: null
+    blurb_en: Spacious waterfront park with a lookout tower and lawns.
+    blurb_zh: 遼闊海濱公園，有瞭望塔與草地。
+    apple_place_id: ""
+
+  - id: poi-lam-tsuen
+    category: hidden_gems
+    name_en: Lam Tsuen Wishing Trees
+    name_zh: 林村許願樹
+    lat: 22.4515
+    lon: 114.1470
+    district_code: TP
+    tags: [wishing, temple]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: "08:00-18:00"
+    blurb_en: Village shrine where visitors hang wish papers on trees.
+    blurb_zh: 村民在樹上掛紙許願的名勝。
+    apple_place_id: ""
+
+  - id: poi-bride-pool
+    category: nature
+    name_en: Bride's Pool
+    name_zh: 新娘潭
+    lat: 22.4970
+    lon: 114.2350
+    district_code: TP
+    tags: [waterfall, hike]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 120
+    opening_hours: null
+    blurb_en: Waterfall pools in Plover Cove Country Park.
+    blurb_zh: 船灣郊野公園內的瀑布水潭。
+    apple_place_id: ""
+
+  - id: poi-fanling-wai
+    category: history
+    name_en: Fanling Wai
+    name_zh: 粉嶺圍
+    lat: 22.4955
+    lon: 114.1400
+    district_code: N
+    tags: [walled-village, heritage]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Traditional walled village of the Pang clan in the northern New Territories.
+    blurb_zh: 新界北彭氏傳統圍村。
+    apple_place_id: ""
+
+  - id: poi-hong-kong-wetland
+    category: family
+    name_en: Hong Kong Wetland Park
+    name_zh: 香港濕地公園
+    lat: 22.4685
+    lon: 114.0050
+    district_code: YL
+    tags: [birds, nature, indoor]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 120
+    opening_hours: "10:00-17:00"
+    blurb_en: Visitor centre and boardwalks through Mai Po-adjacent wetlands.
+    blurb_zh: 訪客中心與近米埔濕地的木板路。
+    apple_place_id: ""
+
+  - id: poi-ping-shan
+    category: history
+    name_en: Ping Shan Heritage Trail
+    name_zh: 屏山文物徑
+    lat: 22.4470
+    lon: 114.0065
+    district_code: YL
+    tags: [heritage, trail]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 75
+    opening_hours: null
+    blurb_en: Walk linking ancestral halls, a pagoda and traditional houses.
+    blurb_zh: 連接祠堂、古塔與傳統屋宇的文物徑。
+    apple_place_id: ""
+
+  - id: poi-lau-fau-shan
+    category: food_markets
+    name_en: Lau Fau Shan
+    name_zh: 流浮山
+    lat: 22.4680
+    lon: 113.9850
+    district_code: YL
+    tags: [oysters, seafood]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 60
+    opening_hours: null
+    blurb_en: Oyster village and seafood stalls facing Deep Bay.
+    blurb_zh: 面向后海灣的蠔鄉與海鮮檔。
+    apple_place_id: ""
+
+  - id: poi-tuen-mun-park
+    category: family
+    name_en: Tuen Mun Park
+    name_zh: 屯門公園
+    lat: 22.3920
+    lon: 113.9745
+    district_code: TM
+    tags: [park, lake]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Large town park with lakes, playgrounds and a reptile house.
+    blurb_zh: 大型市鎮公園，有湖、遊樂場與爬蟲館。
+    apple_place_id: ""
+
+  - id: poi-maclehose-stage1
+    category: nature
+    name_en: MacLehose Trail Stage 1 (Pak Tam Chung start)
+    name_zh: 麥理浩徑第一段（北潭涌起步）
+    lat: 22.3970
+    lon: 114.3210
+    district_code: SK
+    tags: [hike, trail]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 240
+    opening_hours: null
+    blurb_en: Trailhead for Hong Kong's classic long-distance country-park hike.
+    blurb_zh: 香港經典長途郊野徑的起步點。
+    apple_place_id: ""
+
+  - id: poi-lion-rock
+    category: views
+    name_en: Lion Rock
+    name_zh: 獅子山
+    lat: 22.3525
+    lon: 114.1870
+    district_code: WTS
+    tags: [hike, icon]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 180
+    opening_hours: null
+    blurb_en: Iconic ridge hike looking over Kowloon and the harbour.
+    blurb_zh: 俯瞰九龍與維港的標誌性山脊行山。
+    apple_place_id: ""
+
+  - id: poi-jordan-road-ferry
+    category: hidden_gems
+    name_en: West Kowloon Cultural District Art Park
+    name_zh: 西九文化區藝術公園
+    lat: 22.3015
+    lon: 114.1575
+    district_code: YTM
+    tags: [art, waterfront]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 60
+    opening_hours: null
+    blurb_en: Harbourfront lawns beside M+ and the Hong Kong Palace Museum.
+    blurb_zh: M+與香港故宮文化博物館旁的海濱草地。
+    apple_place_id: ""
+
+  - id: poi-mplus
+    category: history
+    name_en: M+
+    name_zh: M+
+    lat: 22.3018
+    lon: 114.1565
+    district_code: YTM
+    tags: [museum, contemporary]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 120
+    opening_hours: "10:00-18:00"
+    blurb_en: Contemporary visual culture museum in the West Kowloon Cultural District.
+    blurb_zh: 西九文化區當代視覺文化博物館。
+    apple_place_id: ""
+
+  - id: poi-palace-museum
+    category: history
+    name_en: Hong Kong Palace Museum
+    name_zh: 香港故宮文化博物館
+    lat: 22.3005
+    lon: 114.1550
+    district_code: YTM
+    tags: [museum, heritage]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 100
+    opening_hours: "10:00-18:00"
+    blurb_en: Palace Museum treasures and Hong Kong cultural exhibitions.
+    blurb_zh: 故宮文物與香港文化展覽。
+    apple_place_id: ""
+
+  - id: poi-ifc-roof
+    category: shopping
+    name_en: IFC Mall rooftop terrace area
+    name_zh: 國際金融中心商場平台
+    lat: 22.2855
+    lon: 114.1585
+    district_code: CW
+    tags: [mall, harbour]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: "10:00-22:00"
+    blurb_en: Shopping and dining complex beside the Central ferry piers.
+    blurb_zh: 中環碼頭旁的購物飲食商場。
+    apple_place_id: ""
+
+  - id: poi-pacific-place
+    category: shopping
+    name_en: Pacific Place
+    name_zh: 太古廣場
+    lat: 22.2775
+    lon: 114.1655
+    district_code: CW
+    tags: [mall]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 60
+    opening_hours: "10:00-22:00"
+    blurb_en: Admiralty mall linked to hotels and a park podium.
+    blurb_zh: 金鐘商場，連接酒店與平台公園。
+    apple_place_id: ""
+
+  - id: poi-times-square
+    category: shopping
+    name_en: Times Square
+    name_zh: 時代廣場
+    lat: 22.2783
+    lon: 114.1820
+    district_code: WC
+    tags: [mall]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 50
+    opening_hours: "10:00-22:00"
+    blurb_en: Causeway Bay landmark mall and outdoor piazza.
+    blurb_zh: 銅鑼灣地標商場與戶外廣場。
+    apple_place_id: ""
+
+  - id: poi-harbour-city
+    category: shopping
+    name_en: Harbour City
+    name_zh: 海港城
+    lat: 22.2965
+    lon: 114.1685
+    district_code: YTM
+    tags: [mall, waterfront]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: "10:00-22:00"
+    blurb_en: Vast TST shopping complex along Canton Road.
+    blurb_zh: 尖沙咀廣東道大型購物綜合體。
+    apple_place_id: ""
+
+  - id: poi-festival-walk
+    category: shopping
+    name_en: Festival Walk
+    name_zh: 又一城
+    lat: 22.3372
+    lon: 114.1745
+    district_code: KC
+    tags: [mall, ice-rink]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 75
+    opening_hours: "10:00-22:00"
+    blurb_en: Kowloon Tong mall with an ice rink and cinema.
+    blurb_zh: 九龍塘商場，有溜冰場與戲院。
+    apple_place_id: ""
+
+  - id: poi-sham-shui-po-fabric
+    category: hidden_gems
+    name_en: Ki Lung Street fabric stalls
+    name_zh: 基隆街布匹檔
+    lat: 22.3295
+    lon: 114.1635
+    district_code: SSP
+    tags: [fabric, street]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 40
+    opening_hours: "10:00-19:00"
+    blurb_en: Dense fabric and sewing-supply streets of Sham Shui Po.
+    blurb_zh: 深水埗布匹與車縫材料街道。
+    apple_place_id: ""
+
+  - id: poi-apliu-street
+    category: food_markets
+    name_en: Apliu Street flea market
+    name_zh: 鴨寮街
+    lat: 22.3290
+    lon: 114.1625
+    district_code: SSP
+    tags: [electronics, market]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 45
+    opening_hours: "12:00-21:00"
+    blurb_en: Electronics and second-hand street market in Sham Shui Po.
+    blurb_zh: 深水埗電子與二手市集。
+    apple_place_id: ""
+
+  - id: poi-mei-ho-house
+    category: history
+    name_en: Mei Ho House / Heritage of Mei Ho House
+    name_zh: 美荷樓生活館
+    lat: 22.3345
+    lon: 114.1665
+    district_code: SSP
+    tags: [heritage, museum]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 50
+    opening_hours: "10:00-18:00"
+    blurb_en: Preserved Mark I public housing block with a living-history museum.
+    blurb_zh: 保育的第一型公屋與生活館。
+    apple_place_id: ""
+
+  - id: poi-garden-hill
+    category: views
+    name_en: Garden Hill
+    name_zh: 嘉頓山
+    lat: 22.3315
+    lon: 114.1660
+    district_code: SSP
+    tags: [viewpoint, sunset]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Short climb for neon sunset views over Sham Shui Po.
+    blurb_zh: 短程上山可看深水埗霓虹日落。
+    apple_place_id: ""
+
+  - id: poi-kai-tak-runway
+    category: photo_spots
+    name_en: Kai Tak Runway Park
+    name_zh: 啟德跑道公園
+    lat: 22.3095
+    lon: 114.2135
+    district_code: KC
+    tags: [waterfront, aviation]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Park on the tip of the former airport runway with harbour views.
+    blurb_zh: 舊機場跑道末端公園，可望維港。
+    apple_place_id: ""
+
+  - id: poi-jordan-valley-park
+    category: family
+    name_en: Jordan Valley Park
+    name_zh: 佐敦谷公園
+    lat: 22.3240
+    lon: 114.2205
+    district_code: KT
+    tags: [park, radio]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Park with a radio-themed playground on a former landfill site.
+    blurb_zh: 舊堆填區改建、有電台主題遊樂場的公園。
+    apple_place_id: ""
+
+  - id: poi-lei-yue-mun
+    category: food_markets
+    name_en: Lei Yue Mun seafood village
+    name_zh: 鯉魚門海鮮村
+    lat: 22.2865
+    lon: 114.2395
+    district_code: KT
+    tags: [seafood, waterfront]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 75
+    opening_hours: null
+    blurb_en: Seafood stalls and typhoon-shelter views at the eastern harbour mouth.
+    blurb_zh: 維港東口的海鮮檔與避風塘景色。
+    apple_place_id: ""
+
+  - id: poi-devils-peak
+    category: views
+    name_en: Devil's Peak
+    name_zh: 魔鬼山
+    lat: 22.2935
+    lon: 114.2465
+    district_code: KT
+    tags: [hike, fort]
+    indoor: false
+    kid_friendly: false
+    step_free: false
+    typical_dwell_min: 120
+    opening_hours: null
+    blurb_en: Hill fort ruins overlooking Lei Yue Mun and the eastern harbour.
+    blurb_zh: 俯瞰鯉魚門與東面維港的炮台遺址山頭。
+    apple_place_id: ""
+
+  - id: poi-tko-waterfront
+    category: family
+    name_en: Tseung Kwan O Waterfront Park
+    name_zh: 將軍澳海濱公園
+    lat: 22.3045
+    lon: 114.2610
+    district_code: SK
+    tags: [park, waterfront]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Long waterfront lawns and cycle tracks in Tseung Kwan O.
+    blurb_zh: 將軍澳長長海濱草地與單車徑。
+    apple_place_id: ""
+
+  - id: poi-lohas-park-promenade
+    category: views
+    name_en: LOHAS Park waterfront
+    name_zh: 康城海濱
+    lat: 22.2955
+    lon: 114.2695
+    district_code: SK
+    tags: [waterfront]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 35
+    opening_hours: null
+    blurb_en: Modern waterfront beside LOHAS Park estate and The LOHAS mall.
+    blurb_zh: 康城屋苑與商場旁的現代海濱。
+    apple_place_id: ""
+
+  - id: poi-tsuen-wan-waterfront
+    category: views
+    name_en: Tsuen Wan Riviera Park
+    name_zh: 荃灣海濱公園
+    lat: 22.3685
+    lon: 114.1100
+    district_code: TW
+    tags: [park, waterfront]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Waterfront park facing Rambler Channel and Tsing Yi.
+    blurb_zh: 面向藍巴勒海峽與青衣的海濱公園。
+    apple_place_id: ""
+
+  - id: poi-sam-tung-uk
+    category: history
+    name_en: Sam Tung Uk Museum
+    name_zh: 三棟屋博物館
+    lat: 22.3720
+    lon: 114.1195
+    district_code: TW
+    tags: [museum, walled-village]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: "10:00-18:00"
+    blurb_en: Restored Hakka walled village museum in Tsuen Wan.
+    blurb_zh: 荃灣修復的客家圍村博物館。
+    apple_place_id: ""
+
+  - id: poi-ting-kau-bridge-view
+    category: photo_spots
+    name_en: Ting Kau Bridge viewpoint (Approach Beach)
+    name_zh: 汀九橋觀景（近近水灣）
+    lat: 22.3700
+    lon: 114.0800
+    district_code: TW
+    tags: [bridge, photo]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 30
+    opening_hours: null
+    blurb_en: Cable-stayed bridge views along Castle Peak Road.
+    blurb_zh: 青山公路沿線的斜張橋景觀。
+    apple_place_id: ""
+
+  - id: poi-citygate
+    category: shopping
+    name_en: Citygate Outlets
+    name_zh: 東薈城名店倉
+    lat: 22.2890
+    lon: 113.9410
+    district_code: IS
+    tags: [outlet, mall]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 75
+    opening_hours: "10:00-22:00"
+    blurb_en: Outlet mall next to Tung Chung MTR and Ngong Ping 360.
+    blurb_zh: 東涌站旁、鄰近昂坪360的奧特萊斯商場。
+    apple_place_id: ""
+
+  - id: poi-airport-skydeck
+    category: views
+    name_en: Airport viewing (SkyPier / terminal periphery)
+    name_zh: 機場觀景（海天客運碼頭一帶）
+    lat: 22.3150
+    lon: 113.9365
+    district_code: IS
+    tags: [aviation]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Plane-spotting around Hong Kong International Airport edges.
+    blurb_zh: 香港國際機場周邊觀機。
+    apple_place_id: ""
+
+  - id: poi-discovery-bay
+    category: family
+    name_en: Discovery Bay plaza and beach
+    name_zh: 愉景灣廣場與泳灘
+    lat: 22.2965
+    lon: 114.0165
+    district_code: IS
+    tags: [beach, plaza]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: null
+    blurb_en: Resort-style plaza and beach on Lantau's north-east coast.
+    blurb_zh: 大嶼山東北的渡假式廣場與泳灘。
+    apple_place_id: ""
+
+  - id: poi-hsq
+    category: history
+    name_en: Hong Kong Heritage Museum
+    name_zh: 香港文化博物館
+    lat: 22.3765
+    lon: 114.1855
+    district_code: ST
+    tags: [museum]
+    indoor: true
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 90
+    opening_hours: "10:00-18:00"
+    blurb_en: Sha Tin museum covering local culture, design and Cantonese opera.
+    blurb_zh: 沙田博物館，涵蓋本地文化、設計與粵劇。
+    apple_place_id: ""
+
+  - id: poi-penfold-park
+    category: family
+    name_en: Penfold Park
+    name_zh: 彭福公園
+    lat: 22.3990
+    lon: 114.2035
+    district_code: ST
+    tags: [park, horses]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 45
+    opening_hours: null
+    blurb_en: Park in the centre of Sha Tin Racecourse with ponds and paths.
+    blurb_zh: 沙田馬場中央的公園，有池塘與小徑。
+    apple_place_id: ""
+
+  - id: poi-university-station-seafront
+    category: photo_spots
+    name_en: CUHK lakeside / University Station area
+    name_zh: 中文大學湖畔／大學站一帶
+    lat: 22.4135
+    lon: 114.2100
+    district_code: ST
+    tags: [campus, lake]
+    indoor: false
+    kid_friendly: true
+    step_free: false
+    typical_dwell_min: 50
+    opening_hours: null
+    blurb_en: Scenic campus lakes and hillside paths near University Station.
+    blurb_zh: 大學站附近的校園湖景與山徑。
+    apple_place_id: ""
+
+  - id: poi-science-park
+    category: hidden_gems
+    name_en: Hong Kong Science Park waterfront
+    name_zh: 香港科學園海濱
+    lat: 22.4265
+    lon: 114.2110
+    district_code: TP
+    tags: [waterfront, modern]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 40
+    opening_hours: null
+    blurb_en: Modern campus promenade on Tolo Harbour.
+    blurb_zh: 吐露港畔的現代園區海濱。
+    apple_place_id: ""
+
+  - id: poi-lok-ma-chau-lookout
+    category: views
+    name_en: Lok Ma Chau Lookout
+    name_zh: 落馬洲觀景台
+    lat: 22.5085
+    lon: 114.0800
+    district_code: N
+    tags: [border, viewpoint]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 30
+    opening_hours: null
+    blurb_en: Border lookout toward Shenzhen across the Shenzhen River.
+    blurb_zh: 望向深圳河對岸深圳的觀景台。
+    apple_place_id: ""
+
+  - id: poi-star-ferry-central
+    category: photo_spots
+    name_en: Central Pier waterfront
+    name_zh: 中環碼頭海濱
+    lat: 22.2875
+    lon: 114.1605
+    district_code: CW
+    tags: [ferry, harbour]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 30
+    opening_hours: null
+    blurb_en: Pier 7–9 area with harbour views and ferry departures.
+    blurb_zh: 七至九號碼頭一帶，可看維港與渡輪。
+    apple_place_id: ""
+
+  - id: poi-hollywood-clock
+    category: photo_spots
+    name_en: Causeway Bay typhoon shelter walk
+    name_zh: 銅鑼灣避風塘散步
+    lat: 22.2835
+    lon: 114.1855
+    district_code: WC
+    tags: [harbour, local]
+    indoor: false
+    kid_friendly: true
+    step_free: true
+    typical_dwell_min: 35
+    opening_hours: null
+    blurb_en: Yacht-filled shelter between Victoria Park and the World Trade Centre.
+    blurb_zh: 維園與世貿中心之間停滿船隻的避風塘。
+    apple_place_id: ""

@@ -102,6 +102,7 @@ public struct ChipBar: View {
                         .padding(.vertical, 10)
                         .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
                         .background(selected ? Theme.brand : Theme.surface, in: Capsule())
+                        .overlay(Capsule().stroke(selected ? Color.clear : Theme.separator, lineWidth: 1))
                         .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -137,6 +138,7 @@ public struct ActionTile: View {
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerTile, style: .continuous))
+            .softShadow()
         }
         .buttonStyle(.plain)
     }
@@ -230,6 +232,7 @@ public struct PromoCard: View {
         }
         .padding(16)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerTile, style: .continuous))
+        .softShadow()
     }
 }
 
@@ -296,7 +299,7 @@ public struct PrimaryButton: View {
             .frame(maxWidth: .infinity)
             .frame(height: Theme.buttonHeight)
             .foregroundStyle(Theme.onBrand)
-            .background(Theme.brand, in: RoundedRectangle(cornerRadius: Theme.cornerButton, style: .continuous))
+            .background(Theme.brand, in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(isLoading)
@@ -365,9 +368,9 @@ public struct BottomPanel<Content: View>: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .top)
-        .background(Theme.background)
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
-        .shadow(color: .black.opacity(0.08), radius: 12, y: -2)
+        .background(Theme.surface)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+        .shadow(color: Theme.cardShadow, radius: 18, y: -4)
         .gesture(DragGesture(minimumDistance: 12).onEnded { value in
             let next: PanelDetent = value.translation.height < -30 ? step(up: true) : step(up: false)
             if reduceMotion { detent = next } else { withAnimation(Motion.spring) { detent = next } }
@@ -495,6 +498,7 @@ public struct AmenityCard: View {
         }
         .padding(16)
         .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.cornerTile, style: .continuous))
+        .softShadow()
     }
     private var meta: String {
         let walk = amenity.walkingMinutes.map { "\($0) min walk" } ?? amenity.kind.title
@@ -507,7 +511,7 @@ public struct RouteCard: View {
     public init(_ route: RouteSummary) { self.route = route }
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            RoundedRectangle(cornerRadius: 12).fill(Theme.brandSubtle).frame(height: 120)
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.brandSubtle).frame(height: 120)
                 .overlay(Image(systemName: "map").font(.largeTitle).foregroundStyle(Theme.brandText))
                 .accessibilityHidden(true)
             Text(route.title).font(.headline)
@@ -521,6 +525,7 @@ public struct RouteCard: View {
         }
         .padding(12)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerTile, style: .continuous))
+        .softShadow()
         .accessibilityElement(children: .combine)
     }
 }

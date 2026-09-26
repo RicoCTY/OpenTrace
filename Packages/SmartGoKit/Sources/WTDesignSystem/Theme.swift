@@ -2,15 +2,16 @@ import SwiftUI
 import UIKit
 
 public enum Theme {
-    public static let brand = dynamic(light: 0x1A5CFF, dark: 0x1A5CFF)
-    public static let brandText = dynamic(light: 0x1A5CFF, dark: 0x7AA2FF)
-    public static let brandSubtle = dynamic(light: 0xEAF1FF, dark: 0x14213D)
-    public static let background = dynamic(light: 0xFFFFFF, dark: 0x000000)
-    public static let surface = dynamic(light: 0xF3F3F3, dark: 0x1C1C1E)
-    public static let surfaceElevated = dynamic(light: 0xFFFFFF, dark: 0x2C2C2E)
-    public static let textPrimary = dynamic(light: 0x000000, dark: 0xFFFFFF)
-    public static let textSecondary = dynamic(light: 0x6B6B6B, dark: 0xA0A0A0)
-    public static let separator = dynamic(light: 0xE2E2E2, dark: 0x38383A)
+    public static let brand = dynamic(light: 0x2F6FED, dark: 0x5B8CFF)
+    public static let brandText = dynamic(light: 0x2F6FED, dark: 0x8FB4FF)
+    public static let brandSubtle = dynamic(light: 0xE7F1FF, dark: 0x1A2A44)
+    public static let background = dynamic(light: 0xF4F8FC, dark: 0x0E141B)
+    public static let surface = dynamic(light: 0xFFFFFF, dark: 0x1A2230)
+    public static let surfaceElevated = dynamic(light: 0xFFFFFF, dark: 0x243044)
+    public static let textPrimary = dynamic(light: 0x1A2332, dark: 0xF4F7FB)
+    public static let textSecondary = dynamic(light: 0x7C8796, dark: 0xA8B3C2)
+    public static let separator = dynamic(light: 0xE3EAF2, dark: 0x2C3848)
+    public static let cardShadow = Color(hex: 0x1B3A6B).opacity(0.07)
     public static let success = Color(hex: 0x0E8345)
     public static let warningText = Color(hex: 0xB26A00)
     public static let warningFill = Color(hex: 0xFFB020)
@@ -19,11 +20,11 @@ public enum Theme {
     public static let fog = Color(white: 0.45).opacity(0.45)
 
     public static let progressScale: [Color] = [
-        Color(hex: 0xEAF1FF),
-        Color(hex: 0xB8CEFF),
-        Color(hex: 0x7AA2FF),
-        Color(hex: 0x1A5CFF),
-        Color(hex: 0x0B2F8F),
+        Color(hex: 0xE7F1FF),
+        Color(hex: 0xB9D4FF),
+        Color(hex: 0x7AABFF),
+        Color(hex: 0x2F6FED),
+        Color(hex: 0x1E4FBE),
     ]
 
     public static func progressColor(for fraction: Double) -> Color {
@@ -31,8 +32,8 @@ public enum Theme {
         return progressScale[fraction >= 1 ? progressScale.count - 1 : index]
     }
 
-    public static let cornerTile: CGFloat = 12
-    public static let cornerButton: CGFloat = 10
+    public static let cornerTile: CGFloat = 22
+    public static let cornerButton: CGFloat = 26
     public static let buttonHeight: CGFloat = 56
     public static let avatar: CGFloat = 80
 
@@ -64,5 +65,11 @@ extension UIColor {
 }
 
 public enum Motion {
-    public static let spring = Animation.spring(duration: 0.25)
+    public static let spring = Animation.spring(duration: 0.42, bounce: 0.16)
+}
+
+public extension View {
+    func softShadow() -> some View {
+        shadow(color: Theme.cardShadow, radius: 16, y: 8)
+    }
 }

@@ -24,7 +24,7 @@ public struct AccountScreen: View {
                             .foregroundStyle(Theme.brandText)
                     }
                     Spacer()
-                    Circle().fill(Theme.surface).frame(width: Theme.avatar, height: Theme.avatar)
+                    Circle().fill(Theme.brandSubtle).frame(width: Theme.avatar, height: Theme.avatar)
                         .overlay(Image(systemName: "person.fill").font(.title))
                         .accessibilityLabel("Avatar")
                 }

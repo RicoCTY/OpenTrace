@@ -7,7 +7,7 @@ import WTCore
 import WTDesignSystem
 import WTMap
 
-private let voiceButtonColor = Color(hex: 0x0B2F8F)
+private let voiceButtonColor = Color(hex: 0x2F6FED)
 private let voiceWaveColor = Color(hex: 0xFF3347)
 
 struct HomeScreen: View {
@@ -150,7 +150,7 @@ struct HomeScreen: View {
                     .scaledToFill()
                     .accessibilityHidden(true)
             }
-            .background(Color(hex: 0x1A5CFF))
+            .background(Color(hex: 0x2F6FED))
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .buttonStyle(SoftPress())
@@ -203,7 +203,7 @@ struct HomeScreen: View {
 
             voiceButton
         }
-        .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
+        .softShadow()
         .overlay(alignment: .bottomLeading) {
             if !searchNotice.isEmpty {
                 Text(searchNotice)
@@ -428,9 +428,8 @@ struct HomeScreen: View {
             HStack(spacing: 6) {
                 Image(image, bundle: .main)
                     .resizable()
-                    .scaledToFill()
-                    .frame(width: 28, height: 28)
-                    .clipShape(Circle())
+                    .scaledToFit()
+                    .frame(width: 34, height: 34)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.caption.weight(.semibold))
@@ -441,7 +440,7 @@ struct HomeScreen: View {
             .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.horizontal, 8)
             .background(Theme.surfaceElevated, in: Capsule())
-            .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
+            .softShadow()
         }
         .buttonStyle(SoftPress())
         .accessibilityLabel(title)
@@ -480,6 +479,7 @@ struct HomeScreen: View {
             .padding(10)
             .frame(width: 250, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .softShadow()
         }
         .buttonStyle(SoftPress())
         .accessibilityLabel("\(title). \(line)")
@@ -518,7 +518,7 @@ private extension View {
     func rise(shown: Bool, index: Int, reduceMotion: Bool) -> some View {
         opacity(shown || reduceMotion ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : 14)
-            .animation(reduceMotion ? nil : .spring(duration: 0.48).delay(Double(index) * 0.06), value: shown)
+            .animation(reduceMotion ? nil : Motion.spring.delay(Double(index) * 0.05), value: shown)
     }
 }
 

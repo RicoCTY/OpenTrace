@@ -116,7 +116,7 @@ public struct PlanCalendarView: View {
                     .frame(width: 6, height: 6)
             }
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(isSelected ? Theme.brand : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(isSelected ? Theme.brand : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(date.formatted(date: .complete, time: .omitted))

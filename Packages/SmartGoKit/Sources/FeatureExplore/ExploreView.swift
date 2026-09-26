@@ -42,15 +42,17 @@ public struct ExploreView: View {
                         Text(areaLabel).font(.subheadline.weight(.semibold)).lineLimit(1)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.white, in: Capsule())
-                    .foregroundStyle(.black)
+                    .background(Theme.surface, in: Capsule())
+                    .foregroundStyle(Theme.textPrimary)
+                    .softShadow()
                     .accessibilityElement(children: .combine)
                     Spacer()
                     Text(weatherText)
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(.white, in: Capsule())
-                        .foregroundStyle(.black)
+                        .background(Theme.surface, in: Capsule())
+                        .foregroundStyle(Theme.textPrimary)
+                        .softShadow()
                 }
                 .padding(.horizontal)
                 if let warning {

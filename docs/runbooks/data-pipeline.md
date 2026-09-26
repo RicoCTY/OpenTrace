@@ -2,7 +2,7 @@
 
 Weekly (and on-demand) Python jobs that turn open data and curated seeds into
 GeoJSON / CSV outputs under `data/` and the app's bundled
-`Packages/WalkTogetherKit/Sources/WTPersistence/Resources/offline.sqlite`.
+`Packages/SmartGoKit/Sources/WTPersistence/Resources/offline.sqlite`.
 
 ## Prerequisites
 

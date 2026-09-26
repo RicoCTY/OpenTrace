@@ -44,6 +44,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: offline-sqlite
-          path: Packages/WalkTogetherKit/Sources/WTPersistence/Resources/offline.sqlite
+          path: Packages/SmartGoKit/Sources/WTPersistence/Resources/offline.sqlite
           if-no-files-found: error
           retention-days: 30

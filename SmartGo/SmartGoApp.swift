@@ -2,7 +2,7 @@ import SwiftUI
 import AppFeature
 
 @main
-struct walktogetherApp: App {
+struct SmartGoApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView()

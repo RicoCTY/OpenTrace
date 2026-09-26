@@ -60,7 +60,6 @@ struct HomeScreen: View {
                 notice: searchNotice,
                 voice: voice,
                 asksInChinese: asksInChinese,
-                reduceMotion: reduceMotion,
                 onPick: { pick($0) },
                 onClose: { showSearch = false }
             )
@@ -133,9 +132,9 @@ struct HomeScreen: View {
 
     private var invitations: [String] {
         if asksInChinese {
-            ["東涌餐廳", "旺角", "銅鑼灣", "維港"]
+            ["東涌餐廳", "旅遊路線", "旺角", "維港散步", "銅鑼灣", "中環"]
         } else {
-            ["Tung Chung restaurant", "Mong Kok", "Causeway Bay", "Victoria Harbour"]
+            ["Tung Chung restaurant", "A walking route", "Mong Kok", "Harbour walk", "Causeway Bay", "Central"]
         }
     }
 
@@ -456,117 +455,245 @@ private struct PlaceSearchPage: View {
     var notice: String
     var voice: RouteVoiceInput
     var asksInChinese: Bool
-    var reduceMotion: Bool
     var onPick: (String) -> Void
     var onClose: () -> Void
     @State private var completer = PlaceCompleter()
+    @State private var recents = RecentSearches.load()
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                            .accessibilityHidden(true)
-                        KeyboardSearchField(
-                            text: $text,
-                            placeholder: asksInChinese ? "搜尋地方" : "Search a place",
-                            onSubmit: { onPick(text) }
-                        )
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Theme.surface, in: Capsule())
-
-                    Button(action: voice.toggle) {
-                        Image(systemName: voice.isListening ? "stop.fill" : "mic.fill")
-                            .font(.body.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 54, height: 54)
-                            .background(voiceButtonColor, in: Circle())
-                            .symbolEffect(.pulse, options: .repeating, isActive: voice.isListening && !reduceMotion)
-                    }
-                    .buttonStyle(SoftPress())
-                    .accessibilityLabel(voice.isListening
-                        ? (asksInChinese ? "停止語音" : "Stop voice input")
-                        : (asksInChinese ? "語音輸入" : "Voice input"))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: onClose) {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 36, height: 44)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(asksInChinese ? "返回" : "Back")
 
-                if !notice.isEmpty {
-                    Text(notice)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.danger)
+                HStack(spacing: 8) {
+                    KeyboardSearchField(
+                        text: $text,
+                        placeholder: asksInChinese ? "搜尋地方" : "Search a place",
+                        onSubmit: { choose(text) }
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 22)
+                    Image(systemName: "magnifyingglass")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Theme.textSecondary)
+                        .accessibilityHidden(true)
                 }
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+                .frame(maxWidth: .infinity)
+                .background(Theme.surface, in: Capsule())
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if trimmed.isEmpty {
-                            sectionTitle(asksInChinese ? "試試" : "Try")
-                            ForEach(suggestions, id: \.self) { item in
-                                resultRow(item, subtitle: asksInChinese ? "香港" : "Hong Kong") { onPick(item) }
+                Button { choose(text) } label: {
+                    Text(asksInChinese ? "搜尋" : "Search")
+                        .font(.body)
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(height: 44)
+
+            if !notice.isEmpty {
+                Text(notice)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.danger)
+                    .padding(.top, 10)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text(asksInChinese ? "最近搜尋" : "Recent searches")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Spacer()
+                            Button(action: clearRecents) {
+                                Image(systemName: "trash")
+                                    .font(.body)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .frame(width: 44, height: 44)
                             }
-                        } else {
-                            resultRow(asksInChinese ? "搜尋「\(trimmed)」" : "Search “\(trimmed)”", subtitle: "") { onPick(trimmed) }
-                            ForEach(completer.results) { item in
-                                resultRow(item.title, subtitle: item.subtitle) { onPick(item.title) }
+                            .buttonStyle(.plain)
+                            .disabled(recents.isEmpty)
+                            .accessibilityLabel(asksInChinese ? "清除最近搜尋" : "Clear recent searches")
+                        }
+                        if !visibleRecents.isEmpty {
+                            ChipWrap(spacing: 8) {
+                                ForEach(visibleRecents, id: \.self) { item in
+                                    Button { choose(item) } label: {
+                                        Text(item)
+                                            .font(.subheadline)
+                                            .foregroundStyle(Theme.textPrimary)
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(Theme.surface, in: Capsule())
+                                            .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack {
+                            Text(asksInChinese ? "發現" : "Discover")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Spacer()
+                            Image(systemName: "ellipsis")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                                .accessibilityHidden(true)
+                        }
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                            alignment: .leading,
+                            spacing: 18
+                        ) {
+                            ForEach(discoverItems, id: \.self) { item in
+                                Button { choose(item) } label: {
+                                    Text(item)
+                                        .font(.body)
+                                        .foregroundStyle(Theme.textPrimary)
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .padding(.top, 18)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.background)
-            .navigationTitle(asksInChinese ? "搜尋" : "Search")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(asksInChinese ? "取消" : "Cancel", action: onClose)
-                }
-            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.background)
+        .safeAreaInset(edge: .bottom) {
+            voicePill
+                .padding(.bottom, 6)
         }
         .onChange(of: text) { _, new in completer.update(new) }
+    }
+
+    private var voicePill: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "mic.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(voiceButtonColor, in: Circle())
+            Text(voice.isListening
+                ? (asksInChinese ? "聽緊…" : "Listening…")
+                : (asksInChinese ? "按住問，我答你" : "Hold to ask, answer all"))
+                .font(.subheadline)
+                .foregroundStyle(Theme.textPrimary)
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .padding(.vertical, 8)
+        .background(Theme.surface, in: Capsule())
+        .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+        .onLongPressGesture(minimumDuration: 0.15, pressing: { pressing in
+            if pressing, !voice.isListening { voice.toggle() }
+            if !pressing, voice.isListening { voice.toggle() }
+        }, perform: {})
+        .accessibilityLabel(asksInChinese ? "按住問" : "Hold to ask, answer all")
+        .accessibilityAddTraits(.isButton)
     }
 
     private var trimmed: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.textSecondary)
-            .padding(.top, 4)
-            .accessibilityAddTraits(.isHeader)
+    private var visibleRecents: [String] {
+        guard !trimmed.isEmpty else { return recents }
+        return recents.filter { $0.localizedCaseInsensitiveContains(trimmed) }
     }
 
-    private func resultRow(_ title: String, subtitle: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "mappin.and.ellipse")
-                    .foregroundStyle(voiceButtonColor)
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                    if !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                }
-                Spacer(minLength: 8)
+    private var discoverItems: [String] {
+        if trimmed.isEmpty { return suggestions }
+        let live = completer.results.map(\.title).filter { !$0.isEmpty }
+        if !live.isEmpty { return Array(live.prefix(6)) }
+        return suggestions.filter { $0.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    private func choose(_ raw: String) {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        recents.removeAll { $0.caseInsensitiveCompare(value) == .orderedSame }
+        recents.insert(value, at: 0)
+        recents = Array(recents.prefix(8))
+        RecentSearches.save(recents)
+        onPick(value)
+    }
+
+    private func clearRecents() {
+        recents = []
+        RecentSearches.save([])
+    }
+}
+
+private struct ChipWrap: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
             }
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
         }
-        .buttonStyle(.plain)
+        return CGSize(width: width, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
+private enum RecentSearches {
+    private static let key = "recentPlaceSearches"
+
+    static func load() -> [String] {
+        UserDefaults.standard.stringArray(forKey: key) ?? []
+    }
+
+    static func save(_ values: [String]) {
+        UserDefaults.standard.set(values, forKey: key)
     }
 }
 
@@ -585,7 +712,14 @@ private struct KeyboardSearchField: UIViewRepresentable {
         field.textColor = .label
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.required, for: .vertical)
+        field.setContentCompressionResistancePriority(.required, for: .vertical)
         return field
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: 22)
     }
 
     func updateUIView(_ field: UITextField, context: Context) {

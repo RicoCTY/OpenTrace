@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDisplayName</key>
+	<string>SmartGo</string>
+	<key>CFBundleName</key>
+	<string>SmartGo</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -12,11 +16,11 @@
 		<string>location</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>WalkTogether uses the microphone so you can speak a route for AI to plan.</string>
+	<string>SmartGo uses the microphone so you can speak a route for AI to plan.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>WalkTogether turns your speech into a route request so AI can plan the walk.</string>
+	<string>SmartGo turns your speech into a route request so AI can plan the walk.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>WalkTogether uses your location while you are walking so it can mark the streets you have explored and show nearby toilets, seating, and air-conditioned places.</string>
+	<string>SmartGo uses your location while you are walking so it can mark the streets you have explored and show nearby toilets, seating, and air-conditioned places.</string>
 	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
 	<dict>
 		<key>WalkTracking</key>

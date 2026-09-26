@@ -15,10 +15,9 @@ public struct ExploreView: View {
     var onPlan: () -> Void
     var onWalk: () -> Void
     var onShortcut: (AmenityKind) -> Void
-    var onProgress: () -> Void
     @State private var query = ""
     @State private var detent = PanelDetent.peek
-    public init(mapState: Binding<MapState>, weatherText: String, warning: WeatherWarning?, areaLabel: String, pins: [MapPin], amenities: [Amenity], onPlan: @escaping () -> Void, onWalk: @escaping () -> Void, onShortcut: @escaping (AmenityKind) -> Void, onProgress: @escaping () -> Void) {
+    public init(mapState: Binding<MapState>, weatherText: String, warning: WeatherWarning?, areaLabel: String, pins: [MapPin], amenities: [Amenity], onPlan: @escaping () -> Void, onWalk: @escaping () -> Void, onShortcut: @escaping (AmenityKind) -> Void) {
         _mapState = mapState
         self.weatherText = weatherText
         self.warning = warning
@@ -28,7 +27,6 @@ public struct ExploreView: View {
         self.onPlan = onPlan
         self.onWalk = onWalk
         self.onShortcut = onShortcut
-        self.onProgress = onProgress
     }
     public var body: some View {
         ZStack(alignment: .bottom) {
@@ -36,16 +34,14 @@ public struct ExploreView: View {
                 .ignoresSafeArea()
             VStack {
                 HStack {
-                    Button(action: onProgress) {
-                        HStack(spacing: 6) {
-                            Circle().fill(Theme.brand).frame(width: 8, height: 8)
-                            Text(areaLabel).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(.white, in: Capsule())
-                        .foregroundStyle(.black)
+                    HStack(spacing: 6) {
+                        Circle().fill(Theme.brand).frame(width: 8, height: 8)
+                        Text(areaLabel).font(.subheadline.weight(.semibold)).lineLimit(1)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.white, in: Capsule())
+                    .foregroundStyle(.black)
+                    .accessibilityElement(children: .combine)
                     Spacer()
                     Text(weatherText)
                         .font(.subheadline.weight(.semibold).monospacedDigit())

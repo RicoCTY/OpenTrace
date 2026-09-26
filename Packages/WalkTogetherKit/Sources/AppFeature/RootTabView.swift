@@ -5,21 +5,25 @@ import WTMap
 import WTPersistence
 import FeatureExplore
 import FeatureAccount
-import FeatureProgress
 import FeatureRoutes
-import FeatureTogether
+import FeatureItinerary
 
 public struct RootTabView: View {
     @State private var mapState = MapState()
-    @State private var tab = 0
+    @State private var tab = Tab.home
+    @State private var plans: [Itinerary] = []
     private let database: AppDatabase
 
     public init() {
-        database = (try? AppDatabase.memory()) ?? (try! AppDatabase.memory())
+        database = (try? AppDatabase.live()) ?? (try! AppDatabase.memory())
     }
 
     public var body: some View {
         TabView(selection: $tab) {
+            HomeScreen(plans: plans, onOpenPlan: { tab = .plan })
+                .tabItem { Label("Home", systemImage: "house") }
+                .tag(Tab.home)
+
             ExploreView(
                 mapState: $mapState,
                 weatherText: "28°",
@@ -27,30 +31,34 @@ public struct RootTabView: View {
                 areaLabel: "Central · 0%",
                 pins: [],
                 amenities: [],
-                onPlan: {},
+                onPlan: { tab = .plan },
                 onWalk: {},
-                onShortcut: { _ in },
-                onProgress: { tab = 1 }
+                onShortcut: { _ in }
             )
             .tabItem { Label("Explore", systemImage: "map") }
-            .tag(0)
-
-            ProgressScreen(database: database, config: .bundled)
-                .tabItem { Label("Progress", systemImage: "chart.bar") }
-                .tag(1)
+            .tag(Tab.explore)
 
             RoutesScreen()
                 .tabItem { Label("Routes", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
-                .tag(2)
+                .tag(Tab.routes)
 
-            TogetherScreen()
-                .tabItem { Label("Together", systemImage: "person.2") }
-                .tag(3)
+            PlanCalendarView(plans: plans)
+                .tabItem { Label("Plan", systemImage: "calendar") }
+                .tag(Tab.plan)
 
             AccountScreen(profile: .guest, explored: 0)
                 .tabItem { Label("Account", systemImage: "person.crop.circle") }
-                .tag(4)
+                .tag(Tab.account)
         }
         .tint(Theme.brand)
+        .task { reloadPlans() }
     }
+
+    private func reloadPlans() {
+        plans = (try? database.cachedItineraries()) ?? []
+    }
+}
+
+private enum Tab: Int, Hashable {
+    case home, explore, routes, plan, account
 }

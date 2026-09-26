@@ -52,7 +52,7 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .target(name: "FeatureOnboarding", dependencies: featureDeps),
-        .target(name: "FeatureExplore", dependencies: featureDeps + ["WTMap", "WTLocation", "FeatureItinerary", "FeatureAmenities", "FeatureProgress"]),
+        .target(name: "FeatureExplore", dependencies: featureDeps + ["WTMap", "WTLocation", "FeatureItinerary", "FeatureAmenities"]),
         .target(name: "FeatureAmenities", dependencies: featureDeps + ["WTMap"]),
         .target(name: "FeatureProgress", dependencies: featureDeps + ["WTMap", "WTLocation"]),
         .target(name: "FeatureTogether", dependencies: featureDeps + ["WTMap"]),
@@ -64,8 +64,8 @@ let package = Package(
             name: "AppFeature",
             dependencies: [
                 "WTCore", "WTDesignSystem", "WTBackend", "WTMap",
-                "FeatureOnboarding", "FeatureExplore", "FeatureProgress", "FeatureAmenities",
-                "FeatureTogether", "FeatureItinerary", "FeatureRoutes", "FeatureModeration", "FeatureAccount",
+                "FeatureOnboarding", "FeatureExplore", "FeatureAmenities",
+                "FeatureItinerary", "FeatureRoutes", "FeatureModeration", "FeatureAccount",
             ],
         ),
         .testTarget(name: "WTCoreTests", dependencies: ["WTCore"]),

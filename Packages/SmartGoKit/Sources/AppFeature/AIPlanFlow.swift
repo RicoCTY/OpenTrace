@@ -26,6 +26,7 @@ struct AIPlanFlow: View {
     @State private var startDay: Date?
     @State private var startTime = AIPlanFlow.clock(hour: 10, minute: 0)
     @State private var endTime = AIPlanFlow.clock(hour: 18, minute: 0)
+    @State private var holidays: [String: String] = [:]
     @State private var triedContinue = false
     @State private var pickedIDs: [String] = []
     @State private var companion: Companion?
@@ -60,14 +61,16 @@ struct AIPlanFlow: View {
         .sheet(isPresented: $showCalendar) {
             DateTimeSheet(
                 startDay: $startDay,
-                startTime: $startTime,
-                endTime: $endTime,
+                holidays: holidays,
                 asksInChinese: asksInChinese,
                 onConfirm: { showCalendar = false }
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.surface)
+        }
+        .task(id: asksInChinese) {
+            holidays = await HKPublicHolidayCalendar.shared.holidays(chinese: asksInChinese)
         }
         .sheet(isPresented: $showDetail) {
             PlanDetailSheet(plan: plan, asksInChinese: asksInChinese)
@@ -171,6 +174,10 @@ struct AIPlanFlow: View {
                 .foregroundStyle(Theme.textPrimary)
                 .padding(.top, 8)
 
+            Text(localized(asksInChinese, zh: "日期", en: "Date"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+
             Button {
                 showCalendar = true
             } label: {
@@ -178,7 +185,7 @@ struct AIPlanFlow: View {
                     Image(systemName: "calendar")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
-                    Text(dateSummary)
+                    Text(dateFieldTitle)
                         .font(.body)
                         .foregroundStyle(hasSchedule ? Theme.textPrimary : Theme.textSecondary)
                         .lineLimit(1)
@@ -187,7 +194,24 @@ struct AIPlanFlow: View {
             }
             .buttonStyle(.plain)
             .modifier(CapsuleField())
-            .accessibilityHint(localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time"))
+            .accessibilityHint(localized(asksInChinese, zh: "選擇一日", en: "Choose one day"))
+
+            if let name = selectedHolidayName {
+                Text(name)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(hex: 0xFF3B30))
+                    .lineLimit(2)
+            }
+
+            Text(localized(asksInChinese, zh: "時間", en: "Time"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.top, 4)
+
+            HStack(spacing: 10) {
+                timeField(localized(asksInChinese, zh: "由", en: "From"), selection: $startTime)
+                timeField(localized(asksInChinese, zh: "至", en: "To"), selection: $endTime)
+            }
 
             if let hint = stepOneHint {
                 Text(hint)
@@ -364,10 +388,6 @@ struct AIPlanFlow: View {
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Theme.separator, lineWidth: 1)
-            }
         }
     }
 
@@ -379,13 +399,10 @@ struct AIPlanFlow: View {
                 Text(title)
                     .font(.subheadline.weight(.medium))
             }
-            .foregroundStyle(Theme.textPrimary)
+            .foregroundStyle(selected ? Theme.brand : Theme.textPrimary)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .background(selected ? Theme.brandSubtle : Theme.surface, in: Capsule())
-            .overlay {
-                Capsule().stroke(selected ? Theme.brand : Theme.separator, lineWidth: selected ? 1.5 : 1)
-            }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -399,7 +416,6 @@ struct AIPlanFlow: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 40)
                 .background(Theme.surface, in: Capsule())
-                .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -737,12 +753,20 @@ struct AIPlanFlow: View {
         startDay != nil
     }
 
-    private var dateSummary: String {
-        let time = "\(clockText(startTime))–\(clockText(endTime))"
+    private var dateFieldTitle: String {
         guard let start = startDay else {
-            return localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time")
+            return localized(asksInChinese, zh: "選擇日期", en: "Choose a date")
         }
-        return "\(monthDay(start)) · \(time)"
+        return monthDay(start)
+    }
+
+    private var selectedHolidayName: String? {
+        guard let start = startDay else { return nil }
+        return holidays[holidayKey(start)]
+    }
+
+    private var timeOrderValid: Bool {
+        clockMinutes(startTime) < clockMinutes(endTime)
     }
 
     private var stepOneHint: String? {
@@ -751,7 +775,10 @@ struct AIPlanFlow: View {
             return localized(asksInChinese, zh: "請選擇同行同目的", en: "Choose who you're with and the purpose")
         }
         if !hasSchedule {
-            return localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time")
+            return localized(asksInChinese, zh: "請選擇日期", en: "Choose a date")
+        }
+        if !timeOrderValid {
+            return localized(asksInChinese, zh: "結束時間要遲過開始時間", en: "End time has to be after the start")
         }
         return nil
     }
@@ -817,7 +844,7 @@ struct AIPlanFlow: View {
     }
 
     private func continueStepOne() {
-        guard companion != nil, purpose != nil, hasSchedule else {
+        guard companion != nil, purpose != nil, hasSchedule, timeOrderValid else {
             triedContinue = true
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
             return
@@ -853,7 +880,7 @@ struct AIPlanFlow: View {
     }
 
     private func generate() {
-        guard companion != nil, purpose != nil, hasSchedule, !area.isEmpty else {
+        guard companion != nil, purpose != nil, hasSchedule, timeOrderValid, !area.isEmpty else {
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
             return
         }
@@ -1044,6 +1071,28 @@ struct AIPlanFlow: View {
         formatted(date, pattern: "HH:mm")
     }
 
+    private func clockMinutes(_ date: Date) -> Int {
+        let parts = hongKongCalendar().dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    private func timeField(_ title: String, selection: Binding<Date>) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+            DatePicker(title, selection: selection, displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .datePickerStyle(.compact)
+                .tint(Theme.brand)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(Theme.surface, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+
     private func formatted(_ date: Date, pattern: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: asksInChinese ? "zh_Hant_HK" : "en_HK")
@@ -1065,57 +1114,38 @@ private struct CapsuleField: ViewModifier {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
             .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
     }
 }
 
 private struct DateTimeSheet: View {
     @Binding var startDay: Date?
-    @Binding var startTime: Date
-    @Binding var endTime: Date
+    var holidays: [String: String]
     var asksInChinese: Bool
     var onConfirm: () -> Void
 
     @State private var draftStart: Date?
-    @State private var draftStartTime: Date
-    @State private var draftEndTime: Date
+    @State private var shownHolidays: [String: String]
     @State private var error = ""
 
     init(
         startDay: Binding<Date?>,
-        startTime: Binding<Date>,
-        endTime: Binding<Date>,
+        holidays: [String: String],
         asksInChinese: Bool,
         onConfirm: @escaping () -> Void
     ) {
         _startDay = startDay
-        _startTime = startTime
-        _endTime = endTime
+        self.holidays = holidays
         self.asksInChinese = asksInChinese
         self.onConfirm = onConfirm
         _draftStart = State(initialValue: startDay.wrappedValue)
-        _draftStartTime = State(initialValue: startTime.wrappedValue)
-        _draftEndTime = State(initialValue: endTime.wrappedValue)
+        _shownHolidays = State(initialValue: holidays)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(localized(asksInChinese, zh: "選擇一日同時間", en: "Choose one day and the time"))
-                .font(.title2.bold())
+            Text(localized(asksInChinese, zh: "你想去多久？", en: "How long?"))
+                .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
-
-            Text(localized(asksInChinese, zh: "時區：Asia/Hong_Kong (GMT+8:00)", en: "Time zone: Asia/Hong_Kong (GMT+8:00)"))
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-
-            HStack(spacing: 12) {
-                timePicker(localized(asksInChinese, zh: "由", en: "From"), selection: $draftStartTime)
-                Text("–")
-                    .foregroundStyle(Theme.textSecondary)
-                timePicker(localized(asksInChinese, zh: "至", en: "To"), selection: $draftEndTime)
-            }
-
-            weekdayHeader
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -1130,7 +1160,11 @@ private struct DateTimeSheet: View {
                     .padding(.bottom, 24)
                 }
                 .onAppear {
-                    proxy.scrollTo(monthID(draftStart ?? Date()), anchor: .top)
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        proxy.scrollTo(monthID(draftStart ?? Date()), anchor: .top)
+                    }
                 }
             }
         }
@@ -1139,6 +1173,15 @@ private struct DateTimeSheet: View {
         .background(Theme.surface.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             confirmBar
+        }
+        .task(id: asksInChinese) {
+            if !holidays.isEmpty {
+                shownHolidays = holidays
+            }
+            let loaded = await HKPublicHolidayCalendar.shared.holidays(chinese: asksInChinese)
+            if !loaded.isEmpty {
+                shownHolidays = loaded
+            }
         }
     }
 
@@ -1160,6 +1203,13 @@ private struct DateTimeSheet: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.danger)
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            } else if let name = selectedHolidayName {
+                Text(name)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(hex: 0xFF3B30))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
             }
             Button(action: confirm) {
                 Text(localized(asksInChinese, zh: "確定", en: "Done"))
@@ -1192,19 +1242,9 @@ private struct DateTimeSheet: View {
             : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     }
 
-    private func timePicker(_ title: String, selection: Binding<Date>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
-            DatePicker(title, selection: selection, displayedComponents: .hourAndMinute)
-                .labelsHidden()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
+    private var selectedHolidayName: String? {
+        guard let start = draftStart else { return nil }
+        return shownHolidays[holidayKey(start)]
     }
 
     private func monthSection(_ month: Date) -> some View {
@@ -1212,8 +1252,9 @@ private struct DateTimeSheet: View {
         let cells = monthCells(for: month, calendar: calendar)
         return VStack(alignment: .leading, spacing: 10) {
             Text(monthTitle(month))
-                .font(.title.bold())
+                .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
+            weekdayHeader
             LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
                     if let cell {
@@ -1227,9 +1268,8 @@ private struct DateTimeSheet: View {
     }
 
     private func dayButton(_ date: Date, calendar: Calendar) -> some View {
-        let role = role(for: date, calendar: calendar)
-        let mark = dayMark(for: date, calendar: calendar)
-        let selected = role == .single
+        let selected = role(for: date, calendar: calendar) == .single
+        let holiday = shownHolidays[holidayKey(date, calendar: calendar)]
         return Button {
             select(date, calendar: calendar)
         } label: {
@@ -1237,9 +1277,9 @@ private struct DateTimeSheet: View {
                 Text("\(calendar.component(.day, from: date))")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(selected ? Color(hex: 0x2498B4) : Theme.textPrimary)
-                Text(mark?.label(asksInChinese) ?? " ")
+                Text(holiday == nil ? " " : localized(asksInChinese, zh: "假", en: "Hol"))
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(mark?.color ?? .clear)
+                    .foregroundStyle(holiday == nil ? Color.clear : Color(hex: 0xFF3B30))
             }
             .frame(maxWidth: .infinity)
             .frame(height: 48)
@@ -1252,13 +1292,14 @@ private struct DateTimeSheet: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityDay(date, mark: mark))
+        .accessibilityLabel(accessibilityDay(date, holiday: holiday))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func select(_ date: Date, calendar: Calendar) {
         error = ""
         draftStart = calendar.startOfDay(for: date)
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
     }
 
     private func role(for date: Date, calendar: Calendar) -> DayRole {
@@ -1268,27 +1309,13 @@ private struct DateTimeSheet: View {
     }
 
     private func confirm() {
-        let calendar = hongKongCalendar()
         guard let start = draftStart else {
             error = localized(asksInChinese, zh: "請選擇一日", en: "Choose one day")
             return
         }
-        let startMinutes = minutes(draftStartTime, calendar: calendar)
-        let endMinutes = minutes(draftEndTime, calendar: calendar)
-        if endMinutes <= startMinutes {
-            error = localized(asksInChinese, zh: "結束時間要遲過開始時間", en: "End time has to be after the start")
-            return
-        }
-        startDay = calendar.startOfDay(for: start)
-        startTime = draftStartTime
-        endTime = draftEndTime
+        startDay = hongKongCalendar().startOfDay(for: start)
         error = ""
         onConfirm()
-    }
-
-    private func minutes(_ date: Date, calendar: Calendar) -> Int {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
     private func monthDate(offset: Int) -> Date? {
@@ -1334,14 +1361,14 @@ private struct DateTimeSheet: View {
         return cells
     }
 
-    private func accessibilityDay(_ date: Date, mark: DayMark?) -> String {
+    private func accessibilityDay(_ date: Date, holiday: String?) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: asksInChinese ? "zh_Hant_HK" : "en_HK")
         formatter.timeZone = TimeZone(identifier: "Asia/Hong_Kong")
         formatter.dateStyle = .long
         var text = formatter.string(from: date)
-        if let mark {
-            text += " \(mark.label(asksInChinese))"
+        if let holiday {
+            text += localized(asksInChinese, zh: "，公眾假期，\(holiday)", en: ", public holiday, \(holiday)")
         }
         return text
     }
@@ -1631,38 +1658,128 @@ private struct PlanSpot: Identifiable {
     ]
 }
 
-private enum DayMark {
-    case rest, work, festival, holiday
-
-    func label(_ chinese: Bool) -> String {
-        switch self {
-        case .rest: localized(chinese, zh: "休", en: "Off")
-        case .work: localized(chinese, zh: "班", en: "Work")
-        case .festival: localized(chinese, zh: "節", en: "Fest")
-        case .holiday: localized(chinese, zh: "假", en: "Hol")
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .rest: Color(hex: 0x34C759)
-        case .work, .festival, .holiday: Color(hex: 0xFF3B30)
-        }
-    }
+private func holidayKey(_ date: Date, calendar: Calendar = hongKongCalendar()) -> String {
+    let parts = calendar.dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d%02d%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
 }
 
-private func dayMark(for date: Date, calendar: Calendar) -> DayMark? {
-    let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
-    if parts.year == 2026, parts.month == 9 {
-        switch parts.day {
-        case 20: return .work
-        case 25: return .festival
-        case 26, 27: return .holiday
-        default: break
-        }
+/// Hong Kong general holidays from the 1823 calendar published on data.gov.hk.
+private actor HKPublicHolidayCalendar {
+    static let shared = HKPublicHolidayCalendar()
+
+    private var memory: [Bool: [String: String]] = [:]
+    private var inflight: [Bool: Task<[String: String], Never>] = [:]
+
+    func holidays(chinese: Bool) async -> [String: String] {
+        if let cached = memory[chinese] { return cached }
+        if let existing = inflight[chinese] { return await existing.value }
+        let task = Task<[String: String], Never> { await Self.load(chinese: chinese) }
+        inflight[chinese] = task
+        let loaded = await task.value
+        inflight[chinese] = nil
+        if !loaded.isEmpty { memory[chinese] = loaded }
+        return loaded
     }
-    if parts.weekday == 1 || parts.weekday == 7 { return .rest }
-    return nil
+
+    private nonisolated static func load(chinese: Bool) async -> [String: String] {
+        if let cached = readCache(chinese: chinese, maxAge: 7 * 24 * 60 * 60) { return cached }
+        if let fresh = await fetch(chinese: chinese) { return fresh }
+        if let stale = readCache(chinese: chinese, maxAge: .infinity) { return stale }
+        return await fetch(chinese: !chinese) ?? [:]
+    }
+
+    private nonisolated static func fetch(chinese: Bool) async -> [String: String]? {
+        let code = chinese ? "tc" : "en"
+        guard let url = URL(string: "https://www.1823.gov.hk/common/ical/\(code).json") else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode) else { return nil }
+        let parsed = parse(data)
+        guard !parsed.isEmpty else { return nil }
+        if let file = cacheURL(chinese: chinese) {
+            try? data.write(to: file, options: .atomic)
+        }
+        return parsed
+    }
+
+    private nonisolated static func readCache(chinese: Bool, maxAge: TimeInterval) -> [String: String]? {
+        guard let file = cacheURL(chinese: chinese) else { return nil }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+              let modified = attributes[.modificationDate] as? Date,
+              Date().timeIntervalSince(modified) < maxAge,
+              let data = try? Data(contentsOf: file) else { return nil }
+        let parsed = parse(data)
+        return parsed.isEmpty ? nil : parsed
+    }
+
+    private nonisolated static func cacheURL(chinese: Bool) -> URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(chinese ? "hk-public-holidays-tc.json" : "hk-public-holidays-en.json")
+    }
+
+    nonisolated static func parse(_ data: Data) -> [String: String] {
+        var payload = data
+        if payload.starts(with: Data([0xEF, 0xBB, 0xBF])) {
+            payload.removeFirst(3)
+        }
+        guard let root = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+              let calendars = root["vcalendar"] as? [[String: Any]] else { return [:] }
+        var holidays: [String: String] = [:]
+        for calendar in calendars {
+            guard let events = calendar["vevent"] as? [[String: Any]] else { continue }
+            for event in events {
+                guard let start = dateToken(event["dtstart"]),
+                      let summary = (event["summary"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !summary.isEmpty else { continue }
+                for key in dayKeys(from: start, until: dateToken(event["dtend"])) {
+                    if holidays[key] == nil { holidays[key] = summary }
+                }
+            }
+        }
+        return holidays
+    }
+
+    private nonisolated static func dateToken(_ value: Any?) -> String? {
+        if let text = value as? String { return normalized(text) }
+        guard let items = value as? [Any] else { return nil }
+        for item in items {
+            if let text = item as? String, let token = normalized(text) { return token }
+        }
+        return nil
+    }
+
+    private nonisolated static func normalized(_ text: String) -> String? {
+        let digits = text.filter(\.isNumber)
+        guard digits.count >= 8 else { return nil }
+        let token = String(digits.prefix(8))
+        guard let year = Int(token.prefix(4)), (2000...2100).contains(year) else { return nil }
+        return token
+    }
+
+    private nonisolated static func dayKeys(from start: String, until end: String?) -> [String] {
+        guard let end, end > start, let startDate = date(start), let endDate = date(end) else { return [start] }
+        let calendar = hongKongCalendar()
+        var keys: [String] = []
+        var cursor = startDate
+        var steps = 0
+        while cursor < endDate && steps < 16 {
+            keys.append(holidayKey(cursor, calendar: calendar))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            cursor = next
+            steps += 1
+        }
+        return keys.isEmpty ? [start] : keys
+    }
+
+    private nonisolated static func date(_ token: String) -> Date? {
+        guard token.count == 8,
+              let year = Int(token.prefix(4)),
+              let month = Int(token.dropFirst(4).prefix(2)),
+              let day = Int(token.suffix(2)) else { return nil }
+        return hongKongCalendar().date(from: DateComponents(year: year, month: month, day: day))
+    }
 }
 
 private func hongKongCalendar() -> Calendar {

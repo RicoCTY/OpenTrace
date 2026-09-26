@@ -3,6 +3,7 @@ import WTCore
 import WTDesignSystem
 
 struct HomeScreen: View {
+    var name: String
     var plans: [Itinerary]
     var weatherText: String
     var explored: Double
@@ -40,21 +41,12 @@ struct HomeScreen: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text("Walk")
-                        .font(.title.bold())
-                        .foregroundStyle(Theme.textPrimary)
-                    Circle()
-                        .fill(Color(hex: 0xB6F25C))
-                        .frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                }
-                Text("WALK HONG KONG")
-                    .font(.caption2.weight(.semibold))
-                    .tracking(1.1)
-                    .foregroundStyle(Theme.textSecondary)
-            }
+            Text("Hello \(name)")
+                .font(.title.bold())
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityLabel("Hello \(name)")
             Spacer(minLength: 8)
             iconButton("bell", label: "Account", showsDot: !upcoming.isEmpty, action: onAccount)
             iconButton("bookmark", label: "Routes", showsDot: false, action: onRoutes)

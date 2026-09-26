@@ -21,6 +21,7 @@ public struct RootTabView: View {
     public var body: some View {
         TabView(selection: $tab) {
             HomeScreen(
+                name: Profile.guest.displayName,
                 plans: plans,
                 weatherText: "28°",
                 explored: 0,

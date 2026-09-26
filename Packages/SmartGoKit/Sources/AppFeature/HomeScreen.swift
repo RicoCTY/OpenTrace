@@ -26,9 +26,7 @@ struct HomeScreen: View {
     @State private var prompt = ""
     @State private var invitation = 0
     @State private var showSearch = false
-    @State private var voiceCover = false
-    @State private var voiceHolding = false
-    @State private var voiceWillCancel = false
+    @State private var showAIPlan = false
     @State private var voice = RouteVoiceInput()
 
     private var asksInChinese: Bool {
@@ -56,30 +54,18 @@ struct HomeScreen: View {
             .padding(.bottom, 28)
         }
         .background(Theme.background)
-        .toolbar(voiceCover ? .hidden : .visible, for: .tabBar)
+        .toolbar(showAIPlan ? .hidden : .visible, for: .tabBar)
         .onAppear { shown = true }
         .onDisappear { voice.stop() }
         .overlay {
-            PlaceSearchPage(
-                text: $prompt,
-                suggestions: invitations,
-                notice: searchNotice,
-                voice: voice,
-                asksInChinese: asksInChinese,
-                recording: true,
-                focusField: false,
-                waveformLive: voiceCover,
-                willCancel: voiceWillCancel,
-                onPick: { pick($0) },
-                onClose: {
-                    voice.stop()
-                    voiceCover = false
+            ZStack {
+                if showAIPlan {
+                    AIPlanFlow(onClose: closeAIPlan)
+                        .transition(.move(edge: .trailing))
                 }
-            )
-            .opacity(voiceCover ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(!voiceCover)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: voiceCover)
+            }
+            .allowsHitTesting(showAIPlan)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: showAIPlan)
         }
         .fullScreenCover(isPresented: $showSearch) {
             PlaceSearchPage(
@@ -199,11 +185,11 @@ struct HomeScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(asksInChinese ? "搜尋地方" : "Search a place")
+            .softShadow()
             .task(id: reduceMotion) { await cycleInvitations() }
 
-            voiceButton
+            aiPlanButton
         }
-        .softShadow()
         .overlay(alignment: .bottomLeading) {
             if !searchNotice.isEmpty {
                 Text(searchNotice)
@@ -218,65 +204,39 @@ struct HomeScreen: View {
             prompt = text
         }
         .onChange(of: voice.completion) { _, _ in
-            guard !voiceHolding else { return }
             let text = voice.completedTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return }
             pick(text)
         }
     }
 
-    private var voiceButton: some View {
-        Image(systemName: voice.isListening && !voiceCover ? "stop.fill" : "mic.fill")
-            .font(.body.weight(.bold))
-            .foregroundStyle(.white)
-            .frame(width: 54, height: 54)
-            .background(voiceButtonColor, in: Circle())
-            .contentTransition(.symbolEffect(.replace))
-            .symbolEffect(.pulse, options: .repeating, isActive: voice.isListening && !voiceCover && !reduceMotion)
-            .scaleEffect(voiceHolding ? 0.96 : 1)
-            .contentShape(Circle())
-            .highPriorityGesture(voicePress)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(asksInChinese ? "語音輸入" : "Voice input")
-            .accessibilityHint(asksInChinese ? "按住說話，鬆開送出，向上滑取消" : "Hold to speak. Release to send, swipe up to cancel")
-            .accessibilityAction(.default) { voice.toggle() }
+    private var aiPlanButton: some View {
+        Button {
+            openAIPlan()
+        } label: {
+            Text("AI")
+                .font(.system(size: 18, weight: .black, design: .rounded))
+                .tracking(-0.4)
+                .foregroundStyle(.white)
+                .frame(width: 54, height: 54)
+                .background(voiceButtonColor, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(SoftPress())
+        .accessibilityLabel(asksInChinese ? "AI 行程" : "AI plan")
+        .accessibilityHint(asksInChinese ? "選擇地區、時間、同行同目的" : "Choose an area, time, company, and purpose")
     }
 
-    private var voicePress: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .local)
-            .onChanged { value in
-                if !voiceHolding {
-                    voiceHolding = true
-                    voiceWillCancel = false
-                    voice.beginHold()
-                    prompt = ""
-                    voiceCover = true
-                    if !voice.isListening { voice.toggle() }
-                }
-                let cancel = value.translation.height < -72
-                if cancel != voiceWillCancel, cancel {
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                }
-                voiceWillCancel = cancel
-            }
-            .onEnded { _ in
-                let cancel = voiceWillCancel
-                voiceHolding = false
-                voiceWillCancel = false
-                if cancel {
-                    voice.stop()
-                    voiceCover = false
-                    return
-                }
-                voice.finish()
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(800))
-                    guard voiceCover, !voiceHolding else { return }
-                    let spoken = voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let done = voice.completedTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if spoken.isEmpty, done.isEmpty { voiceCover = false }
-                }
-            }
+    private func openAIPlan() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+            showAIPlan = true
+        }
+    }
+
+    private func closeAIPlan() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+            showAIPlan = false
+        }
     }
 
     private func pick(_ raw: String) {
@@ -284,8 +244,6 @@ struct HomeScreen: View {
         guard !text.isEmpty else { return }
         prompt = text
         voice.stop()
-        voiceCover = false
-        voiceHolding = false
         showSearch = false
         onSearch(text)
     }

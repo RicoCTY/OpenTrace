@@ -20,7 +20,15 @@ public struct RootTabView: View {
 
     public var body: some View {
         TabView(selection: $tab) {
-            HomeScreen(plans: plans, onOpenPlan: { tab = .plan })
+            HomeScreen(
+                plans: plans,
+                weatherText: "28°",
+                explored: 0,
+                onOpenPlan: { tab = .plan },
+                onExplore: { tab = .explore },
+                onRoutes: { tab = .routes },
+                onAccount: { tab = .account }
+            )
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(Tab.home)
 

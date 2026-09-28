@@ -2,7 +2,7 @@ import SwiftUI
 import AppFeature
 
 @main
-struct SmartGoApp: App {
+struct OpenTraceApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView()

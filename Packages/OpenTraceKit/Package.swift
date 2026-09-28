@@ -4,7 +4,7 @@ import PackageDescription
 let featureDeps: [Target.Dependency] = ["WTCore", "WTDesignSystem", "WTBackend", "WTPersistence"]
 
 let package = Package(
-    name: "SmartGoKit",
+    name: "OpenTraceKit",
     defaultLocalization: "en",
     platforms: [.iOS(.v18)],
     products: [

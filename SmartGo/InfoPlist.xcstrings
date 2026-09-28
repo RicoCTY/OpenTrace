@@ -7,13 +7,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SmartGo"
+            "value" : "OpenTrace"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "智遊"
+            "value" : "OpenTrace"
           }
         }
       }
@@ -24,13 +24,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SmartGo"
+            "value" : "OpenTrace"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "智遊"
+            "value" : "OpenTrace"
           }
         }
       }
@@ -41,13 +41,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SmartGo uses your location while you are walking so it can mark the streets you have explored and show nearby toilets, seating, and air-conditioned places."
+            "value" : "OpenTrace uses your location while you are walking so it can mark the streets you have explored and show nearby toilets, seating, and air-conditioned places."
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "智遊會在你步行時使用位置，標記你走過的街道，並顯示附近的洗手間、座位和有冷氣的地方。"
+            "value" : "OpenTrace 會在你步行時使用位置，標記你走過的街道，並顯示附近的洗手間、座位和有冷氣的地方。"
           }
         }
       }
@@ -58,13 +58,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SmartGo uses the microphone so you can speak a route for AI to plan."
+            "value" : "OpenTrace uses the microphone so you can speak a route for AI to plan."
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "智遊使用麥克風，讓你講出路線，由 AI 規劃。"
+            "value" : "OpenTrace 使用麥克風，讓你講出路線，由 AI 規劃。"
           }
         }
       }
@@ -75,13 +75,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SmartGo turns your speech into a route request so AI can plan the walk."
+            "value" : "OpenTrace turns your speech into a route request so AI can plan the walk."
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "智遊會將你的說話轉成路線要求，方便 AI 規劃步行。"
+            "value" : "OpenTrace 會將你的說話轉成路線要求，方便 AI 規劃步行。"
           }
         }
       }

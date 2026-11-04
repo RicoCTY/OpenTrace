@@ -18,6 +18,7 @@ public struct ExploreView: View {
     var onWalk: () -> Void
     var onShortcut: (AmenityKind) -> Void
     var onSelectPin: (String) -> Void
+    var onClearShortcut: () -> Void
     var activeShortcut: AmenityKind?
     @Binding var query: String
     var onSearch: (String) -> Void
@@ -47,6 +48,7 @@ public struct ExploreView: View {
         onWalk: @escaping () -> Void,
         onShortcut: @escaping (AmenityKind) -> Void,
         onSelectPin: @escaping (String) -> Void = { _ in },
+        onClearShortcut: @escaping () -> Void = {},
         activeShortcut: AmenityKind? = nil,
         topInset: CGFloat = 0,
         exploredFraction: Double = 0
@@ -64,6 +66,7 @@ public struct ExploreView: View {
         self.onWalk = onWalk
         self.onShortcut = onShortcut
         self.onSelectPin = onSelectPin
+        self.onClearShortcut = onClearShortcut
         self.activeShortcut = activeShortcut
         self.topInset = topInset
         self.exploredFraction = exploredFraction
@@ -251,28 +254,27 @@ public struct ExploreView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.danger)
             }
-            if planningMTR {
-                exploreChip(asksInChinese ? "地鐵" : "MTR", symbol: "train.side.front.car", selected: true) {
-                    dismissKeyboard()
-                    planningMTR = false
-                }
-                MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        exploreChip(asksInChinese ? "廁所" : "Toilet", symbol: "toilet", selected: activeShortcut == .toilet) { dismissKeyboard(); onShortcut(.toilet) }
-                        exploreChip(asksInChinese ? "降溫" : "Cool down", symbol: "snowflake", selected: activeShortcut == .airConditioned) { dismissKeyboard(); onShortcut(.airConditioned) }
-                        exploreChip(asksInChinese ? "座位" : "Sit down", symbol: "chair.lounge", selected: activeShortcut == .seating) { dismissKeyboard(); onShortcut(.seating) }
-                        exploreChip(asksInChinese ? "地鐵" : "MTR", symbol: "train.side.front.car", selected: false) {
-                            dismissKeyboard()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    exploreChip(asksInChinese ? "廁所" : "Toilet", symbol: "toilet", selected: activeShortcut == .toilet) { dismissKeyboard(); onShortcut(.toilet) }
+                    exploreChip(asksInChinese ? "降溫" : "Cool down", symbol: "snowflake", selected: activeShortcut == .airConditioned) { dismissKeyboard(); onShortcut(.airConditioned) }
+                    exploreChip(asksInChinese ? "座位" : "Sit down", symbol: "chair.lounge", selected: activeShortcut == .seating) { dismissKeyboard(); onShortcut(.seating) }
+                    exploreChip(asksInChinese ? "地鐵" : "MTR", symbol: "train.side.front.car", selected: planningMTR) {
+                        dismissKeyboard()
+                        if planningMTR {
+                            planningMTR = false
+                        } else {
+                            onClearShortcut()
                             planningMTR = true
                             withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
                         }
                     }
                 }
-                .scrollBounceBehavior(.basedOnSize)
             }
-            if !planningMTR, !pins.isEmpty {
+            .scrollBounceBehavior(.basedOnSize)
+            if planningMTR {
+                MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
+            } else if !pins.isEmpty {
                 ScrollView {
                     VStack(spacing: 8) {
                         ForEach(pins) { pin in
@@ -281,7 +283,7 @@ public struct ExploreView: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-            } else if !planningMTR, !amenities.isEmpty {
+            } else if !amenities.isEmpty {
                 AmenityList(amenities: amenities)
             }
         }
@@ -360,11 +362,11 @@ public struct ExploreView: View {
             Image(systemName: "location.fill")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.brand)
-                .frame(width: 44, height: 44)
-                .background(Theme.surface.opacity(0.96), in: Circle())
+                .frame(width: 40, height: 40)
+                .background(Theme.surface, in: Circle())
                 .softShadow()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ExplorePress())
         .accessibilityLabel(asksInChinese ? "我的位置" : "My location")
     }
 

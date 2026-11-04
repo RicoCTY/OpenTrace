@@ -292,12 +292,19 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
     public func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-        if annotation is MKUserLocation { return nil }
+        if annotation is MKUserLocation {
+            let view = mapView.dequeueReusableAnnotationView(withIdentifier: "user") ?? MKAnnotationView(annotation: annotation, reuseIdentifier: "user")
+            view.annotation = annotation
+            view.canShowCallout = false
+            view.image = MapMarkers.userLocation(traits: mapView.traitCollection)
+            view.centerOffset = .zero
+            return view
+        }
         if annotation is MKClusterAnnotation {
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: "cluster") as? MKMarkerAnnotationView
                 ?? MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: "cluster")
             view.annotation = annotation
-            view.markerTintColor = UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 1)
+            view.markerTintColor = MapMarkers.brand(mapView.traitCollection)
             view.glyphTintColor = .white
             return view
         }
@@ -307,19 +314,9 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         view.clusteringIdentifier = nil
         view.canShowCallout = true
         view.accessibilityLabel = pin.titleText
-        let circle = UIView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
-        circle.backgroundColor = pin.selected ? UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 1) : .white
-        circle.layer.cornerRadius = 16
-        circle.layer.borderWidth = 1.5
-        circle.layer.borderColor = UIColor.black.cgColor
-        let image = UIImage(systemName: pin.symbol)?.withTintColor(pin.selected ? .white : UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 1), renderingMode: .alwaysOriginal)
-        let icon = UIImageView(image: image)
-        icon.frame = CGRect(x: 6, y: 6, width: 20, height: 20)
-        circle.subviews.forEach { $0.removeFromSuperview() }
-        circle.addSubview(icon)
-        view.frame = circle.frame
         view.subviews.forEach { $0.removeFromSuperview() }
-        view.addSubview(circle)
+        view.image = MapMarkers.pin(symbol: pin.symbol, selected: pin.selected, traits: mapView.traitCollection)
+        view.centerOffset = .zero
         return view
     }
     public func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
@@ -342,6 +339,63 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
             return renderer
         }
         return MKOverlayRenderer(overlay: overlay)
+    }
+}
+
+private enum MapMarkers {
+    static func brand(_ traits: UITraitCollection) -> UIColor {
+        UIColor(red: 47.0 / 255, green: 111.0 / 255, blue: 237.0 / 255, alpha: 1).resolvedColor(with: traits)
+    }
+
+    static func pin(symbol: String, selected: Bool, traits: UITraitCollection) -> UIImage {
+        let brand = brand(traits)
+        let fill = selected ? brand : UIColor.white.resolvedColor(with: traits)
+        let glyph = selected ? UIColor.white : brand
+        return circle(diameter: 36, fill: fill, glyph: glyph, symbol: symbol, traits: traits)
+    }
+
+    static func userLocation(traits: UITraitCollection) -> UIImage {
+        let brand = brand(traits)
+        let diameter: CGFloat = 28
+        let padding: CGFloat = 8
+        let size = CGSize(width: diameter + padding * 2, height: diameter + padding * 2)
+        let format = UIGraphicsImageRendererFormat(for: traits)
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let outer = CGRect(x: padding, y: padding, width: diameter, height: diameter)
+            brand.withAlphaComponent(0.22).setFill()
+            UIBezierPath(ovalIn: outer).fill()
+            let inner = outer.insetBy(dx: 7, dy: 7)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: inner.insetBy(dx: -1.5, dy: -1.5)).fill()
+            brand.setFill()
+            UIBezierPath(ovalIn: inner).fill()
+        }
+    }
+
+    private static func circle(diameter: CGFloat, fill: UIColor, glyph: UIColor, symbol: String, traits: UITraitCollection) -> UIImage {
+        let padding: CGFloat = 8
+        let size = CGSize(width: diameter + padding * 2, height: diameter + padding * 2)
+        let format = UIGraphicsImageRendererFormat(for: traits)
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let rect = CGRect(x: padding, y: padding, width: diameter, height: diameter)
+            let shadow = UIColor(red: 27.0 / 255, green: 58.0 / 255, blue: 107.0 / 255, alpha: 0.22)
+            context.cgContext.setShadow(offset: CGSize(width: 0, height: 3), blur: 8, color: shadow.cgColor)
+            fill.setFill()
+            UIBezierPath(ovalIn: rect).fill()
+            context.cgContext.setShadow(offset: .zero, blur: 0)
+            let iconSide = diameter * 0.46
+            let iconRect = CGRect(
+                x: padding + (diameter - iconSide) / 2,
+                y: padding + (diameter - iconSide) / 2,
+                width: iconSide,
+                height: iconSide
+            )
+            let icon = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSide, weight: .semibold))?
+                .withTintColor(glyph, renderingMode: .alwaysOriginal)
+            icon?.draw(in: iconRect)
+        }
     }
 }
 

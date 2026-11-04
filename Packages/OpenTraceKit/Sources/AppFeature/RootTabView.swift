@@ -191,6 +191,7 @@ public struct RootTabView: View {
                     onWalk: {},
                     onShortcut: searchNearby,
                     onSelectPin: selectPin,
+                    onClearShortcut: clearShortcut,
                     activeShortcut: activeShortcut,
                     topInset: topInset
                 )
@@ -385,6 +386,12 @@ public struct RootTabView: View {
     private func openPlan(_ plan: Itinerary) {
         dismissKeyboard()
         presentedPlan = plan
+    }
+
+    private func clearShortcut() {
+        activeShortcut = nil
+        mapPins = []
+        searchNotice = ""
     }
 
     private func searchNearby(_ kind: AmenityKind) {

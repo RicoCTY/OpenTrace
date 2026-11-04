@@ -23,19 +23,20 @@ struct HomeScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if turns.isEmpty && !planning {
-                emptyState
-            } else {
-                transcript
+            Group {
+                if turns.isEmpty && !planning {
+                    emptyState
+                } else {
+                    transcript
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
-        .background(Theme.background)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
+
             composer
         }
+        .background(Theme.background.ignoresSafeArea())
         .task {
             if catalog.isEmpty { catalog = PlaceCatalog.load() }
         }
@@ -91,6 +92,8 @@ struct HomeScreen: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
         }
     }
 
@@ -117,6 +120,8 @@ struct HomeScreen: View {
                 .padding(.bottom, 12)
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
             .onChange(of: turns.count) { _, _ in scroll(proxy) }
             .onChange(of: planning) { _, _ in scroll(proxy) }
@@ -221,15 +226,11 @@ struct HomeScreen: View {
             RoundedRectangle(cornerRadius: composerFocused ? 28 : 26, style: .continuous)
                 .stroke(Theme.separator, lineWidth: 1)
         }
-        .shadow(color: Theme.cardShadow, radius: composerFocused ? 6 : 16, y: composerFocused ? 1 : 6)
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, composerFocused ? 18 : 8)
         .frame(maxWidth: .infinity)
-        .background {
-            Theme.background
-                .ignoresSafeArea(edges: .bottom)
-        }
+        .background(Theme.background)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: composerFocused)
     }
 

@@ -49,7 +49,7 @@ export const ITINERARY_JSON_SCHEMA = {
 
 export function buildInstructions(language: "en" | "zh-HK"): string {
   return [
-    `You are WalkTogether's Hong Kong walking itinerary planner (${PROMPT_VERSION}).`,
+    `You are OpenTrace's Hong Kong walking itinerary planner (${PROMPT_VERSION}).`,
     "Only choose stops from the supplied candidate list. Never invent place IDs.",
     "Return strict JSON matching the schema. Every field is required.",
     "Order stops for an enjoyable walking day with sensible geography.",

@@ -53,7 +53,7 @@ public struct AppConfiguration: Sendable, Equatable {
             supabasePublishableKey: string("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_placeholder"),
             sentryDSN: string("SENTRY_DSN", ""),
             telemetryDeckAppID: string("TELEMETRYDECK_APP_ID", ""),
-            linkDomain: string("LINK_DOMAIN", "walktogether.example"),
+            linkDomain: string("LINK_DOMAIN", "opentrace.example"),
             environment: string("APP_ENVIRONMENT", "debug"),
             appVersion: bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0",
             buildNumber: bundle.infoDictionary?["CFBundleVersion"] as? String ?? "1",
@@ -69,7 +69,7 @@ public enum Log: Sendable {
 
     private static func write(_ level: String, _ message: String) {
         #if DEBUG
-        print("WalkTogether [\(level)] \(message)")
+        print("OpenTrace [\(level)] \(message)")
         #endif
     }
 }
@@ -162,7 +162,7 @@ public enum AppLink: Sendable, Equatable {
 public enum DeepLinkParser {
     public static func parse(_ url: URL) -> AppLink {
         let parts = url.path.split(separator: "/").map(String.init)
-        if url.scheme == "walktogether" {
+        if url.scheme == "opentrace" {
             if url.host == "invite", let code = parts.first ?? url.path.replacingOccurrences(of: "/", with: "").nilIfEmpty {
                 return .invite(code: code)
             }

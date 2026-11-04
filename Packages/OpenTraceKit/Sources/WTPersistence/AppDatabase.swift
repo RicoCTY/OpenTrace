@@ -19,7 +19,7 @@ public final class AppDatabase: Sendable {
 
     public static func live() throws -> AppDatabase {
         let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let path = folder.appendingPathComponent("walktogether.sqlite").path
+        let path = folder.appendingPathComponent("opentrace.sqlite").path
         return try AppDatabase(path: path)
     }
 

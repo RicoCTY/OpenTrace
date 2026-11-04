@@ -1,8 +1,8 @@
-# App Review notes — WalkTogether
+# App Review notes — OpenTrace
 
 ## Demo account
 
-- Email: `demo@walktogether.app` (placeholder — create before submission)
+- Email: `demo@opentrace.app` (placeholder — create before submission)
 - OTP / password: provided in App Review notes field at submit time
 
 ## Sign in with Apple
@@ -22,7 +22,7 @@ Settings → Delete account. Apple users re-authenticate; the fresh `authorizati
 
 ## User-generated content (1.2)
 
-Filtering (Azure AI Content Safety), reporting, blocking, published contact (`support@walktogether.app`), and terms / community guidelines acceptance before first publish.
+Filtering (Azure AI Content Safety), reporting, blocking, published contact (`support@opentrace.app`), and terms / community guidelines acceptance before first publish.
 
 ## Third-party AI (5.1.2(i))
 

@@ -1,6 +1,6 @@
 //
 //  ContentView.swift
-//  walktogether
+//  opentrace
 //
 //  Created by Choi Tsz Yin on 20/9/2026.
 //

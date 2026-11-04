@@ -547,7 +547,7 @@ public struct CatalogueView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                LargeTitleHeader("Catalogue", subtitle: "WalkTogether components")
+                LargeTitleHeader("Catalogue", subtitle: "OpenTrace components")
                 CapsuleSearchField(text: $query, placeholder: "Where to explore?", accessory: "2h")
                 ChipBar(items: ["All", "Offers", "Updates"], selection: $chip)
                 TileGrid(tiles: [("Progress", "map"), ("AI plans", "sparkles"), ("Privacy", "lock"), ("Inbox", "envelope")])

@@ -11,7 +11,7 @@
   {
     "name": "curated_malls",
     "licence": "Editorial curated list (not official hours data)",
-    "attribution": "WalkTogether curated mall hours",
+    "attribution": "OpenTrace curated mall hours",
     "url": "data/amenities/malls.csv",
     "expected_interval_days": 90,
     "last_success_at": "2026-09-26T10:26:08.014433+00:00",

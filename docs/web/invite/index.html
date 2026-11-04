@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WalkTogether — Group invite</title>
+  <title>OpenTrace — Group invite</title>
   <style>
     :root { color-scheme: light; }
     body {
@@ -28,8 +28,8 @@
 <body>
   <main>
     <h1>You’re invited</h1>
-    <p>Open WalkTogether to join this group and share explored progress — only ~150&nbsp;m cells and the day, never live location.</p>
-    <a class="btn" id="open" href="walktogether://invite/">Open in WalkTogether</a>
+    <p>Open OpenTrace to join this group and share explored progress — only ~150&nbsp;m cells and the day, never live location.</p>
+    <a class="btn" id="open" href="opentrace://invite/">Open in OpenTrace</a>
     <a class="secondary" href="https://apps.apple.com/">Get the app on the App Store</a>
   </main>
   <script>
@@ -37,7 +37,7 @@
       var parts = location.pathname.split('/').filter(Boolean);
       var code = parts[parts.length - 1] || '';
       var universal = location.origin + '/invite/' + encodeURIComponent(code);
-      var deep = 'walktogether://invite/' + encodeURIComponent(code);
+      var deep = 'opentrace://invite/' + encodeURIComponent(code);
       document.getElementById('open').href = deep;
       // Prefer universal link when the app is installed; deep link as fallback.
       setTimeout(function () { location.href = deep; }, 400);

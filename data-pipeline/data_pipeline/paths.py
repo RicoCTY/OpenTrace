@@ -11,7 +11,7 @@ DATA_DIR = REPO_ROOT / "data"
 OFFLINE_SQLITE = (
     REPO_ROOT
     / "Packages"
-    / "WalkTogetherKit"
+    / "OpenTraceKit"
     / "Sources"
     / "WTPersistence"
     / "Resources"

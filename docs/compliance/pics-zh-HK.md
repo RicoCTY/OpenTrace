@@ -1,4 +1,4 @@
-# 收集個人資料聲明（PICS）— WalkTogether
+# 收集個人資料聲明（PICS）— OpenTrace
 
 **生效日期：** 2026 年 9 月 26 日
 
@@ -6,7 +6,7 @@
 
 ## 我們是誰
 
-WalkTogether。聯絡：**support@walktogether.app**。
+OpenTrace。聯絡：**support@opentrace.app**。
 
 ## 收集的資料及目的
 
@@ -28,7 +28,7 @@ WalkTogether。聯絡：**support@walktogether.app**。
 
 ## 保留及查閱
 
-於帳戶有效期間及其後備份／法律所需期間保留。你可要求查閱或改正、匯出資料、撤回 AI 同意，或透過應用程式／電郵 support@walktogether.app 刪除帳戶。
+於帳戶有效期間及其後備份／法律所需期間保留。你可要求查閱或改正、匯出資料、撤回 AI 同意，或透過應用程式／電郵 support@opentrace.app 刪除帳戶。
 
 ## 自願／必須
 

@@ -1,9 +1,9 @@
-# Privacy Policy — WalkTogether
+# Privacy Policy — OpenTrace
 
 **Effective date:** 26 September 2026  
-**Controller:** WalkTogether (contact: support@walktogether.app)
+**Controller:** OpenTrace (contact: support@opentrace.app)
 
-This Privacy Policy explains how WalkTogether (“we”, “the app”) collects, uses and discloses personal data under Hong Kong’s Personal Data (Privacy) Ordinance (PDPO). A Traditional Chinese (Hong Kong) version is available in `privacy-policy-zh-HK.md`. The Personal Information Collection Statement (PICS) is in `pics-en.md` / `pics-zh-HK.md`.
+This Privacy Policy explains how OpenTrace (“we”, “the app”) collects, uses and discloses personal data under Hong Kong’s Personal Data (Privacy) Ordinance (PDPO). A Traditional Chinese (Hong Kong) version is available in `privacy-policy-zh-HK.md`. The Personal Information Collection Statement (PICS) is in `pics-en.md` / `pics-zh-HK.md`.
 
 ## 1. What we collect
 
@@ -34,11 +34,11 @@ Account data until you delete the account. Cells and social content until deleti
 
 ## 6. Your rights (PDPO)
 
-Access and correction of personal data; withdraw AI consent; export your data in-app; delete your account (which revokes Sign in with Apple tokens when you provide a fresh authorization code, deletes storage objects, and cascades database rows). Contact support@walktogether.app.
+Access and correction of personal data; withdraw AI consent; export your data in-app; delete your account (which revokes Sign in with Apple tokens when you provide a fresh authorization code, deletes storage objects, and cascades database rows). Contact support@opentrace.app.
 
 ## 7. Children
 
-WalkTogether is not directed at children under 13. Do not use the app if you are under the age required in your jurisdiction.
+OpenTrace is not directed at children under 13. Do not use the app if you are under the age required in your jurisdiction.
 
 ## 8. Changes
 

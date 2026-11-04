@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Prints the exact commands to deploy WalkTogether Azure resources.
+# Prints the exact commands to deploy OpenTrace Azure resources.
 # Exits 0 with a clear message if az is missing or not logged in.
 # Never prompts interactively.
 
 set -euo pipefail
 
-echo "==> WalkTogether Azure setup"
+echo "==> OpenTrace Azure setup"
 echo
 
 if ! command -v az >/dev/null 2>&1; then
@@ -23,7 +23,7 @@ if ! az account show >/dev/null 2>&1; then
 fi
 
 ENV_NAME="${WT_ENV:-staging}"
-RG="walktogether-${ENV_NAME}-sea"
+RG="opentrace-${ENV_NAME}-sea"
 LOCATION="southeastasia"
 OPENAI_NAME="wt-${ENV_NAME}-openai"
 SAFETY_NAME="wt-${ENV_NAME}-safety"

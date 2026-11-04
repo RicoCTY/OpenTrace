@@ -46,10 +46,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>io.github.ricocty.walktogether</string>
+			<string>io.github.ricocty.opentrace</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>walktogether</string>
+				<string>opentrace</string>
 			</array>
 		</dict>
 	</array>

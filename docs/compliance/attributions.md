@@ -1,6 +1,6 @@
-# Data attributions — WalkTogether
+# Data attributions — OpenTrace
 
-WalkTogether uses open data. Where DATA.GOV.HK terms apply, we credit **the Government of the Hong Kong Special Administrative Region**, the **relevant organisation**, and **DATA.GOV.HK**. Where data is obtained via the Common Spatial Data Infrastructure, we credit the **Common Spatial Data Infrastructure (CSDI) Portal**.
+OpenTrace uses open data. Where DATA.GOV.HK terms apply, we credit **the Government of the Hong Kong Special Administrative Region**, the **relevant organisation**, and **DATA.GOV.HK**. Where data is obtained via the Common Spatial Data Infrastructure, we credit the **Common Spatial Data Infrastructure (CSDI) Portal**.
 
 ## Sources (indicative)
 
@@ -19,7 +19,7 @@ WalkTogether uses open data. Where DATA.GOV.HK terms apply, we credit **the Gove
 | MTR lines / Next Train | MTR Corporation | MTR open data |
 | Station & exit coordinates | Lands Department iGeoCom (`RSN` / `MTA`) | CSDI |
 
-Curated mall hours, baby-changing notes and “hidden gem” POIs are maintained by WalkTogether and may reference Apple Place IDs (IDs only; MapKit tiles are not cached offline per Apple licence).
+Curated mall hours, baby-changing notes and “hidden gem” POIs are maintained by OpenTrace and may reference Apple Place IDs (IDs only; MapKit tiles are not cached offline per Apple licence).
 
 ## Display
 

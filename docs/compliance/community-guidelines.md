@@ -1,6 +1,6 @@
-# Community Guidelines — WalkTogether
+# Community Guidelines — OpenTrace
 
-WalkTogether is for exploring Hong Kong together — not for meeting strangers for dating. Be kind, accurate and respectful.
+OpenTrace is for exploring Hong Kong together — not for meeting strangers for dating. Be kind, accurate and respectful.
 
 ## Do
 
@@ -18,4 +18,4 @@ WalkTogether is for exploring Hong Kong together — not for meeting strangers f
 
 ## Enforcement
 
-We may send content to review, hide or remove it, and restrict accounts. Three distinct reports can auto-hide a route until reviewed. Appeals: support@walktogether.app. We aim to respond within 24 hours.
+We may send content to review, hide or remove it, and restrict accounts. Three distinct reports can auto-hide a route until reviewed. Appeals: support@opentrace.app. We aim to respond within 24 hours.

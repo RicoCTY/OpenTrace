@@ -19,6 +19,7 @@ struct FeatureDrawer: View {
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var menuID: UUID?
+    @State private var pendingDelete: ChatRecord?
 
     private var asksInChinese: Bool {
         locale.language.languageCode == .chinese
@@ -49,11 +50,30 @@ struct FeatureDrawer: View {
         .background(Theme.surface)
         .overlayPreferenceValue(ConversationMenuAnchor.self) { anchor in
             menuOverlay(anchor)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: menuID)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: menuID)
         .onChange(of: drawerOpen) { _, open in
             if !open { menuID = nil }
         }
+        .alert(
+            Text(asksInChinese ? "刪除對話？" : "Delete conversation?"),
+            isPresented: deleteWarningPresented,
+            presenting: pendingDelete
+        ) { record in
+            Button(asksInChinese ? "取消" : "Cancel", role: .cancel) {}
+            Button(asksInChinese ? "刪除" : "Delete", role: .destructive) {
+                onDeleteConversation(record)
+            }
+        } message: { record in
+            Text(deleteWarning(for: record))
+        }
+    }
+
+    private var deleteWarningPresented: Binding<Bool> {
+        Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        )
     }
 
     private var header: some View {
@@ -102,6 +122,7 @@ struct FeatureDrawer: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: .infinity)
+        .geometryGroup()
         .onScrollPhaseChange { _, phase in
             if phase != .idle, menuID != nil { menuID = nil }
         }
@@ -190,7 +211,7 @@ struct FeatureDrawer: View {
         .accessibilityHint(asksInChinese ? "長按可以置頂或刪除對話" : "Long press to pin or delete")
         .accessibilityAction { open(record) }
         .accessibilityAction(named: Text(pinTitle)) { onPinConversation(record) }
-        .accessibilityAction(named: Text(deleteTitle)) { onDeleteConversation(record) }
+        .accessibilityAction(named: Text(deleteTitle)) { requestDelete(record) }
     }
 
     @ViewBuilder
@@ -247,8 +268,7 @@ struct FeatureDrawer: View {
                 symbol: "trash",
                 destructive: true
             ) {
-                self.menuID = nil
-                onDeleteConversation(record)
+                requestDelete(record)
             }
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -338,6 +358,19 @@ struct FeatureDrawer: View {
         menuID = nil
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         onOpenConversation(record)
+    }
+
+    private func requestDelete(_ record: ChatRecord) {
+        menuID = nil
+        pendingDelete = record
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    private func deleteWarning(for record: ChatRecord) -> String {
+        if asksInChinese {
+            return "「\(record.title)」會被刪走，刪除之後冇得復原。"
+        }
+        return "“\(record.title)” will be removed. This can't be undone."
     }
 
     private func presentMenu(_ record: ChatRecord) {

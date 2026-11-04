@@ -50,6 +50,7 @@ public struct RootTabView: View {
                 )
                 .frame(width: drawerWidth)
                 .background(Theme.surface)
+                .geometryGroup()
 
                 page
                     .blur(radius: menuOpen && !reduceMotion ? 2 : 0)
@@ -133,6 +134,7 @@ public struct RootTabView: View {
                     onConversationChange: upsertConversation
                 )
                     .padding(.top, 52)
+                    .geometryGroup()
             case .explore:
                 ExploreView(
                     mapState: $mapState,

@@ -151,6 +151,7 @@ struct HomeScreen: View {
             .padding(.bottom, 12)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .geometryGroup()
     }
 
     private func promptButton(_ prompt: HomePrompt) -> some View {
@@ -214,6 +215,7 @@ struct HomeScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Theme.background)
+            .geometryGroup()
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
             .onChange(of: turns.count) { _, _ in scroll(proxy) }
             .onChange(of: planning) { _, _ in scroll(proxy) }

@@ -1,0 +1,76 @@
+import Foundation
+import WTCore
+
+struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
+    enum Role: String, Codable, Sendable {
+        case user
+        case assistant
+    }
+
+    var id: UUID
+    var role: Role
+    var text: String
+    var plan: Itinerary?
+}
+
+struct ChatRecord: Codable, Equatable, Identifiable, Sendable {
+    var id: UUID
+    var title: String
+    var messages: [ChatMessage]
+    var pinned: Bool
+    var updatedAt: Date
+    var createdAt: Date
+
+    static func title(from messages: [ChatMessage]) -> String? {
+        guard let raw = messages.first(where: { $0.role == .user })?.text else { return nil }
+        let collapsed = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !collapsed.isEmpty else { return nil }
+        let limit = 42
+        guard collapsed.count > limit else { return collapsed }
+        let end = collapsed.index(collapsed.startIndex, offsetBy: limit)
+        return collapsed[..<end].trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
+}
+
+struct ChatSeed: Equatable {
+    var id: UUID
+    var messages: [ChatMessage]
+}
+
+enum ChatLibrary {
+    private static let storageKey = "opentrace.chat.records.v1"
+
+    static func load() -> [ChatRecord] {
+        guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let records = try? decoder.decode([ChatRecord].self, from: data) else { return [] }
+        return trimmed(records)
+    }
+
+    static func save(_ records: [ChatRecord]) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(trimmed(records)) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey)
+    }
+
+    static func order(_ lhs: ChatRecord, _ rhs: ChatRecord) -> Bool {
+        if lhs.pinned != rhs.pinned { return lhs.pinned && !rhs.pinned }
+        return lhs.updatedAt > rhs.updatedAt
+    }
+
+    /// Keeps every pinned chat, then the newest conversations.
+    static func trimmed(_ records: [ChatRecord]) -> [ChatRecord] {
+        var pinned: [ChatRecord] = []
+        var recent: [ChatRecord] = []
+        for record in records.sorted(by: order) {
+            if record.pinned {
+                pinned.append(record)
+            } else if recent.count < 40 {
+                recent.append(record)
+            }
+        }
+        return pinned + recent
+    }
+}

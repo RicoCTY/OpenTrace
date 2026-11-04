@@ -14,8 +14,9 @@ public struct RootTabView: View {
     @State private var menuOpen = false
     @State private var menuDrag: CGFloat = 0
     @State private var menuDragArmed = false
-    @State private var chatReset = 0
-    @State private var recentPlans: [Itinerary] = []
+    @State private var chatLoad = 0
+    @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
+    @State private var conversations: [ChatRecord] = ChatLibrary.load()
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
     @State private var route: [CLLocationCoordinate2D] = []
@@ -36,14 +37,15 @@ public struct RootTabView: View {
             HStack(spacing: 0) {
                 FeatureDrawer(
                     selected: tab,
-                    recentPlans: recentPlans,
+                    conversations: conversations,
+                    activeConversationID: chatSeed.id,
+                    drawerOpen: menuOpen,
                     profileName: Profile.guest.displayName,
                     onNewPlan: newPlan,
                     onSelect: select,
-                    onOpenPlan: { plan in
-                        openPlan(plan)
-                        closeMenu()
-                    },
+                    onOpenConversation: openConversation,
+                    onPinConversation: pinConversation,
+                    onDeleteConversation: deleteConversation,
                     onClose: closeMenu
                 )
                 .frame(width: drawerWidth)
@@ -124,7 +126,12 @@ public struct RootTabView: View {
         Group {
             switch tab {
             case .home:
-                HomeScreen(resetID: chatReset, onOpenPlan: openPlan, onPlanCreated: remember)
+                HomeScreen(
+                    loadToken: chatLoad,
+                    seed: chatSeed,
+                    onOpenPlan: openPlan,
+                    onConversationChange: upsertConversation
+                )
                     .padding(.top, 52)
             case .explore:
                 ExploreView(
@@ -260,15 +267,58 @@ public struct RootTabView: View {
     }
 
     private func newPlan() {
-        chatReset += 1
+        chatSeed = ChatSeed(id: UUID(), messages: [])
+        chatLoad += 1
         tab = .home
         closeMenu()
     }
 
-    private func remember(_ plan: Itinerary) {
-        recentPlans.removeAll { $0.id == plan.id }
-        recentPlans.insert(plan, at: 0)
-        recentPlans = Array(recentPlans.prefix(12))
+    private func openConversation(_ record: ChatRecord) {
+        if chatSeed.id != record.id {
+            chatSeed = ChatSeed(id: record.id, messages: record.messages)
+            chatLoad += 1
+        }
+        tab = .home
+        closeMenu()
+    }
+
+    private func upsertConversation(_ record: ChatRecord) {
+        if let index = conversations.firstIndex(where: { $0.id == record.id }) {
+            var kept = conversations[index]
+            kept.title = record.title
+            kept.messages = record.messages
+            kept.updatedAt = record.updatedAt
+            conversations[index] = kept
+        } else {
+            var created = record
+            created.createdAt = record.updatedAt
+            conversations.append(created)
+        }
+        conversations.sort(by: ChatLibrary.order)
+        ChatLibrary.save(conversations)
+        if chatSeed.id == record.id {
+            chatSeed = ChatSeed(id: record.id, messages: record.messages)
+        }
+    }
+
+    private func pinConversation(_ record: ChatRecord) {
+        guard let index = conversations.firstIndex(where: { $0.id == record.id }) else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+            conversations[index].pinned.toggle()
+            conversations.sort(by: ChatLibrary.order)
+        }
+        ChatLibrary.save(conversations)
+    }
+
+    private func deleteConversation(_ record: ChatRecord) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+            conversations.removeAll { $0.id == record.id }
+        }
+        ChatLibrary.save(conversations)
+        guard chatSeed.id == record.id else { return }
+        chatSeed = ChatSeed(id: UUID(), messages: [])
+        chatLoad += 1
+        tab = .home
     }
 
     private func openPlan(_ plan: Itinerary) {

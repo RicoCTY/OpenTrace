@@ -3,34 +3,26 @@ import SwiftUI
 import WTCore
 import WTDesignSystem
 import WTMap
-import WTPersistence
 import FeatureExplore
 import FeatureAccount
 import FeatureRoutes
-import FeatureItinerary
 
 public struct RootTabView: View {
     @State private var mapState = MapState()
     @State private var tab = Tab.home
-    @State private var plans: [Itinerary] = []
     @State private var exploreQuery = ""
     @State private var searchPins: [WTMap.MapPin] = []
     @State private var areaLabel = "Central · 0%"
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
-    private let database: AppDatabase
 
-    public init() {
-        database = (try? AppDatabase.live()) ?? (try! AppDatabase.memory())
-    }
+    public init() {}
 
     public var body: some View {
         TabView(selection: $tab) {
             HomeScreen(
                 name: Profile.guest.displayName,
-                plans: plans,
                 searchNotice: $searchNotice,
-                onOpenPlan: { tab = .plan },
                 onExplore: { tab = .explore },
                 onRoutes: { tab = .routes },
                 onAccount: { tab = .account },
@@ -48,7 +40,6 @@ public struct RootTabView: View {
                 amenities: [],
                 query: $exploreQuery,
                 onSearch: searchPlace,
-                onPlan: { tab = .plan },
                 onWalk: {},
                 onShortcut: { _ in }
             )
@@ -59,20 +50,11 @@ public struct RootTabView: View {
                 .tabItem { Label("Routes", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
                 .tag(Tab.routes)
 
-            PlanCalendarView(plans: plans)
-                .tabItem { Label("Plan", systemImage: "calendar") }
-                .tag(Tab.plan)
-
             AccountScreen(profile: .guest, explored: 0)
                 .tabItem { Label("Account", systemImage: "person.crop.circle") }
                 .tag(Tab.account)
         }
         .tint(Theme.brand)
-        .task { reloadPlans() }
-    }
-
-    private func reloadPlans() {
-        plans = (try? database.cachedItineraries()) ?? []
     }
 
     private func searchPlace(_ raw: String) {
@@ -149,5 +131,5 @@ public struct RootTabView: View {
 }
 
 private enum Tab: Int, Hashable {
-    case home, explore, routes, plan, account
+    case home, explore, routes, account
 }

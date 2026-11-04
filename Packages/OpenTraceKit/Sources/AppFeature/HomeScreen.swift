@@ -3,7 +3,6 @@ import MapKit
 import Speech
 import SwiftUI
 import UIKit
-import WTCore
 import WTDesignSystem
 import WTMap
 
@@ -12,9 +11,7 @@ private let voiceWaveColor = Color(hex: 0xFF3347)
 
 struct HomeScreen: View {
     var name: String
-    var plans: [Itinerary]
     @Binding var searchNotice: String
-    var onOpenPlan: () -> Void
     var onExplore: () -> Void
     var onRoutes: () -> Void
     var onAccount: () -> Void
@@ -31,14 +28,6 @@ struct HomeScreen: View {
 
     private var asksInChinese: Bool {
         locale.language.languageCode == .chinese
-    }
-
-    private var calendar: Calendar { Calendar.current }
-    private var upcoming: [Itinerary] {
-        let today = calendar.startOfDay(for: Date())
-        return plans
-            .filter { calendar.startOfDay(for: $0.createdAt) >= today }
-            .sorted { $0.createdAt < $1.createdAt }
     }
 
     var body: some View {
@@ -89,7 +78,7 @@ struct HomeScreen: View {
                 .minimumScaleFactor(0.7)
                 .accessibilityLabel("Hello \(name)")
             Spacer(minLength: 8)
-            iconButton("bell", label: "Account", showsDot: !upcoming.isEmpty, action: onAccount)
+            iconButton("bell", label: "Account", showsDot: false, action: onAccount)
             iconButton("bookmark", label: "Routes", showsDot: false, action: onRoutes)
             Button(action: onAccount) {
                 Image(systemName: "person.fill")
@@ -283,7 +272,6 @@ struct HomeScreen: View {
     private var shortcuts: some View {
         HStack(spacing: 8) {
             shortcut("Explore", image: "IconExplore", action: onExplore)
-            shortcut("Plan", image: "IconPlan", action: onOpenPlan)
             shortcut("Routes", image: "IconRoutes", action: onRoutes)
             shortcut("Walk", image: "IconWalk", action: onExplore)
         }
@@ -315,16 +303,6 @@ struct HomeScreen: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    if let plan = upcoming.first {
-                        walkCard(
-                            place: "Today",
-                            title: plan.title,
-                            line: plan.summary,
-                            meta: "\(plan.durationMin) min",
-                            colors: [Color(hex: 0x1A5CFF), Color(hex: 0x7EC8FF)],
-                            action: onOpenPlan
-                        )
-                    }
                     walkCard(
                         place: "Central · Hong Kong",
                         title: "Harbour loop",

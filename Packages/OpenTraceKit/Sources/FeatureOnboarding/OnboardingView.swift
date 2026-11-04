@@ -6,7 +6,6 @@ public struct OnboardingView: View {
     @State private var page = 0
     private let pages: [(String, String, String)] = [
         ("Walk Hong Kong together", "Colour in the districts you have actually walked.", "IconExplore"),
-        ("Plans that fit the weather", "A walk, the MTR, or the bus, with toilets and cool malls along the way.", "IconPlan"),
         ("Only while you are walking", "Location is used during a walk you start. We store city blocks, not a GPS trace.", "IconWalk"),
     ]
     public init(onContinue: @escaping () -> Void) { self.onContinue = onContinue }

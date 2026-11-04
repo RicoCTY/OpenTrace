@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import UIKit
 import WTCore
@@ -32,6 +33,9 @@ struct HomeScreen: View {
     @State private var holdOpen = false
     @State private var speechEpoch = 0
     @State private var speech = SpeechCapture()
+    @State private var locating = false
+    @State private var locateGeneration = 0
+    @State private var locator = OneShotLocation()
     @Environment(\.scenePhase) private var scenePhase
 
     private var asksInChinese: Bool {
@@ -53,12 +57,9 @@ struct HomeScreen: View {
                 .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
 
                 if turns.isEmpty && !planning {
-                    suggestionCards
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, keyboardUp ? 12 : 36)
-                    promptChips
+                    promptButtons
                         .opacity(promptsShown ? 1 : 0)
-                        .frame(height: promptsShown ? 38 : 0, alignment: .top)
+                        .frame(height: promptsShown ? 48 : 0, alignment: .top)
                         .clipped()
                         .allowsHitTesting(promptsShown && voicePhase == .idle)
                         .accessibilityHidden(!promptsShown || voicePhase != .idle)
@@ -111,7 +112,10 @@ struct HomeScreen: View {
             }
         }
         .onChange(of: composerFocused) { _, focused in
-            if focused { setPromptsShown(false) }
+            if focused {
+                if locating { abandonLocate() }
+                setPromptsShown(false)
+            }
         }
         .onChange(of: voicePhase) { _, phase in
             if phase != .idle {
@@ -130,58 +134,64 @@ struct HomeScreen: View {
             planning = false
             composerFocused = false
             discardVoice()
+            abandonLocate()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { cancelHold() }
         }
-        .onDisappear(perform: cancelHold)
-    }
-
-    private var suggestionCards: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(suggestions, id: \.self) { suggestion in
-                HStack(spacing: 0) {
-                    Button {
-                        send(suggestion)
-                    } label: {
-                        Text(suggestion)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textPrimary)
-                            .multilineTextAlignment(.leading)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(SoftPress())
-                    .disabled(planning)
-                    Spacer(minLength: 0)
-                }
-            }
+        .onDisappear {
+            cancelHold()
+            abandonLocate()
         }
     }
 
-    private var promptChips: some View {
+    private var promptButtons: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(prompts, id: \.self) { prompt in
-                    Button {
-                        paste(prompt)
-                    } label: {
-                        Text(prompt)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Theme.textPrimary)
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                            .background(Theme.surface, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(prompt)
-                    .accessibilityHint(asksInChinese ? "貼到輸入框" : "Pastes into the message")
+                ForEach(HomePrompt.allCases) { prompt in
+                    promptButton(prompt)
                 }
             }
             .padding(.horizontal, 16)
+            .padding(.bottom, 12)
         }
-        .padding(.bottom, 6)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func promptButton(_ prompt: HomePrompt) -> some View {
+        let accent = prompt.accent
+        let busy = prompt == .nearby && locating
+        let title = prompt.title(chinese: asksInChinese)
+        return Button {
+            use(prompt)
+        } label: {
+            HStack(spacing: 6) {
+                ZStack {
+                    Image(systemName: prompt.symbol)
+                        .font(.system(size: 15, weight: .semibold))
+                        .opacity(busy ? 0 : 1)
+                    if busy {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Theme.brand)
+                    }
+                }
+                .frame(width: 16, height: 16)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(accent ? Theme.brand : Theme.textPrimary)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(accent ? Theme.brandSubtle : Theme.surface, in: Capsule())
+        }
+        .buttonStyle(SoftPress())
+        .disabled(planning || busy)
+        .opacity(planning ? 0.45 : 1)
+        .accessibilityLabel(title)
+        .accessibilityValue(busy ? (asksInChinese ? "正在定位" : "Finding your location") : "")
+        .accessibilityHint(prompt.hint(chinese: asksInChinese))
     }
 
     private var transcript: some View {
@@ -666,29 +676,101 @@ struct HomeScreen: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !planning
     }
 
-    private var suggestions: [String] {
-        if asksInChinese {
-            ["情侶兩小時，中環", "一家人去赤柱", "旺角影到尖沙咀"]
-        } else {
-            ["Couple, 2 hours in Central", "Family afternoon in Stanley", "Mong Kok to Tsim Sha Tsui"]
-        }
-    }
-
-    private var prompts: [String] {
-        if asksInChinese {
-            ["情侶", "一家人", "兩小時", "美食", "景色", "影相行"]
-        } else {
-            ["Couple", "Family", "2 hours", "Food", "Views", "Photo walk"]
-        }
-    }
-
-    private func paste(_ prompt: String) {
+    private func use(_ prompt: HomePrompt) {
+        guard !planning else { return }
+        if prompt == .nearby, locating { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if locating { abandonLocate() }
         if voiceMode || holdOpen { exitVoiceMode() }
-        let existing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft = existing.isEmpty ? prompt : "\(existing) \(prompt)"
         voiceNote = nil
-        composerFocused = true
+        if prompt == .nearby {
+            Task { await fillNearby() }
+            return
+        }
+        fill(prompt, place: nil)
+    }
+
+    private func fill(_ prompt: HomePrompt, place: String?, focus: Bool = true) {
+        let brief = prompt.brief(chinese: asksInChinese, place: place)
+        let existing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if existing.isEmpty || existing == brief {
+            draft = brief
+        } else {
+            let extra = prompt.addition(chinese: asksInChinese, place: place)
+            if !existing.hasSuffix(extra) {
+                draft = "\(existing) \(extra)"
+            }
+        }
+        if focus { composerFocused = true }
+    }
+
+    private func fillNearby() async {
+        locateGeneration += 1
+        let generation = locateGeneration
+        locating = true
+        defer {
+            if generation == locateGeneration { locating = false }
+        }
+        if catalog.isEmpty { catalog = PlaceCatalog.load() }
+        let location = await locator.locate()
+        guard generation == locateGeneration, !planning else { return }
+        guard let location, location.horizontalAccuracy >= 0 else {
+            showVoiceNote(asksInChinese ? "請允許定位，或者打一個地區" : "Allow location, or type an area.")
+            fill(.nearby, place: nil, focus: false)
+            return
+        }
+        let coordinate = location.coordinate
+        guard HongKong.contains(latitude: coordinate.latitude, longitude: coordinate.longitude) else {
+            showVoiceNote(asksInChinese ? "呢個位置唔喺香港，請打一個地區" : "That spot isn't in Hong Kong. Type an area.")
+            fill(.nearby, place: nil, focus: false)
+            return
+        }
+        // A fuzzy fix would name the wrong block, so leave the area for the user to type.
+        guard location.horizontalAccuracy <= 1_500 else {
+            showVoiceNote(asksInChinese ? "定位唔夠準，你可以打地區" : "That location is too rough. You can type an area.")
+            fill(.nearby, place: nil, focus: false)
+            return
+        }
+        guard let place = nearestPlace(to: location) else {
+            showVoiceNote(asksInChinese ? "附近未有熟悉的地方，你可以打地區" : "No familiar place is nearby. You can type an area.")
+            fill(.nearby, place: nil, focus: false)
+            return
+        }
+        fill(.nearby, place: asksInChinese ? place.nameZh : place.nameEn)
+    }
+
+    private func nearestPlace(to location: CLLocation) -> CatalogPlace? {
+        let rounded = HongKong.rounded(
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude
+        )
+        let best = catalog.min { lhs, rhs in
+            GeoMath.distanceMeters(
+                fromLat: rounded.latitude,
+                fromLon: rounded.longitude,
+                toLat: lhs.latitude,
+                toLon: lhs.longitude
+            ) < GeoMath.distanceMeters(
+                fromLat: rounded.latitude,
+                fromLon: rounded.longitude,
+                toLat: rhs.latitude,
+                toLon: rhs.longitude
+            )
+        }
+        guard let best else { return nil }
+        let meters = GeoMath.distanceMeters(
+            fromLat: rounded.latitude,
+            fromLon: rounded.longitude,
+            toLat: best.latitude,
+            toLon: best.longitude
+        )
+        return meters <= 5_000 ? best : nil
+    }
+
+    private func abandonLocate() {
+        locateGeneration += 1
+        locating = false
+        locator.cancel()
     }
 
     private func send(_ raw: String) {
@@ -800,6 +882,157 @@ private struct VoiceWaveform: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 54)
+    }
+}
+
+private enum HomePrompt: CaseIterable, Identifiable {
+    case nearby
+    case food
+    case photo
+    case easy
+
+    var id: Self { self }
+    var accent: Bool { self == .nearby }
+
+    var symbol: String {
+        switch self {
+        case .nearby: "location.fill"
+        case .food: "fork.knife"
+        case .photo: "camera.fill"
+        case .easy: "figure.walk"
+        }
+    }
+
+    func title(chinese: Bool) -> String {
+        switch self {
+        case .nearby: chinese ? "附近行" : "Nearby"
+        case .food: chinese ? "搵食" : "Food"
+        case .photo: chinese ? "影相" : "Photos"
+        case .easy: chinese ? "輕鬆行" : "Easy walk"
+        }
+    }
+
+    func hint(chinese: Bool) -> String {
+        switch self {
+        case .nearby:
+            chinese ? "用你嘅位置填一條由附近起步的路線" : "Fills a walk starting near you"
+        case .food:
+            chinese ? "填一條沿路食嘢的路線" : "Fills a walk with food along the way"
+        case .photo:
+            chinese ? "填一條影相同睇風景的路線" : "Fills a walk for photos and views"
+        case .easy:
+            chinese ? "填一條約兩小時、少上台階的路線" : "Fills an easy walk of about two hours"
+        }
+    }
+
+    func brief(chinese: Bool, place: String?) -> String {
+        switch self {
+        case .nearby:
+            if let place, !place.isEmpty {
+                return chinese
+                    ? "我喺\(place)附近，想由呢度行出去，以步行為主。"
+                    : "I'm near \(place). Plan a walk from here, mostly on foot."
+            }
+            return chinese
+                ? "我想由附近起步，以步行為主。"
+                : "Plan a walk starting nearby, mostly on foot."
+        case .food:
+            return chinese
+                ? "想行一條美食路線，經過街市或者小食，行一段食一段。"
+                : "Plan a food walk with markets or snacks along the way."
+        case .photo:
+            return chinese
+                ? "想行影相路線，優先風景同適合影相的地方。"
+                : "Plan a photo walk, with views and good places to take pictures."
+        case .easy:
+            return chinese
+                ? "想輕鬆行大約兩小時，節奏慢，少上台階。"
+                : "Plan an easy walk of about two hours, slow pace, few stairs."
+        }
+    }
+
+    func addition(chinese: Bool, place: String?) -> String {
+        switch self {
+        case .nearby:
+            if let place, !place.isEmpty {
+                return chinese ? "由\(place)附近起步" : "starting near \(place)"
+            }
+            return chinese ? "由附近起步" : "starting nearby"
+        case .food:
+            return chinese ? "沿路搵食" : "with food along the way"
+        case .photo:
+            return chinese ? "順路影相同睇風景" : "with photo stops and views"
+        case .easy:
+            return chinese ? "大約兩小時，行得輕鬆，少上台階" : "about two easy hours with few stairs"
+        }
+    }
+}
+
+@MainActor
+private final class OneShotLocation: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLLocation?, Never>?
+    private var waitingForAuth = false
+
+    func locate() async -> CLLocation? {
+        if continuation != nil { finish(nil) }
+        let status = manager.authorizationStatus
+        if status == .denied || status == .restricted { return nil }
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        return await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            if status == .notDetermined {
+                waitingForAuth = true
+                manager.requestWhenInUseAuthorization()
+            } else {
+                waitingForAuth = false
+                manager.requestLocation()
+            }
+        }
+    }
+
+    func cancel() {
+        waitingForAuth = false
+        manager.stopUpdatingLocation()
+        finish(nil)
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor in
+            guard self.waitingForAuth, self.continuation != nil else { return }
+            switch status {
+            case .authorizedWhenInUse, .authorizedAlways:
+                self.waitingForAuth = false
+                self.manager.requestLocation()
+            case .denied, .restricted:
+                self.waitingForAuth = false
+                self.finish(nil)
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let location = locations.last
+        Task { @MainActor in
+            self.finish(location)
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        _ = error
+        Task { @MainActor in
+            self.finish(nil)
+        }
+    }
+
+    private func finish(_ location: CLLocation?) {
+        waitingForAuth = false
+        continuation?.resume(returning: location)
+        continuation = nil
     }
 }
 

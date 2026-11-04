@@ -70,6 +70,7 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("Speech"),
                 .linkedFramework("AVFoundation"),
+                .linkedFramework("CoreLocation"),
             ]
         ),
         .testTarget(name: "WTCoreTests", dependencies: ["WTCore"]),

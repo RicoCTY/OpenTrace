@@ -16,27 +16,59 @@ struct HomeScreen: View {
     @State private var catalog: [CatalogPlace] = []
     @State private var requestID = 0
     @FocusState private var composerFocused: Bool
+    @State private var keyboardUp = false
 
     private var asksInChinese: Bool {
         locale.language.languageCode == .chinese
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Group {
-                if turns.isEmpty && !planning {
-                    emptyState
-                } else {
-                    transcript
+        ZStack {
+            VStack(spacing: 0) {
+                Group {
+                    if turns.isEmpty && !planning {
+                        Color.clear
+                    } else {
+                        transcript
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
 
-            composer
+                if turns.isEmpty && !planning {
+                    suggestionCards
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, keyboardUp ? 12 : 36)
+                    if !keyboardUp {
+                        promptChips
+                            .transition(.opacity)
+                    }
+                }
+
+                composer
+            }
+
+            if turns.isEmpty && !planning && !keyboardUp {
+                Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
+                    .font(.title2.bold())
+                    .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                    .offset(y: -36)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
         }
         .background(Theme.background.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.32
+            let up = frame.minY < UIScreen.main.bounds.height - 1
+            withAnimation(reduceMotion ? nil : .smooth(duration: duration)) {
+                keyboardUp = up
+            }
+        }
         .task {
             if catalog.isEmpty { catalog = PlaceCatalog.load() }
         }
@@ -49,52 +81,56 @@ struct HomeScreen: View {
         }
     }
 
-    private var emptyState: some View {
-        GeometryReader { geo in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Spacer(minLength: 12)
-                    Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
-                        .font(.largeTitle.bold())
-                        .foregroundStyle(Theme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(asksInChinese ? "講時間、同伴同想做的事，我排一條路線。" : "Say the time, who you're with, and what you want. I'll lay out a route.")
-                        .font(.body)
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    VStack(spacing: 10) {
-                        ForEach(suggestions, id: \.self) { suggestion in
-                            Button {
-                                send(suggestion)
-                            } label: {
-                                Text(suggestion)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.textPrimary)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 12)
-                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(Theme.separator, lineWidth: 1)
-                                    }
+    private var suggestionCards: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(suggestions, id: \.self) { suggestion in
+                HStack(spacing: 0) {
+                    Button {
+                        send(suggestion)
+                    } label: {
+                        Text(suggestion)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(Theme.separator, lineWidth: 1)
                             }
-                            .buttonStyle(SoftPress())
-                            .disabled(planning)
-                        }
                     }
-                    Spacer(minLength: 12)
+                    .buttonStyle(SoftPress())
+                    .disabled(planning)
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.interactively)
-            .scrollContentBackground(.hidden)
-            .background(Theme.background)
         }
+    }
+
+    private var promptChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(prompts, id: \.self) { prompt in
+                    Button {
+                        paste(prompt)
+                    } label: {
+                        Text(prompt)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Theme.textPrimary)
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 48)
+                            .background(Theme.surface, in: Capsule())
+                            .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(prompt)
+                    .accessibilityHint(asksInChinese ? "貼到輸入框" : "Pastes into the message")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.bottom, 4)
     }
 
     private var transcript: some View {
@@ -198,40 +234,36 @@ struct HomeScreen: View {
     }
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: composerFocused ? .top : .center, spacing: 0) {
-                composerField
-                    .padding(.leading, 16)
-                    .padding(.trailing, composerFocused ? 12 : 0)
-                    .padding(.top, composerFocused ? 14 : 10)
-                    .padding(.bottom, composerFocused ? 4 : 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !composerFocused {
-                    micIcon
-                        .padding(.trailing, 4)
-                }
+        HStack(alignment: keyboardUp ? .bottom : .center, spacing: 0) {
+            composerField
+                .padding(.leading, 18)
+                .padding(.trailing, 8)
+                .padding(.top, keyboardUp ? 16 : 0)
+                .padding(.bottom, keyboardUp ? 14 : 0)
+                .frame(maxWidth: .infinity, minHeight: keyboardUp ? 88 : nil, alignment: .topLeading)
+            HStack(spacing: 0) {
+                micIcon
+                sendButton
+                    .frame(width: keyboardUp ? 52 : 0, height: 52, alignment: .center)
+                    .opacity(keyboardUp ? 1 : 0)
+                    .clipped()
+                    .allowsHitTesting(keyboardUp)
+                    .accessibilityHidden(!keyboardUp)
             }
-            if composerFocused {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 8)
-                    micIcon
-                    sendButton
-                }
-                .padding(.trailing, 6)
-                .padding(.bottom, 4)
-            }
+            .padding(.trailing, 8)
+            .padding(.bottom, keyboardUp ? 8 : 0)
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: composerFocused ? 28 : 26, style: .continuous))
+        .padding(.vertical, keyboardUp ? 0 : 6)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: keyboardUp ? 28 : 26, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: composerFocused ? 28 : 26, style: .continuous)
+            RoundedRectangle(cornerRadius: keyboardUp ? 28 : 26, style: .continuous)
                 .stroke(Theme.separator, lineWidth: 1)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, composerFocused ? 18 : 8)
+        .padding(.top, 2)
+        .padding(.bottom, keyboardUp ? 12 : 8)
         .frame(maxWidth: .infinity)
         .background(Theme.background)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: composerFocused)
     }
 
     private var composerField: some View {
@@ -241,15 +273,15 @@ struct HomeScreen: View {
             axis: .vertical
         )
         .font(.body)
-        .lineLimit(composerFocused ? 1...6 : 1...1)
+        .lineLimit(keyboardUp ? 1...6 : 1...1)
         .focused($composerFocused)
     }
 
     private var micIcon: some View {
         Image(systemName: "mic")
-            .font(.body.weight(.medium))
+            .font(.title2.weight(.medium))
             .foregroundStyle(Theme.textPrimary)
-            .frame(width: 44, height: 44)
+            .frame(width: 52, height: 52)
             .accessibilityHidden(true)
     }
 
@@ -283,6 +315,21 @@ struct HomeScreen: View {
         } else {
             ["Couple, 2 hours, food and views in Central", "Family afternoon in Stanley", "Solo photo walk from Mong Kok to Tsim Sha Tsui"]
         }
+    }
+
+    private var prompts: [String] {
+        if asksInChinese {
+            ["情侶", "一家人", "兩小時", "美食", "景色", "影相行"]
+        } else {
+            ["Couple", "Family", "2 hours", "Food", "Views", "Photo walk"]
+        }
+    }
+
+    private func paste(_ prompt: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let existing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = existing.isEmpty ? prompt : "\(existing) \(prompt)"
+        composerFocused = true
     }
 
     private func send(_ raw: String) {

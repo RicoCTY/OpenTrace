@@ -50,10 +50,10 @@ public struct RootTabView: View {
                 page
                     .blur(radius: menuOpen && !reduceMotion ? 2 : 0)
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .overlay(alignment: .topLeading) { menuButton }
                     .overlay(alignment: .top) {
                         if keyboardVisible { keyboardDismissBar }
                     }
+                    .overlay(alignment: .topLeading) { menuButton }
                     .overlay { revealedFrost }
             }
             .offset(x: menuOpen ? 0 : -drawerWidth)
@@ -69,7 +69,7 @@ public struct RootTabView: View {
         }
     }
 
-    /// Covers the header, including the menu button, while the keyboard is up. The first tap only dismisses the keyboard.
+    /// Dismisses the keyboard from the header, leaving the menu button free to open the sidebar.
     private var keyboardDismissBar: some View {
         Color.clear
             .frame(maxWidth: .infinity)
@@ -157,11 +157,14 @@ public struct RootTabView: View {
                 .frame(width: 40, height: 40)
                 .background(Theme.surface.opacity(0.96), in: Circle())
                 .overlay(Circle().stroke(Theme.separator, lineWidth: 1))
+                .softShadow()
+                .padding(.leading, 16)
+                .padding(.top, 6)
+                .padding(.trailing, 12)
+                .padding(.bottom, 12)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .softShadow()
-        .padding(.leading, 16)
-        .padding(.top, 6)
         .opacity(menuOpen ? 0 : 1)
         .allowsHitTesting(!menuOpen)
         .accessibilityHidden(menuOpen)
@@ -191,10 +194,7 @@ public struct RootTabView: View {
     }
 
     private func openMenu() {
-        if keyboardVisible {
-            dismissKeyboard()
-            return
-        }
+        dismissKeyboard()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         withAnimation(menuOpenAnimation) {
             menuOpen = true

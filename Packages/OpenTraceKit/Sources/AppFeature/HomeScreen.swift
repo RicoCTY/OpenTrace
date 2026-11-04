@@ -47,7 +47,7 @@ struct HomeScreen: View {
             VStack(spacing: 0) {
                 Group {
                     if turns.isEmpty && !planning {
-                        Color.clear
+                        emptyHero
                     } else {
                         transcript
                     }
@@ -69,17 +69,6 @@ struct HomeScreen: View {
                 composer
             }
 
-            if turns.isEmpty && !planning {
-                Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
-                    .font(.title2.bold())
-                    .foregroundStyle(Theme.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-                    .padding(.top, 96)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .opacity(keyboardUp ? 0 : 1)
-                    .allowsHitTesting(false)
-            }
         }
         .overlay(alignment: .bottom) {
             if let voiceNote, voicePhase == .idle {
@@ -101,7 +90,6 @@ struct HomeScreen: View {
             let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
             let curve = note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int ?? 7
             let up = frame.minY < UIScreen.main.bounds.height - 1
-            setPromptsShown(!up && voicePhase == .idle)
             let animation = keyboardAnimation(duration: duration, curveValue: curve)
             if let animation, !retainingField, !voiceMode {
                 withAnimation(animation) { keyboardUp = up }
@@ -112,17 +100,10 @@ struct HomeScreen: View {
             }
         }
         .onChange(of: composerFocused) { _, focused in
-            if focused {
-                if locating { abandonLocate() }
-                setPromptsShown(false)
-            }
+            if focused, locating { abandonLocate() }
         }
         .onChange(of: voicePhase) { _, phase in
-            if phase != .idle {
-                setPromptsShown(false)
-            } else if !keyboardUp, !composerFocused {
-                setPromptsShown(true)
-            }
+            setPromptsShown(phase == .idle)
         }
         .task {
             if catalog.isEmpty { catalog = PlaceCatalog.load() }
@@ -143,6 +124,22 @@ struct HomeScreen: View {
             cancelHold()
             abandonLocate()
         }
+    }
+
+    private var emptyHero: some View {
+        VStack(spacing: 18) {
+            Image("AppLogo", bundle: .main)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 88, height: 88)
+                .accessibilityHidden(true)
+            Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
+                .font(.title2.bold())
+                .foregroundStyle(Theme.textPrimary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var promptButtons: some View {
@@ -483,7 +480,7 @@ struct HomeScreen: View {
         }
     }
 
-    /// Prompt chips use their own short fade, so they are not dragged along the keyboard animation.
+    /// Voice recording replaces this row with the hold hint. Typing leaves the buttons in place.
     private func setPromptsShown(_ shown: Bool) {
         guard promptsShown != shown else { return }
         var transaction = Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.1))

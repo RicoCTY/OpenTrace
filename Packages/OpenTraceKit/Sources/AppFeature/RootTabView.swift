@@ -49,19 +49,20 @@ public struct RootTabView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .overlay(alignment: .topLeading) { menuButton }
                     .overlay {
-                        if menuOpen {
-                            Color.black.opacity(0.28)
-                                .ignoresSafeArea()
-                                .onTapGesture(perform: closeMenu)
-                                .accessibilityLabel(menuCloseLabel)
-                                .accessibilityAddTraits(.isButton)
-                        }
+                        Color.black
+                            .opacity(menuOpen ? 0.28 : 0)
+                            .ignoresSafeArea()
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: closeMenu)
+                            .allowsHitTesting(menuOpen)
+                            .accessibilityLabel(menuCloseLabel)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityHidden(!menuOpen)
                     }
             }
             .offset(x: menuOpen ? 0 : -drawerWidth)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .clipped()
-            .animation(menuAnimation, value: menuOpen)
         }
         .background(Theme.background.ignoresSafeArea())
     }
@@ -114,14 +115,19 @@ public struct RootTabView: View {
         .softShadow()
         .padding(.leading, 16)
         .padding(.top, 6)
-        .opacity(menuOpen ? 0 : 1)
+        .allowsHitTesting(!menuOpen)
         .accessibilityHidden(menuOpen)
         .accessibilityLabel(menuOpenLabel)
         .accessibilityHint(menuOpenHint)
     }
 
-    private var menuAnimation: Animation? {
-        reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.04)
+    /// Drawer travels most of the screen width, so the open eases out longer than the close.
+    private var menuOpenAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.5)
+    }
+
+    private var menuCloseAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.36)
     }
 
     private var menuOpenLabel: String {
@@ -138,11 +144,15 @@ public struct RootTabView: View {
 
     private func openMenu() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        menuOpen = true
+        withAnimation(menuOpenAnimation) {
+            menuOpen = true
+        }
     }
 
     private func closeMenu() {
-        menuOpen = false
+        withAnimation(menuCloseAnimation) {
+            menuOpen = false
+        }
     }
 
     private func select(_ page: AppPage) {

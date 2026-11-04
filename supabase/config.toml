@@ -1,7 +1,7 @@
-# WalkTogether Supabase local / project config.
+# OpenTrace Supabase local / project config.
 # Secrets live in the dashboard or CI — never commit them here.
 
-project_id = "walktogether"
+project_id = "opentrace"
 
 [api]
 enabled = true
@@ -51,10 +51,10 @@ allowed_mime_types = ["image/jpeg", "image/png", "image/webp"]
 [auth]
 enabled = true
 # Replace with the production / staging link domain after DNS is ready.
-site_url = "https://walktogether.app"
+site_url = "https://opentrace.app"
 additional_redirect_urls = [
-  "walktogether://",
-  "https://walktogether.app/**",
+  "opentrace://",
+  "https://opentrace.app/**",
   "http://127.0.0.1:3000",
 ]
 jwt_expiry = 3600
@@ -68,7 +68,7 @@ minimum_password_length = 8
 enable_signup = true
 double_confirm_changes = true
 enable_confirmations = false
-# OTP / magic-link style email codes (no password required for WalkTogether).
+# OTP / magic-link style email codes (no password required for OpenTrace).
 otp_length = 6
 otp_expiry = 600
 max_frequency = "60s"
@@ -79,7 +79,7 @@ enable_confirmations = false
 
 [auth.external.apple]
 enabled = true
-client_id = "io.github.ricocty.walktogether"
+client_id = "io.github.ricocty.opentrace"
 # Set via `supabase secrets` / dashboard — do not commit.
 secret = "env(APPLE_CLIENT_SECRET)"
 redirect_uri = ""

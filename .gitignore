@@ -10,7 +10,7 @@ supabase/.branches/
 data-pipeline/.cache/
 data-pipeline/.venv/
 **/.build/
-Packages/WalkTogetherKit/.build/
+Packages/OpenTraceKit/.build/
 *.pyc
 __pycache__/
 .venv/

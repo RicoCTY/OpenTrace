@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WalkTogether — Shared route</title>
+  <title>OpenTrace — Shared route</title>
   <style>
     body {
       margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", sans-serif;
@@ -27,15 +27,15 @@
 <body>
   <main>
     <h1>Shared route</h1>
-    <p>Open WalkTogether to view this walking route on the map, save it, or walk it offline.</p>
-    <a class="btn" id="open" href="walktogether://r/">Open in WalkTogether</a>
+    <p>Open OpenTrace to view this walking route on the map, save it, or walk it offline.</p>
+    <a class="btn" id="open" href="opentrace://r/">Open in OpenTrace</a>
     <a class="secondary" href="https://apps.apple.com/">Get the app on the App Store</a>
   </main>
   <script>
     (function () {
       var parts = location.pathname.split('/').filter(Boolean);
       var id = parts[parts.length - 1] || '';
-      var deep = 'walktogether://r/' + encodeURIComponent(id);
+      var deep = 'opentrace://r/' + encodeURIComponent(id);
       document.getElementById('open').href = deep;
       setTimeout(function () { location.href = deep; }, 400);
     })();

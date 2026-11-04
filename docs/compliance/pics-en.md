@@ -1,4 +1,4 @@
-# Personal Information Collection Statement (PICS) — WalkTogether
+# Personal Information Collection Statement (PICS) — OpenTrace
 
 **Effective date:** 26 September 2026
 
@@ -6,7 +6,7 @@ This PICS is issued under Hong Kong’s PDPO. Full details are in the Privacy Po
 
 ## Who we are
 
-WalkTogether. Contact: **support@walktogether.app**.
+OpenTrace. Contact: **support@opentrace.app**.
 
 ## Data we collect and purpose
 
@@ -28,7 +28,7 @@ WalkTogether. Contact: **support@walktogether.app**.
 
 ## Retention and access
 
-Retained while your account is active and for backup/legal periods thereafter. You may request access or correction, export data, withdraw AI consent, or delete your account via the app or by emailing support@walktogether.app.
+Retained while your account is active and for backup/legal periods thereafter. You may request access or correction, export data, withdraw AI consent, or delete your account via the app or by emailing support@opentrace.app.
 
 ## Voluntary / obligatory
 

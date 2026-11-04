@@ -4,8 +4,8 @@
 
 | Env | Branch | Project | Region |
 |-----|--------|---------|--------|
-| Staging | `develop` | `walktogether-staging` | Singapore (`ap-southeast-1`) |
-| Production | `main` | `walktogether-prod` | Singapore (`ap-southeast-1`) |
+| Staging | `develop` | `opentrace-staging` | Singapore (`ap-southeast-1`) |
+| Production | `main` | `opentrace-prod` | Singapore (`ap-southeast-1`) |
 
 Deploy is automatic via `.github/workflows/backend-deploy.yml` with GitHub Environment protection on production.
 

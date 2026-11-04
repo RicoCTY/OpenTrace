@@ -334,7 +334,7 @@ def main() -> None:
             "District boundaries: Home Affairs Department, HKSAR. "
             "Amenities: Food and Environmental Hygiene Department / DATA.GOV.HK; "
             "curated mall hours (editorial). "
-            "MTR stations: curated seed for WalkTogether. "
+            "MTR stations: curated seed for OpenTrace. "
             "POIs: editorial curated seed (not licensed venue data)."
         )
         meta = {

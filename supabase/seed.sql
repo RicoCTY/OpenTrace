@@ -5,8 +5,8 @@ insert into public.app_config (key, value, is_public, description) values
   ('free_monthly_ai_plans', '10'::jsonb, true, 'Free AI plans per calendar month (HKT)'),
   ('ai_daily_budget_usd', '25'::jsonb, false, 'Global daily AI spend cut-off (USD)'),
   ('tier_thresholds', '{"visited": 0, "explorer": 0.10, "local": 0.30, "legend": 0.60}'::jsonb, true, 'Progress tier cut-offs'),
-  ('link_domain', '"walktogether.app"'::jsonb, true, 'Universal link host'),
-  ('support_email', '"support@walktogether.app"'::jsonb, true, 'Published contact for App Review 1.2')
+  ('link_domain', '"opentrace.app"'::jsonb, true, 'Universal link host'),
+  ('support_email', '"support@opentrace.app"'::jsonb, true, 'Published contact for App Review 1.2')
 on conflict (key) do update
   set value = excluded.value,
       is_public = excluded.is_public,

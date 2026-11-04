@@ -1,4 +1,4 @@
-@description WalkTogether Azure OpenAI + Content Safety (Southeast Asia)
+@description OpenTrace Azure OpenAI + Content Safety (Southeast Asia)
 @param resourceGroupName string
 @param location string = 'southeastasia'
 @description Content Safety is not available in every region. East Asia is not a Content Safety region — try southeastasia first; fall back to eastus if the subscription cannot create Content Safety in Southeast Asia.

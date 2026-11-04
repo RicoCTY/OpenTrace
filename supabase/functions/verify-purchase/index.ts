@@ -54,7 +54,7 @@ async function confirmWithAppStoreServerApi(
   const issuerId = Deno.env.get("APPLE_ISSUER_ID");
   const keyId = Deno.env.get("APPLE_KEY_ID");
   const privateKey = Deno.env.get("APPLE_PRIVATE_KEY");
-  const bundleId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.walktogether";
+  const bundleId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.opentrace";
   const env = Deno.env.get("APPSTORE_ENVIRONMENT") ?? "Sandbox";
 
   if (!issuerId || !keyId || !privateKey) {
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
     const parsed = await verifySignedTransaction(body.signedTransaction);
     const confirmed = await confirmWithAppStoreServerApi(parsed.transactionId);
 
-    const bundleId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.walktogether";
+    const bundleId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.opentrace";
     if (confirmed.bundleId && confirmed.bundleId !== bundleId) {
       throw new AppError("bundle_mismatch", "Bundle ID mismatch", 400);
     }

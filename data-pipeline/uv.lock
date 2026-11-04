@@ -376,7 +376,7 @@ wheels = [
 ]
 
 [[package]]
-name = "walktogether-data-pipeline"
+name = "opentrace-data-pipeline"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

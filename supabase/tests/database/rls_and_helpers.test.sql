@@ -1,4 +1,4 @@
--- pgTAP: RLS and helper coverage for WalkTogether.
+-- pgTAP: RLS and helper coverage for OpenTrace.
 
 begin;
 create schema if not exists tests;

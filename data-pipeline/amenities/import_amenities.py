@@ -268,7 +268,7 @@ def _write_sources(fehd_ok: bool, fehd_count: int, mall_count: int) -> None:
         {
             "name": "curated_malls",
             "licence": "Editorial curated list (not official hours data)",
-            "attribution": "WalkTogether curated mall hours",
+            "attribution": "OpenTrace curated mall hours",
             "url": "data/amenities/malls.csv",
             "expected_interval_days": 90,
             "last_success_at": datetime.now(timezone.utc).isoformat(),

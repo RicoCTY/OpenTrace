@@ -6,7 +6,7 @@ import { AppError, toErrorResponse } from "../_shared/errors.ts";
 async function appleClientSecret(): Promise<string> {
   const teamId = Deno.env.get("APPLE_TEAM_ID");
   const keyId = Deno.env.get("APPLE_KEY_ID");
-  const clientId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.walktogether";
+  const clientId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.opentrace";
   const privateKeyPem = Deno.env.get("APPLE_PRIVATE_KEY");
   if (!teamId || !keyId || !privateKeyPem) {
     throw new AppError("misconfigured", "Apple Sign in secrets missing", 500);
@@ -24,7 +24,7 @@ async function appleClientSecret(): Promise<string> {
 }
 
 async function exchangeAndRevokeApple(authorizationCode: string): Promise<void> {
-  const clientId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.walktogether";
+  const clientId = Deno.env.get("APPLE_CLIENT_ID") ?? "io.github.ricocty.opentrace";
   const clientSecret = await appleClientSecret();
 
   const tokenBody = new URLSearchParams({

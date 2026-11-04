@@ -1,12 +1,12 @@
-# Terms of Use — WalkTogether
+# Terms of Use — OpenTrace
 
 **Effective date:** 26 September 2026
 
-By using WalkTogether you agree to these Terms and our Privacy Policy and Community Guidelines.
+By using OpenTrace you agree to these Terms and our Privacy Policy and Community Guidelines.
 
 ## Service
 
-WalkTogether provides walking progress maps for Hong Kong, urban amenity layers, optional AI itineraries, groups and a moderated shared-routes feed. Features may be gated by remote flags.
+OpenTrace provides walking progress maps for Hong Kong, urban amenity layers, optional AI itineraries, groups and a moderated shared-routes feed. Features may be gated by remote flags.
 
 ## Accounts
 
@@ -30,4 +30,4 @@ The app is provided “as is”. To the fullest extent permitted by Hong Kong la
 
 ## Contact
 
-support@walktogether.app
+support@opentrace.app

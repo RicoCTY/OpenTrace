@@ -1,4 +1,4 @@
-# Age rating questionnaire notes — WalkTogether
+# Age rating questionnaire notes — OpenTrace
 
 Use these when completing App Store age rating / content declarations.
 

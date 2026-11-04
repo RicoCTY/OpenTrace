@@ -1,9 +1,10 @@
-// Local overrides win because the first assignment in an xcconfig sticks.
+// Later assignments override an included file. Leave DEEPSEEK_API_KEY to Secrets.xcconfig.
 #include? "Secrets.xcconfig"
 
 SUPABASE_URL = https:/$()/placeholder.supabase.co
 SUPABASE_PUBLISHABLE_KEY = sb_publishable_placeholder
 SENTRY_DSN = https:/$()/placeholder@placeholder.ingest.sentry.io/0
 TELEMETRYDECK_APP_ID = 00000000-0000-0000-0000-000000000000
-LINK_DOMAIN = walktogether.example
+LINK_DOMAIN = opentrace.example
 APP_ENVIRONMENT = debug
+DEEPSEEK_MODEL = deepseek-flash

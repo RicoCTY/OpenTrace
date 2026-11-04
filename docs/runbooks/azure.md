@@ -18,7 +18,7 @@ Or:
 
 ```bash
 az deployment group create \
-  --resource-group walktogether-staging-sea \
+  --resource-group opentrace-staging-sea \
   --template-file infra/azure/main.bicep \
   --parameters openAiAccountName=wt-staging-openai contentSafetyAccountName=wt-staging-safety
 ```
@@ -45,15 +45,15 @@ az rest --method put \
       \"notifications\": {
         \"Actual_GreaterThan_50\": {
           \"enabled\": true, \"operator\": \"GreaterThan\", \"threshold\": 50,
-          \"contactEmails\": [\"ops@walktogether.app\"], \"thresholdType\": \"Actual\"
+          \"contactEmails\": [\"ops@opentrace.app\"], \"thresholdType\": \"Actual\"
         },
         \"Actual_GreaterThan_80\": {
           \"enabled\": true, \"operator\": \"GreaterThan\", \"threshold\": 80,
-          \"contactEmails\": [\"ops@walktogether.app\"], \"thresholdType\": \"Actual\"
+          \"contactEmails\": [\"ops@opentrace.app\"], \"thresholdType\": \"Actual\"
         },
         \"Actual_GreaterThan_100\": {
           \"enabled\": true, \"operator\": \"GreaterThan\", \"threshold\": 100,
-          \"contactEmails\": [\"ops@walktogether.app\"], \"thresholdType\": \"Actual\"
+          \"contactEmails\": [\"ops@opentrace.app\"], \"thresholdType\": \"Actual\"
         }
       }
     }

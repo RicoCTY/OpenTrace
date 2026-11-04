@@ -1,9 +1,9 @@
-# 私隱政策 — WalkTogether
+# 私隱政策 — OpenTrace
 
 **生效日期：** 2026 年 9 月 26 日  
-**資料使用者：** WalkTogether（聯絡：support@walktogether.app）
+**資料使用者：** OpenTrace（聯絡：support@opentrace.app）
 
-本私隱政策說明 WalkTogether（「我們」／「本應用程式」）如何根據香港《個人資料（私隱）條例》（PDPO）收集、使用及披露個人資料。英文版見 `privacy-policy-en.md`。收集個人資料聲明（PICS）見 `pics-zh-HK.md`。
+本私隱政策說明 OpenTrace（「我們」／「本應用程式」）如何根據香港《個人資料（私隱）條例》（PDPO）收集、使用及披露個人資料。英文版見 `privacy-policy-en.md`。收集個人資料聲明（PICS）見 `pics-zh-HK.md`。
 
 ## 1. 我們收集甚麼
 
@@ -34,11 +34,11 @@
 
 ## 6. 你的權利（PDPO）
 
-查閱及改正個人資料；撤回 AI 同意；於應用程式內匯出資料；刪除帳戶（在提供新的 Apple authorization code 時撤銷 Apple 權杖、刪除儲存物件，並級聯刪除資料庫列）。請聯絡 support@walktogether.app。
+查閱及改正個人資料；撤回 AI 同意；於應用程式內匯出資料；刪除帳戶（在提供新的 Apple authorization code 時撤銷 Apple 權杖、刪除儲存物件，並級聯刪除資料庫列）。請聯絡 support@opentrace.app。
 
 ## 7. 兒童
 
-WalkTogether 並非面向 13 歲以下兒童。若未達你所在司法管轄區的年齡要求，請勿使用本應用程式。
+OpenTrace 並非面向 13 歲以下兒童。若未達你所在司法管轄區的年齡要求，請勿使用本應用程式。
 
 ## 8. 變更
 

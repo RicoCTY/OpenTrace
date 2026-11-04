@@ -1,3 +1,3 @@
-"""WalkTogether data pipeline package."""
+"""OpenTrace data pipeline package."""
 
 __version__ = "0.1.0"

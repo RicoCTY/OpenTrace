@@ -6,7 +6,7 @@
 - Azure OpenAI / Content Safety keys
 - Apple `.p8` private key and client secret
 - Database passwords
-- `Config/Secrets.xcconfig` (gitignored)
+- `Config/Secrets.xcconfig` (gitignored), including `DEEPSEEK_API_KEY`
 
 ## Where secrets live
 

@@ -11,23 +11,20 @@ public struct RootTabView: View {
     @State private var mapState = MapState()
     @State private var tab = Tab.home
     @State private var exploreQuery = ""
-    @State private var searchPins: [WTMap.MapPin] = []
+    @State private var mapPins: [WTMap.MapPin] = []
+    @State private var route: [CLLocationCoordinate2D] = []
+    @State private var activePlan: Itinerary?
+    @State private var planToken = 0
     @State private var areaLabel = "Central · 0%"
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
+    @State private var searchGeneration = 0
 
     public init() {}
 
     public var body: some View {
         TabView(selection: $tab) {
-            HomeScreen(
-                name: Profile.guest.displayName,
-                searchNotice: $searchNotice,
-                onExplore: { tab = .explore },
-                onRoutes: { tab = .routes },
-                onAccount: { tab = .account },
-                onSearch: searchPlace
-            )
+            HomeScreen(onOpenPlan: openPlan)
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(Tab.home)
 
@@ -36,8 +33,12 @@ public struct RootTabView: View {
                 weatherText: "28°",
                 warning: nil,
                 areaLabel: areaLabel,
-                pins: searchPins,
+                pins: mapPins,
+                route: route,
                 amenities: [],
+                itinerary: activePlan,
+                searchNotice: searchNotice,
+                planToken: planToken,
                 query: $exploreQuery,
                 onSearch: searchPlace,
                 onWalk: {},
@@ -57,12 +58,39 @@ public struct RootTabView: View {
         .tint(Theme.brand)
     }
 
+    private func openPlan(_ plan: Itinerary) {
+        searchGeneration += 1
+        searchTask?.cancel()
+        searchNotice = ""
+        exploreQuery = ""
+        activePlan = plan
+        planToken += 1
+        let chinese = Self.planUsesChinese(plan)
+        let coordinates = plan.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        route = coordinates
+        mapPins = plan.stops.enumerated().map { index, stop in
+            WTMap.MapPin(
+                id: "plan-\(plan.id.uuidString)-\(stop.id)",
+                latitude: stop.latitude,
+                longitude: stop.longitude,
+                title: chinese ? stop.nameZh : stop.nameEn,
+                symbol: "\(index + 1).circle.fill",
+                selected: index == 0
+            )
+        }
+        areaLabel = plan.title
+        mapState.show(Self.region(fitting: coordinates))
+        tab = .explore
+    }
+
     private func searchPlace(_ raw: String) {
         let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
         let query = Self.placeQuery(typed)
         exploreQuery = typed
         searchNotice = ""
+        searchGeneration += 1
+        let generation = searchGeneration
         searchTask?.cancel()
         searchTask = Task {
             let request = MKLocalSearch.Request()
@@ -71,7 +99,7 @@ public struct RootTabView: View {
             request.resultTypes = [.pointOfInterest, .address]
             do {
                 let response = try await MKLocalSearch(request: request).start()
-                if Task.isCancelled { return }
+                if Task.isCancelled || generation != searchGeneration { return }
                 guard let item = response.mapItems.first else {
                     searchNotice = Self.missedPlace
                     return
@@ -85,8 +113,10 @@ public struct RootTabView: View {
                         longitudeDelta: min(max(bounds.longitudeDelta, 0.012), 0.08)
                     )
                 )
+                activePlan = nil
+                route = []
                 mapState.show(region)
-                searchPins = [WTMap.MapPin(
+                mapPins = [WTMap.MapPin(
                     id: "search-\(coordinate.latitude)-\(coordinate.longitude)",
                     latitude: coordinate.latitude,
                     longitude: coordinate.longitude,
@@ -100,10 +130,41 @@ public struct RootTabView: View {
             } catch is CancellationError {
                 return
             } catch {
-                if Task.isCancelled { return }
+                if Task.isCancelled || generation != searchGeneration { return }
                 searchNotice = Self.missedPlace
             }
         }
+    }
+
+    private static func planUsesChinese(_ plan: Itinerary) -> Bool {
+        let sample = plan.title + plan.summary
+        if sample.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) { return true }
+        return Locale.current.language.languageCode == .chinese
+    }
+
+    private static func region(fitting coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
+        guard let first = coordinates.first else { return MapState.hongKong }
+        if coordinates.count == 1 {
+            return MKCoordinateRegion(center: first, span: MKCoordinateSpan(latitudeDelta: 0.03, longitudeDelta: 0.03))
+        }
+        var minLat = first.latitude
+        var maxLat = first.latitude
+        var minLon = first.longitude
+        var maxLon = first.longitude
+        for coordinate in coordinates.dropFirst() {
+            minLat = min(minLat, coordinate.latitude)
+            maxLat = max(maxLat, coordinate.latitude)
+            minLon = min(minLon, coordinate.longitude)
+            maxLon = max(maxLon, coordinate.longitude)
+        }
+        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2)
+        return MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(
+                latitudeDelta: max(0.02, (maxLat - minLat) * 1.6),
+                longitudeDelta: max(0.02, (maxLon - minLon) * 1.6)
+            )
+        )
     }
 
     private static var missedPlace: String {

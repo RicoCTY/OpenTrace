@@ -47,11 +47,13 @@ public struct MapPin: Identifiable, Sendable, Equatable {
 public struct MapCanvas: UIViewRepresentable {
     @Binding var state: MapState
     var pins: [MapPin]
+    var route: [CLLocationCoordinate2D]
     var onSelect: (String?) -> Void
 
-    public init(state: Binding<MapState>, pins: [MapPin], onSelect: @escaping (String?) -> Void = { _ in }) {
+    public init(state: Binding<MapState>, pins: [MapPin], route: [CLLocationCoordinate2D] = [], onSelect: @escaping (String?) -> Void = { _ in }) {
         _state = state
         self.pins = pins
+        self.route = route
         self.onSelect = onSelect
     }
 
@@ -83,27 +85,64 @@ public struct MapCanvas: UIViewRepresentable {
             context.coordinator.appliedFocus = state.focusToken
             map.setRegion(state.region, animated: true)
         }
-        let existing = map.annotations.compactMap { $0 as? PinAnnotation }
-        let ids = Set(pins.map(\.id))
-        for annotation in existing where !ids.contains(annotation.pinID) {
-            map.removeAnnotation(annotation)
+        syncPins(on: map)
+        syncFog(on: map)
+        syncRoute(on: map)
+    }
+
+    private func syncPins(on map: MKMapView) {
+        let wanted = Dictionary(pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for annotation in map.annotations.compactMap({ $0 as? PinAnnotation }) {
+            guard let pin = wanted[annotation.pinID], annotation.symbol == pin.symbol, annotation.titleText == pin.title else {
+                map.removeAnnotation(annotation)
+                continue
+            }
         }
-        let existingIDs = Set(existing.map(\.pinID))
-        for pin in pins where !existingIDs.contains(pin.id) {
+        let remaining = Set(map.annotations.compactMap { ($0 as? PinAnnotation)?.pinID })
+        for pin in pins where !remaining.contains(pin.id) {
             map.addAnnotation(PinAnnotation(pin: pin))
         }
-        if map.overlays.isEmpty {
-            map.addOverlay(FogOverlay(visited: state.visitedCells), level: .aboveRoads)
-        } else if let fog = map.overlays.first as? FogOverlay {
+    }
+
+    private func syncFog(on map: MKMapView) {
+        if let fog = map.overlays.compactMap({ $0 as? FogOverlay }).first {
             fog.visited = state.visitedCells
             map.renderer(for: fog)?.setNeedsDisplay()
+        } else {
+            map.addOverlay(FogOverlay(visited: state.visitedCells), level: .aboveRoads)
         }
+    }
+
+    private func syncRoute(on map: MKMapView) {
+        let existing = map.overlays.compactMap { $0 as? MKPolyline }
+        if existing.count == 1, let line = existing.first, Self.sameRoute(line, route) {
+            return
+        }
+        if !existing.isEmpty {
+            map.removeOverlays(existing)
+        }
+        guard route.count >= 2 else { return }
+        var coordinates = route
+        map.addOverlay(MKPolyline(coordinates: &coordinates, count: coordinates.count), level: .aboveRoads)
+    }
+
+    private static func sameRoute(_ line: MKPolyline, _ route: [CLLocationCoordinate2D]) -> Bool {
+        guard line.pointCount == route.count else { return false }
+        var coordinates = Array(repeating: CLLocationCoordinate2D(latitude: 0, longitude: 0), count: line.pointCount)
+        line.getCoordinates(&coordinates, range: NSRange(location: 0, length: line.pointCount))
+        for (current, wanted) in zip(coordinates, route) {
+            if abs(current.latitude - wanted.latitude) > 0.00001 || abs(current.longitude - wanted.longitude) > 0.00001 {
+                return false
+            }
+        }
+        return true
     }
 }
 
 final class PinAnnotation: NSObject, MKAnnotation {
     let pinID: String
     let titleText: String
+    @objc var title: String? { titleText }
     let symbol: String
     var selected: Bool
     dynamic var coordinate: CLLocationCoordinate2D
@@ -146,7 +185,7 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         guard let pin = annotation as? PinAnnotation else { return nil }
         let view = mapView.dequeueReusableAnnotationView(withIdentifier: "pin") ?? MKAnnotationView(annotation: pin, reuseIdentifier: "pin")
         view.annotation = pin
-        view.clusteringIdentifier = "amenity"
+        view.clusteringIdentifier = nil
         view.canShowCallout = true
         view.accessibilityLabel = pin.titleText
         let circle = UIView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
@@ -160,6 +199,7 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         circle.subviews.forEach { $0.removeFromSuperview() }
         circle.addSubview(icon)
         view.frame = circle.frame
+        view.subviews.forEach { $0.removeFromSuperview() }
         view.addSubview(circle)
         return view
     }
@@ -170,6 +210,14 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
     public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
         if let fog = overlay as? FogOverlay { return FogOverlayRenderer(overlay: fog) }
         if let area = overlay as? AreaOverlay { return AreaChoroplethRenderer(overlay: area) }
+        if let line = overlay as? MKPolyline {
+            let renderer = MKPolylineRenderer(polyline: line)
+            renderer.strokeColor = UIColor(red: 47.0 / 255, green: 111.0 / 255, blue: 237.0 / 255, alpha: 0.95)
+            renderer.lineWidth = 5
+            renderer.lineCap = .round
+            renderer.lineJoin = .round
+            return renderer
+        }
         return MKOverlayRenderer(overlay: overlay)
     }
 }

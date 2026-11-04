@@ -7,3 +7,6 @@ SENTRY_DSN = https:/$()/placeholder@placeholder.ingest.sentry.io/0
 TELEMETRYDECK_APP_ID = 00000000-0000-0000-0000-000000000000
 LINK_DOMAIN = walktogether.example
 APP_ENVIRONMENT = debug
+// Set OPENROUTER_API_KEY in Secrets.xcconfig. That file is gitignored.
+OPENROUTER_API_KEY =
+OPENROUTER_MODEL = openai/gpt-4o-mini

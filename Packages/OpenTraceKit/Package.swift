@@ -66,6 +66,7 @@ let package = Package(
                 "FeatureOnboarding", "FeatureExplore", "FeatureAmenities",
                 "FeatureRoutes", "FeatureModeration", "FeatureAccount",
             ],
+            resources: [.process("Resources")]
         ),
         .testTarget(name: "WTCoreTests", dependencies: ["WTCore"]),
         .testTarget(name: "WTLocationTests", dependencies: ["WTLocation", "WTCore"]),

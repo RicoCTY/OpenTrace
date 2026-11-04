@@ -7,6 +7,7 @@ import WTMap
 import FeatureExplore
 import FeatureAccount
 import FeatureRoutes
+import WTBackend
 
 public struct RootTabView: View {
     @State private var mapState = MapState()
@@ -21,6 +22,8 @@ public struct RootTabView: View {
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
     @State private var areaLabel = "Central · 0%"
+    @State private var weatherText = ""
+    @State private var weatherWarning: WeatherWarning?
     @State private var presentedPlan: Itinerary?
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
@@ -33,6 +36,7 @@ public struct RootTabView: View {
     public var body: some View {
         GeometryReader { geo in
             let drawerWidth = min(geo.size.width * 0.84, 340)
+            let topInset = tab == .explore ? max(geo.safeAreaInsets.top, Self.windowTopInset) : 0
             HStack(spacing: 0) {
                 FeatureDrawer(
                     selected: tab,
@@ -47,17 +51,20 @@ public struct RootTabView: View {
                     onDeleteConversation: deleteConversation,
                     onClose: closeMenu
                 )
+                .padding(.top, topInset)
                 .frame(width: drawerWidth)
                 .background(Theme.surface)
                 .geometryGroup()
 
-                page
+                page(topInset: topInset)
                     .blur(radius: menuOpen && !reduceMotion ? 2 : 0)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .overlay(alignment: .top) {
                         if keyboardVisible { keyboardDismissBar }
                     }
-                    .overlay(alignment: .topLeading) { menuButton }
+                    .overlay(alignment: .topLeading) {
+                        menuButton.padding(.top, topInset)
+                    }
                     .overlay { revealedFrost }
             }
             .offset(x: menuOffset(drawerWidth: drawerWidth))
@@ -79,11 +86,13 @@ public struct RootTabView: View {
                 menuBackdrop(drawerWidth: drawerWidth, screenWidth: geo.size.width)
             }
         }
+        .ignoresSafeArea(edges: tab == .explore ? .top : [])
         .fullScreenCover(item: $presentedPlan) { plan in
             RouteMapScreen(plan: plan) {
                 presentedPlan = nil
             }
         }
+        .task { await refreshWeather() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             let up = frame.minY < UIScreen.main.bounds.height - 1
@@ -102,13 +111,21 @@ public struct RootTabView: View {
             .onTapGesture(perform: dismissKeyboard)
     }
 
+    private static var windowTopInset: CGFloat {
+        windowSafeAreaInsets.top
+    }
+
     /// Home-indicator inset. The page itself stops at the safe area, so the sheet color has to be painted below it.
     private static var windowBottomInset: CGFloat {
+        windowSafeAreaInsets.bottom
+    }
+
+    private static var windowSafeAreaInsets: UIEdgeInsets {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
             .first(where: \.isKeyWindow)?
-            .safeAreaInsets.bottom ?? 0
+            .safeAreaInsets ?? .zero
     }
 
     /// White under the drawer, including the status bar and home indicator. The revealed screen's top and bottom match its grey frost.
@@ -147,7 +164,7 @@ public struct RootTabView: View {
         })
     }
 
-    private var page: some View {
+    private func page(topInset: CGFloat) -> some View {
         Group {
             switch tab {
             case .home:
@@ -162,8 +179,8 @@ public struct RootTabView: View {
             case .explore:
                 ExploreView(
                     mapState: $mapState,
-                    weatherText: "28°",
-                    warning: nil,
+                    weatherText: weatherText,
+                    warning: weatherWarning,
                     areaLabel: areaLabel,
                     pins: mapPins,
                     amenities: [],
@@ -171,7 +188,8 @@ public struct RootTabView: View {
                     query: $exploreQuery,
                     onSearch: searchPlace,
                     onWalk: {},
-                    onShortcut: { _ in }
+                    onShortcut: { _ in },
+                    topInset: topInset
                 )
             case .routes:
                 RoutesScreen()
@@ -350,6 +368,15 @@ public struct RootTabView: View {
         chatSeed = ChatSeed(id: UUID(), messages: [])
         chatLoad += 1
         tab = .home
+    }
+
+    private func refreshWeather() async {
+        let chinese = Locale.current.language.languageCode == .chinese
+        let snapshot = await HKOWeatherClient().current(language: chinese ? "zh-HK" : "en")
+        if let temperature = snapshot.temperatureC {
+            weatherText = "\(Int(temperature.rounded()))°"
+        }
+        weatherWarning = snapshot.warnings.first { $0.blocksOutdoor } ?? snapshot.warnings.first
     }
 
     private func openPlan(_ plan: Itinerary) {

@@ -126,11 +126,7 @@ public struct HKOWeatherClient: Sendable {
         async let warnings = fetch(dataType: "warnsum", lang: lang)
         let reportJSON = await report
         let warningJSON = await warnings
-        var temperature: Double?
-        if let data = (reportJSON?["temperature"] as? [String: Any])?["data"] as? [[String: Any]],
-           let value = data.first?["value"] as? Double {
-            temperature = value
-        }
+        let temperature = Self.observatoryTemperature(in: reportJSON)
         var uv: Double?
         if let data = (reportJSON?["uvindex"] as? [String: Any])?["data"] as? [[String: Any]] {
             uv = data.first?["value"] as? Double
@@ -144,6 +140,18 @@ public struct HKOWeatherClient: Sendable {
         components.queryItems = [URLQueryItem(name: "dataType", value: dataType), URLQueryItem(name: "lang", value: lang)]
         guard let url = components.url, let data = try? await URLSession.shared.data(from: url).0 else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    /// Headline temperature is the Hong Kong Observatory reading published on data.gov.hk, not the first station in the list.
+    static func observatoryTemperature(in json: [String: Any]?) -> Double? {
+        guard let data = (json?["temperature"] as? [String: Any])?["data"] as? [[String: Any]] else { return nil }
+        let preferred = ["Hong Kong Observatory", "香港天文台"]
+        let station = data.first { preferred.contains($0["place"] as? String ?? "") } ?? data.first
+        return doubleValue(station?["value"])
+    }
+
+    private static func doubleValue(_ value: Any?) -> Double? {
+        (value as? NSNumber)?.doubleValue
     }
 
     static func warnings(from json: [String: Any]?) -> [WeatherWarning] {

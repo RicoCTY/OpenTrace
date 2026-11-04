@@ -18,6 +18,7 @@ public struct ExploreView: View {
     var onShortcut: (AmenityKind) -> Void
     @Binding var query: String
     var onSearch: (String) -> Void
+    var topInset: CGFloat
     @State private var detent = PanelDetent.peek
 
     public init(
@@ -32,7 +33,8 @@ public struct ExploreView: View {
         query: Binding<String>,
         onSearch: @escaping (String) -> Void,
         onWalk: @escaping () -> Void,
-        onShortcut: @escaping (AmenityKind) -> Void
+        onShortcut: @escaping (AmenityKind) -> Void,
+        topInset: CGFloat = 0
     ) {
         _mapState = mapState
         self.weatherText = weatherText
@@ -46,6 +48,7 @@ public struct ExploreView: View {
         self.onSearch = onSearch
         self.onWalk = onWalk
         self.onShortcut = onShortcut
+        self.topInset = topInset
     }
 
     public var body: some View {
@@ -58,6 +61,7 @@ public struct ExploreView: View {
                 bottomInset: height
             )
             .ignoresSafeArea()
+            .overlay(alignment: .top) { topBlur }
             VStack {
                 HStack {
                     HStack(spacing: 6) {
@@ -70,15 +74,18 @@ public struct ExploreView: View {
                     .softShadow()
                     .accessibilityElement(children: .combine)
                     Spacer()
-                    Text(weatherText)
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Theme.surface, in: Capsule())
-                        .foregroundStyle(Theme.textPrimary)
-                        .softShadow()
+                    if !weatherText.isEmpty {
+                        Text(weatherText)
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Theme.surface, in: Capsule())
+                            .foregroundStyle(Theme.textPrimary)
+                            .softShadow()
+                            .accessibilityLabel(weatherText)
+                    }
                 }
                 .frame(height: 40)
-                .padding(.top, 6)
+                .padding(.top, topInset + 6)
                 .padding(.leading, 64)
                 .padding(.trailing, 16)
                 if let warning {
@@ -92,7 +99,7 @@ public struct ExploreView: View {
             }
             BottomPanel(detent: $detent) {
                 VStack(alignment: .leading, spacing: 12) {
-                    CapsuleSearchField(text: $query, placeholder: "Where to explore?", accessory: "2h", onSubmit: {
+                    CapsuleSearchField(text: $query, placeholder: "Where to explore?", onSubmit: {
                         onSearch(query)
                     })
                     if !searchNotice.isEmpty {
@@ -130,5 +137,26 @@ public struct ExploreView: View {
         case .half: 420
         case .full: 640
         }
+    }
+
+    /// Map stays visible through the status bar, softened so the chips and clock stay readable.
+    private var topBlur: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .frame(maxWidth: .infinity)
+            .frame(height: 132)
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black.opacity(0.72), location: 0.58),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

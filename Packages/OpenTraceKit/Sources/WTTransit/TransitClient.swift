@@ -3,6 +3,37 @@ import WTCore
 
 public enum MTRLine: String, Sendable, CaseIterable {
     case ISL, TWL, KTL, TKO, TCL, AEL, EAL, TML, SIL, DRL
+
+    public var nameEn: String {
+        switch self {
+        case .ISL: "Island"
+        case .TWL: "Tsuen Wan"
+        case .KTL: "Kwun Tong"
+        case .TKO: "Tseung Kwan O"
+        case .TCL: "Tung Chung"
+        case .AEL: "Airport Express"
+        case .EAL: "East Rail"
+        case .TML: "Tuen Ma"
+        case .SIL: "South Island"
+        case .DRL: "Disneyland Resort"
+        }
+    }
+
+    public var nameZh: String {
+        switch self {
+        case .ISL: "港島綫"
+        case .TWL: "荃灣綫"
+        case .KTL: "觀塘綫"
+        case .TKO: "將軍澳綫"
+        case .TCL: "東涌綫"
+        case .AEL: "機場快綫"
+        case .EAL: "東鐵綫"
+        case .TML: "屯馬綫"
+        case .SIL: "南港島綫"
+        case .DRL: "迪士尼綫"
+        }
+    }
+
     public var colorHex: String {
         switch self {
         case .ISL: "007DC5"

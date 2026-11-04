@@ -53,6 +53,7 @@ public struct MapCanvas: UIViewRepresentable {
     var bottomInset: CGFloat
     var locateToken: Int
     var showsFootprint: Bool
+    var footprintRevision: Int
     var onSelect: (String?) -> Void
     var onBackgroundTap: @MainActor () -> Void
 
@@ -64,6 +65,7 @@ public struct MapCanvas: UIViewRepresentable {
         bottomInset: CGFloat = 88,
         locateToken: Int = 0,
         showsFootprint: Bool = false,
+        footprintRevision: Int = 0,
         onSelect: @escaping (String?) -> Void = { _ in },
         onBackgroundTap: @escaping @MainActor () -> Void = {}
     ) {
@@ -74,6 +76,7 @@ public struct MapCanvas: UIViewRepresentable {
         self.bottomInset = bottomInset
         self.locateToken = locateToken
         self.showsFootprint = showsFootprint
+        self.footprintRevision = footprintRevision
         self.onSelect = onSelect
         self.onBackgroundTap = onBackgroundTap
     }
@@ -86,6 +89,7 @@ public struct MapCanvas: UIViewRepresentable {
         let map = MKMapView(frame: .zero)
         map.delegate = context.coordinator
         map.showsUserLocation = true
+        map.showsCompass = false
         map.pointOfInterestFilter = .excludingAll
         let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         map.preferredConfiguration = config
@@ -116,7 +120,7 @@ public struct MapCanvas: UIViewRepresentable {
             focus(map, animated: true)
         }
         syncPins(on: map)
-        context.coordinator.syncFog(on: map, shows: showsFootprint, visited: state.visitedCells)
+        context.coordinator.syncFog(on: map, shows: showsFootprint, visited: state.visitedCells, revision: footprintRevision)
         syncRoute(on: map)
     }
 
@@ -134,7 +138,7 @@ public struct MapCanvas: UIViewRepresentable {
     private func syncPins(on map: MKMapView) {
         let wanted = Dictionary(pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for annotation in map.annotations.compactMap({ $0 as? PinAnnotation }) {
-            guard let pin = wanted[annotation.pinID], annotation.symbol == pin.symbol, annotation.titleText == pin.title else {
+            guard let pin = wanted[annotation.pinID], annotation.symbol == pin.symbol, annotation.titleText == pin.title, annotation.selected == pin.selected else {
                 map.removeAnnotation(annotation)
                 continue
             }
@@ -210,7 +214,8 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         appliedLocate = locateToken
     }
 
-    func syncFog(on map: MKMapView, shows: Bool, visited: Set<String>) {
+    func syncFog(on map: MKMapView, shows: Bool, visited: Set<String>, revision: Int) {
+        _ = revision
         let fog = map.overlays.compactMap { $0 as? FogOverlay }.first
         fog?.visited = visited
         guard appliedFootprint != shows else {

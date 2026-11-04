@@ -163,10 +163,12 @@ public struct TileGrid: View {
 public struct ShortcutCircle: View {
     let title: String
     let symbol: String
+    var selected: Bool
     var action: () -> Void
-    public init(_ title: String, symbol: String, action: @escaping () -> Void = {}) {
+    public init(_ title: String, symbol: String, selected: Bool = false, action: @escaping () -> Void = {}) {
         self.title = title
         self.symbol = symbol
+        self.selected = selected
         self.action = action
     }
     public var body: some View {
@@ -175,8 +177,8 @@ public struct ShortcutCircle: View {
                 Image(systemName: symbol)
                     .font(.title3)
                     .frame(width: 64, height: 64)
-                    .background(Theme.brandSubtle, in: Circle())
-                    .foregroundStyle(Theme.brandText)
+                    .background(selected ? Theme.brand : Theme.brandSubtle, in: Circle())
+                    .foregroundStyle(selected ? Theme.onBrand : Theme.brandText)
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(Theme.textPrimary)

@@ -21,6 +21,7 @@ public struct RootTabView: View {
     @State private var savedRoutes: [SavedRoute] = SavedRouteLibrary.loadMerged(with: ChatLibrary.load())
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
+    @State private var activeShortcut: AmenityKind?
     @State private var areaLabel = "Central · 0%"
     @State private var weatherText = ""
     @State private var weatherWarning: WeatherWarning?
@@ -188,7 +189,9 @@ public struct RootTabView: View {
                     query: $exploreQuery,
                     onSearch: searchPlace,
                     onWalk: {},
-                    onShortcut: { _ in },
+                    onShortcut: searchNearby,
+                    onSelectPin: selectPin,
+                    activeShortcut: activeShortcut,
                     topInset: topInset
                 )
             case .routes:
@@ -384,11 +387,77 @@ public struct RootTabView: View {
         presentedPlan = plan
     }
 
+    private func searchNearby(_ kind: AmenityKind) {
+        dismissKeyboard()
+        if activeShortcut == kind {
+            activeShortcut = nil
+            mapPins = []
+            searchNotice = ""
+            return
+        }
+        activeShortcut = kind
+        exploreQuery = ""
+        searchNotice = ""
+        searchGeneration += 1
+        let generation = searchGeneration
+        searchTask?.cancel()
+        let region = mapState.region
+        let chinese = Locale.current.language.languageCode == .chinese
+        searchTask = Task {
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = Self.nearbyQuery(kind, chinese: chinese)
+            request.region = region
+            request.resultTypes = [.pointOfInterest]
+            do {
+                let response = try await MKLocalSearch(request: request).start()
+                if Task.isCancelled || generation != searchGeneration { return }
+                let items = Array(response.mapItems.prefix(8))
+                guard !items.isEmpty else {
+                    mapPins = []
+                    searchNotice = Self.missedNearby
+                    return
+                }
+                mapPins = items.enumerated().map { index, item in
+                    let coordinate = item.placemark.coordinate
+                    return WTMap.MapPin(
+                        id: "near-\(kind.rawValue)-\(index)-\(coordinate.latitude)-\(coordinate.longitude)",
+                        latitude: coordinate.latitude,
+                        longitude: coordinate.longitude,
+                        title: item.name ?? Self.nearbyQuery(kind, chinese: chinese),
+                        symbol: kind.symbol,
+                        selected: index == 0
+                    )
+                }
+                mapState.show(Self.region(fitting: mapPins.map(\.coordinate)))
+                areaLabel = Self.nearbyTitle(kind, chinese: chinese)
+                searchNotice = ""
+            } catch is CancellationError {
+                return
+            } catch {
+                if Task.isCancelled || generation != searchGeneration { return }
+                mapPins = []
+                searchNotice = Self.missedNearby
+            }
+        }
+    }
+
+    private func selectPin(_ id: String) {
+        mapPins = mapPins.map { pin in
+            var copy = pin
+            copy.selected = pin.id == id
+            return copy
+        }
+        guard let pin = mapPins.first(where: { $0.id == id }) else { return }
+        areaLabel = pin.title
+        mapState.show(MKCoordinateRegion(center: pin.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)))
+    }
+
     private func searchPlace(_ raw: String) {
         let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
         let query = Self.placeQuery(typed)
         exploreQuery = typed
+        activeShortcut = nil
         searchNotice = ""
         searchGeneration += 1
         let generation = searchGeneration
@@ -438,7 +507,54 @@ public struct RootTabView: View {
     }
 
     private static var missedPlace: String {
-        Locale.current.language.languageCode == .chinese ? "搵唔到呢個地方" : "No place found"
+        Locale.current.language.languageCode == .chinese ? "找不到這個地方" : "No place found"
+    }
+
+    private static var missedNearby: String {
+        Locale.current.language.languageCode == .chinese ? "附近找不到" : "Nothing nearby"
+    }
+
+    private static func nearbyQuery(_ kind: AmenityKind, chinese: Bool) -> String {
+        switch kind {
+        case .toilet: chinese ? "公廁" : "public toilet"
+        case .airConditioned: chinese ? "商場" : "shopping mall"
+        case .seating: chinese ? "公園" : "park"
+        case .shelter: chinese ? "避暑中心" : "heat shelter"
+        }
+    }
+
+    private static func nearbyTitle(_ kind: AmenityKind, chinese: Bool) -> String {
+        switch kind {
+        case .toilet: chinese ? "附近廁所" : "Nearby toilets"
+        case .airConditioned: chinese ? "附近商場" : "Nearby malls"
+        case .seating: chinese ? "附近公園" : "Nearby parks"
+        case .shelter: chinese ? "附近避暑中心" : "Nearby shelters"
+        }
+    }
+
+    private static func region(fitting coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
+        guard let first = coordinates.first else { return MapState.hongKong }
+        if coordinates.count == 1 {
+            return MKCoordinateRegion(center: first, span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02))
+        }
+        var minLat = first.latitude
+        var maxLat = first.latitude
+        var minLon = first.longitude
+        var maxLon = first.longitude
+        for coordinate in coordinates.dropFirst() {
+            minLat = min(minLat, coordinate.latitude)
+            maxLat = max(maxLat, coordinate.latitude)
+            minLon = min(minLon, coordinate.longitude)
+            maxLon = max(maxLon, coordinate.longitude)
+        }
+        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2)
+        return MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(
+                latitudeDelta: max(0.02, (maxLat - minLat) * 1.5),
+                longitudeDelta: max(0.02, (maxLon - minLon) * 1.5)
+            )
+        )
     }
 
     private static func placeQuery(_ typed: String) -> String {

@@ -40,7 +40,7 @@ final class SpeechCapture {
         return await AVAudioApplication.requestRecordPermission()
     }
 
-    func start(chinese: Bool, locale: Locale, hints: [String]) throws {
+    func start(chinese: Bool, locale: Locale, hints: [String]) async throws {
         shutdown()
         transcript = ""
         didListen = false
@@ -52,13 +52,7 @@ final class SpeechCapture {
         let recognizers = locales.compactMap { SFSpeechRecognizer(locale: $0) }.filter(\.isAvailable)
         guard !recognizers.isEmpty else { throw SpeechCaptureError.unavailable }
 
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
-        } catch {
-            try session.setCategory(.playAndRecord, mode: .default)
-        }
-        try session.setActive(true, options: .notifyOthersOnDeactivation)
+        try await activateSession()
 
         let requests = recognizers.map { recognizer in
             let request = SFSpeechAudioBufferRecognitionRequest()
@@ -177,8 +171,37 @@ final class SpeechCapture {
         levels.append(level)
     }
 
+    /// Activation is asynchronous so the main thread is not blocked while the session comes up.
+    private func activateSession() async throws {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+        } catch {
+            try session.setCategory(.playAndRecord, mode: .default)
+        }
+        if #available(iOS 27, *) {
+            let activated = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
+                session.activate(options: []) { activated, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: activated)
+                    }
+                }
+            }
+            guard activated else { throw SpeechCaptureError.unavailable }
+        } else {
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        }
+    }
+
     private func deactivateSession() {
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        let session = AVAudioSession.sharedInstance()
+        if #available(iOS 27, *) {
+            session.deactivate(options: .notifyOthersOnDeactivation) { _, _ in }
+        } else {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private static func recognitionLocales(preferringChinese: Bool, locale: Locale) -> [Locale] {

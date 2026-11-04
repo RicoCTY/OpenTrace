@@ -90,11 +90,11 @@ public struct RootTabView: View {
             Theme.background
             revealedScreenTint
                 .frame(width: screenWidth)
-                .offset(x: menuOpen ? drawerWidth : 0)
+                .offset(x: menuOffset(drawerWidth: drawerWidth) + drawerWidth)
                 .opacity(menuOpen ? 0.34 : 0)
             Theme.surface
                 .frame(width: drawerWidth)
-                .offset(x: menuOpen ? 0 : -drawerWidth)
+                .offset(x: menuOffset(drawerWidth: drawerWidth))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .ignoresSafeArea()

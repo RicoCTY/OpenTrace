@@ -600,7 +600,7 @@ struct HomeScreen: View {
             }
             guard self.holdOpen else { return }
             do {
-                try self.speech.start(chinese: chinese, locale: speechLocale, hints: hints)
+                try await self.speech.start(chinese: chinese, locale: speechLocale, hints: hints)
             } catch {
                 guard epoch == self.speechEpoch else { return }
                 self.voicePhase = .idle

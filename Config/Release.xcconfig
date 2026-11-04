@@ -6,5 +6,4 @@ SENTRY_DSN = https:/$()/placeholder@placeholder.ingest.sentry.io/0
 TELEMETRYDECK_APP_ID = 00000000-0000-0000-0000-000000000000
 LINK_DOMAIN = opentrace.example
 APP_ENVIRONMENT = production
-DEEPSEEK_API_KEY =
 DEEPSEEK_MODEL = deepseek-flash

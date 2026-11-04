@@ -20,10 +20,8 @@ public struct RootTabView: View {
     @State private var savedRoutes: [SavedRoute] = SavedRouteLibrary.loadMerged(with: ChatLibrary.load())
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
-    @State private var route: [CLLocationCoordinate2D] = []
-    @State private var activePlan: Itinerary?
-    @State private var planToken = 0
     @State private var areaLabel = "Central · 0%"
+    @State private var presentedPlan: Itinerary?
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
     @State private var searchGeneration = 0
@@ -65,9 +63,25 @@ public struct RootTabView: View {
             .offset(x: menuOffset(drawerWidth: drawerWidth))
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .clipped()
+            .overlay(alignment: .bottom) {
+                if tab == .explore {
+                    let bottom = max(geo.safeAreaInsets.bottom, Self.windowBottomInset)
+                    Theme.surface
+                        .frame(maxWidth: .infinity)
+                        .frame(height: bottom + 1)
+                        .offset(y: bottom)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .simultaneousGesture(menuDismissDrag(drawerWidth: drawerWidth), isEnabled: menuOpen)
             .background(alignment: .leading) {
                 menuBackdrop(drawerWidth: drawerWidth, screenWidth: geo.size.width)
+            }
+        }
+        .fullScreenCover(item: $presentedPlan) { plan in
+            RouteMapScreen(plan: plan) {
+                presentedPlan = nil
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
@@ -86,6 +100,15 @@ public struct RootTabView: View {
             .frame(height: 72)
             .contentShape(Rectangle())
             .onTapGesture(perform: dismissKeyboard)
+    }
+
+    /// Home-indicator inset. The page itself stops at the safe area, so the sheet color has to be painted below it.
+    private static var windowBottomInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .safeAreaInsets.bottom ?? 0
     }
 
     /// White under the drawer, including the status bar and home indicator. The revealed screen's top and bottom match its grey frost.
@@ -143,11 +166,8 @@ public struct RootTabView: View {
                     warning: nil,
                     areaLabel: areaLabel,
                     pins: mapPins,
-                    route: route,
                     amenities: [],
-                    itinerary: activePlan,
                     searchNotice: searchNotice,
-                    planToken: planToken,
                     query: $exploreQuery,
                     onSearch: searchPlace,
                     onWalk: {},
@@ -333,28 +353,8 @@ public struct RootTabView: View {
     }
 
     private func openPlan(_ plan: Itinerary) {
-        searchGeneration += 1
-        searchTask?.cancel()
-        searchNotice = ""
-        exploreQuery = ""
-        activePlan = plan
-        planToken += 1
-        let chinese = Self.planUsesChinese(plan)
-        let coordinates = plan.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        route = coordinates
-        mapPins = plan.stops.enumerated().map { index, stop in
-            WTMap.MapPin(
-                id: "plan-\(plan.id.uuidString)-\(stop.id)",
-                latitude: stop.latitude,
-                longitude: stop.longitude,
-                title: chinese ? stop.nameZh : stop.nameEn,
-                symbol: "\(index + 1).circle.fill",
-                selected: index == 0
-            )
-        }
-        areaLabel = plan.title
-        mapState.show(Self.region(fitting: coordinates))
-        tab = .explore
+        dismissKeyboard()
+        presentedPlan = plan
     }
 
     private func searchPlace(_ raw: String) {
@@ -375,6 +375,7 @@ public struct RootTabView: View {
                 let response = try await MKLocalSearch(request: request).start()
                 if Task.isCancelled || generation != searchGeneration { return }
                 guard let item = response.mapItems.first else {
+                    mapPins = []
                     searchNotice = Self.missedPlace
                     return
                 }
@@ -387,8 +388,6 @@ public struct RootTabView: View {
                         longitudeDelta: min(max(bounds.longitudeDelta, 0.012), 0.08)
                     )
                 )
-                activePlan = nil
-                route = []
                 mapState.show(region)
                 mapPins = [WTMap.MapPin(
                     id: "search-\(coordinate.latitude)-\(coordinate.longitude)",
@@ -405,40 +404,10 @@ public struct RootTabView: View {
                 return
             } catch {
                 if Task.isCancelled || generation != searchGeneration { return }
+                mapPins = []
                 searchNotice = Self.missedPlace
             }
         }
-    }
-
-    private static func planUsesChinese(_ plan: Itinerary) -> Bool {
-        let sample = plan.title + plan.summary
-        if sample.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) { return true }
-        return Locale.current.language.languageCode == .chinese
-    }
-
-    private static func region(fitting coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
-        guard let first = coordinates.first else { return MapState.hongKong }
-        if coordinates.count == 1 {
-            return MKCoordinateRegion(center: first, span: MKCoordinateSpan(latitudeDelta: 0.03, longitudeDelta: 0.03))
-        }
-        var minLat = first.latitude
-        var maxLat = first.latitude
-        var minLon = first.longitude
-        var maxLon = first.longitude
-        for coordinate in coordinates.dropFirst() {
-            minLat = min(minLat, coordinate.latitude)
-            maxLat = max(maxLat, coordinate.latitude)
-            minLon = min(minLon, coordinate.longitude)
-            maxLon = max(maxLon, coordinate.longitude)
-        }
-        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2)
-        return MKCoordinateRegion(
-            center: center,
-            span: MKCoordinateSpan(
-                latitudeDelta: max(0.02, (maxLat - minLat) * 1.6),
-                longitudeDelta: max(0.02, (maxLon - minLon) * 1.6)
-            )
-        )
     }
 
     private static var missedPlace: String {

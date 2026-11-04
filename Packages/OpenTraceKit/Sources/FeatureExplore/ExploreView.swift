@@ -4,7 +4,6 @@ import SwiftUI
 import WTCore
 import WTDesignSystem
 import WTMap
-import WTPersistence
 
 public struct ExploreView: View {
     @Binding var mapState: MapState
@@ -14,17 +13,27 @@ public struct ExploreView: View {
     var pins: [MapPin]
     var route: [CLLocationCoordinate2D]
     var amenities: [Amenity]
-    var itinerary: Itinerary?
     var searchNotice: String
-    var planToken: Int
     var onWalk: () -> Void
     var onShortcut: (AmenityKind) -> Void
     @Binding var query: String
     var onSearch: (String) -> Void
-    @Environment(\.locale) private var locale
     @State private var detent = PanelDetent.peek
 
-    public init(mapState: Binding<MapState>, weatherText: String, warning: WeatherWarning?, areaLabel: String, pins: [MapPin], route: [CLLocationCoordinate2D] = [], amenities: [Amenity], itinerary: Itinerary? = nil, searchNotice: String = "", planToken: Int = 0, query: Binding<String>, onSearch: @escaping (String) -> Void, onWalk: @escaping () -> Void, onShortcut: @escaping (AmenityKind) -> Void) {
+    public init(
+        mapState: Binding<MapState>,
+        weatherText: String,
+        warning: WeatherWarning?,
+        areaLabel: String,
+        pins: [MapPin],
+        route: [CLLocationCoordinate2D] = [],
+        amenities: [Amenity],
+        searchNotice: String = "",
+        query: Binding<String>,
+        onSearch: @escaping (String) -> Void,
+        onWalk: @escaping () -> Void,
+        onShortcut: @escaping (AmenityKind) -> Void
+    ) {
         _mapState = mapState
         self.weatherText = weatherText
         self.warning = warning
@@ -32,9 +41,7 @@ public struct ExploreView: View {
         self.pins = pins
         self.route = route
         self.amenities = amenities
-        self.itinerary = itinerary
         self.searchNotice = searchNotice
-        self.planToken = planToken
         _query = query
         self.onSearch = onSearch
         self.onWalk = onWalk
@@ -43,8 +50,14 @@ public struct ExploreView: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            MapCanvas(state: $mapState, pins: pins, route: route)
-                .ignoresSafeArea()
+            MapCanvas(
+                state: $mapState,
+                pins: pins,
+                route: route,
+                focusToken: mapState.focusToken,
+                bottomInset: height
+            )
+            .ignoresSafeArea()
             VStack {
                 HStack {
                     HStack(spacing: 6) {
@@ -64,6 +77,8 @@ public struct ExploreView: View {
                         .foregroundStyle(Theme.textPrimary)
                         .softShadow()
                 }
+                .frame(height: 40)
+                .padding(.top, 6)
                 .padding(.leading, 64)
                 .padding(.trailing, 16)
                 if let warning {
@@ -85,12 +100,8 @@ public struct ExploreView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.danger)
                     }
-                    if let itinerary {
-                        ScrollView {
-                            planList(itinerary)
-                        }
-                    } else if detent == .peek {
-                        HStack {
+                    if detent == .peek {
+                        HStack(alignment: .top, spacing: 0) {
                             ShortcutCircle("Start walking", symbol: "figure.walk", action: onWalk)
                             ShortcutCircle("Toilet", symbol: "toilet") { onShortcut(.toilet) }
                             ShortcutCircle("Cool down", symbol: "snowflake") { onShortcut(.airConditioned) }
@@ -107,113 +118,17 @@ public struct ExploreView: View {
         }
         .onAppear {
             mapState.panelHeight = height
-            if planToken > 0 { detent = .half }
         }
         .onChange(of: height) { _, new in
             mapState.panelHeight = new
-        }
-        .onChange(of: planToken) { _, token in
-            if token > 0 { detent = .half }
         }
     }
 
     private var height: CGFloat {
         switch detent {
-        case .peek: itinerary == nil ? 230 : 300
-        case .half: itinerary == nil ? 420 : 520
+        case .peek: 230
+        case .half: 420
         case .full: 640
-        }
-    }
-
-    private var asksInChinese: Bool {
-        locale.language.languageCode == .chinese
-    }
-
-    private func planList(_ plan: Itinerary) -> some View {
-        let chinese = usesChinese(plan)
-        return VStack(alignment: .leading, spacing: 14) {
-            Text(plan.title)
-                .font(.headline)
-                .foregroundStyle(Theme.textPrimary)
-            Text(meta(plan, chinese: chinese))
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(Theme.textSecondary)
-            ForEach(Array(plan.stops.enumerated()), id: \.element.id) { index, stop in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(index + 1). \(chinese ? stop.nameZh : stop.nameEn)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                    if !stop.why.isEmpty {
-                        Text(stop.why)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !stop.tip.isEmpty {
-                        Text(stop.tip)
-                            .font(.caption)
-                            .foregroundStyle(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if index < plan.legs.count {
-                    legLine(plan.legs[index], chinese: chinese)
-                }
-            }
-            if let note = plan.safetyNotes.first, !note.isEmpty {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.bottom, 8)
-    }
-
-    private func legLine(_ leg: ItineraryLeg, chinese: Bool) -> some View {
-        let mode = modeName(leg.mode, chinese: chinese)
-        let detail = leg.instruction.isEmpty ? mode : "\(mode) · \(leg.instruction)"
-        return Text(detail)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.brandText)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func usesChinese(_ plan: Itinerary) -> Bool {
-        let sample = plan.title + plan.summary
-        if sample.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) { return true }
-        return asksInChinese
-    }
-
-    private func meta(_ plan: Itinerary, chinese: Bool) -> String {
-        let minutes = plan.durationMin
-        let hours = minutes / 60
-        let remainder = minutes % 60
-        let time: String
-        if chinese {
-            if hours > 0, remainder > 0 { time = "\(hours)小時\(remainder)分鐘" }
-            else if hours > 0 { time = "\(hours)小時" }
-            else { time = "\(remainder)分鐘" }
-        } else if hours > 0, remainder > 0 {
-            time = "\(hours)h \(remainder)m"
-        } else if hours > 0 {
-            time = "\(hours)h"
-        } else {
-            time = "\(remainder) min"
-        }
-        let modes = plan.legs.map(\.mode).reduce(into: [String]()) { result, mode in
-            if !result.contains(mode) { result.append(mode) }
-        }
-        let modeText = modes.map { modeName($0, chinese: chinese) }.joined(separator: chinese ? "＋" : " + ")
-        return modeText.isEmpty ? time : "\(time) · \(modeText)"
-    }
-
-    private func modeName(_ mode: String, chinese: Bool) -> String {
-        switch mode {
-        case "mtr": chinese ? "港鐵" : "MTR"
-        case "bus": chinese ? "巴士" : "Bus"
-        default: chinese ? "步行" : "Walk"
         }
     }
 }

@@ -66,6 +66,9 @@ struct SavedRoutesScreen: View {
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                Text(chinese ? "在地圖查看" : "See on map")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.brandText)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

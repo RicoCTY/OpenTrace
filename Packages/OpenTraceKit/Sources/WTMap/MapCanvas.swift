@@ -1,5 +1,6 @@
 import MapKit
 import SwiftUI
+import UIKit
 import WTCore
 
 @Observable
@@ -48,16 +49,35 @@ public struct MapCanvas: UIViewRepresentable {
     @Binding var state: MapState
     var pins: [MapPin]
     var route: [CLLocationCoordinate2D]
+    var focusToken: Int
+    var bottomInset: CGFloat
+    var locateToken: Int
     var onSelect: (String?) -> Void
+    var onBackgroundTap: @MainActor () -> Void
 
-    public init(state: Binding<MapState>, pins: [MapPin], route: [CLLocationCoordinate2D] = [], onSelect: @escaping (String?) -> Void = { _ in }) {
+    public init(
+        state: Binding<MapState>,
+        pins: [MapPin],
+        route: [CLLocationCoordinate2D] = [],
+        focusToken: Int = 0,
+        bottomInset: CGFloat = 88,
+        locateToken: Int = 0,
+        onSelect: @escaping (String?) -> Void = { _ in },
+        onBackgroundTap: @escaping @MainActor () -> Void = {}
+    ) {
         _state = state
         self.pins = pins
         self.route = route
+        self.focusToken = focusToken
+        self.bottomInset = bottomInset
+        self.locateToken = locateToken
         self.onSelect = onSelect
+        self.onBackgroundTap = onBackgroundTap
     }
 
-    public func makeCoordinator() -> MapCoordinator { MapCoordinator(state: state, onSelect: onSelect) }
+    public func makeCoordinator() -> MapCoordinator {
+        MapCoordinator(state: state, focusToken: focusToken, locateToken: locateToken, onSelect: onSelect, onBackgroundTap: onBackgroundTap)
+    }
 
     public func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
@@ -73,21 +93,39 @@ public struct MapCanvas: UIViewRepresentable {
         map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: boundary)
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 200, maxCenterCoordinateDistance: 80_000)
         map.setRegion(state.region, animated: false)
-        map.layoutMargins = UIEdgeInsets(top: 80, left: 12, bottom: state.panelHeight, right: 12)
+        map.layoutMargins = UIEdgeInsets(top: 80, left: 12, bottom: bottomInset, right: 12)
         return map
     }
 
     public func updateUIView(_ map: MKMapView, context: Context) {
         context.coordinator.state = state
         context.coordinator.onSelect = onSelect
-        map.layoutMargins.bottom = state.panelHeight
-        if context.coordinator.appliedFocus != state.focusToken {
-            context.coordinator.appliedFocus = state.focusToken
-            map.setRegion(state.region, animated: true)
+        context.coordinator.onBackgroundTap = onBackgroundTap
+        map.layoutMargins = UIEdgeInsets(top: 80, left: 12, bottom: bottomInset, right: 12)
+        if context.coordinator.appliedLocate != locateToken {
+            context.coordinator.appliedLocate = locateToken
+            if locateToken > 0, !context.coordinator.recenter(map) {
+                context.coordinator.pendingLocate = true
+            }
+        }
+        if context.coordinator.appliedFocus != focusToken {
+            context.coordinator.appliedFocus = focusToken
+            focus(map, animated: true)
         }
         syncPins(on: map)
         syncFog(on: map)
         syncRoute(on: map)
+    }
+
+    private func focus(_ map: MKMapView, animated: Bool) {
+        if route.count >= 2 {
+            var coordinates = route
+            let line = MKPolyline(coordinates: &coordinates, count: coordinates.count)
+            let padding = UIEdgeInsets(top: 96, left: 36, bottom: bottomInset, right: 36)
+            map.setVisibleMapRect(line.boundingMapRect, edgePadding: padding, animated: animated)
+        } else {
+            map.setRegion(state.region, animated: animated)
+        }
     }
 
     private func syncPins(on map: MKMapView) {
@@ -105,9 +143,15 @@ public struct MapCanvas: UIViewRepresentable {
     }
 
     private func syncFog(on map: MKMapView) {
-        if let fog = map.overlays.compactMap({ $0 as? FogOverlay }).first {
+        let existing = map.overlays.compactMap { $0 as? FogOverlay }
+        guard !state.visitedCells.isEmpty else {
+            if !existing.isEmpty { map.removeOverlays(existing) }
+            return
+        }
+        if let fog = existing.first {
             fog.visited = state.visitedCells
             map.renderer(for: fog)?.setNeedsDisplay()
+            if existing.count > 1 { map.removeOverlays(Array(existing.dropFirst())) }
         } else {
             map.addOverlay(FogOverlay(visited: state.visitedCells), level: .aboveRoads)
         }
@@ -158,12 +202,25 @@ final class PinAnnotation: NSObject, MKAnnotation {
 public final class MapCoordinator: NSObject, MKMapViewDelegate {
     var state: MapState
     var onSelect: (String?) -> Void
+    var onBackgroundTap: @MainActor () -> Void
     var appliedFocus: Int
+    var appliedLocate: Int
+    var pendingLocate = false
     private var regionWork: DispatchWorkItem?
-    init(state: MapState, onSelect: @escaping (String?) -> Void) {
+    init(state: MapState, focusToken: Int, locateToken: Int, onSelect: @escaping (String?) -> Void, onBackgroundTap: @escaping @MainActor () -> Void) {
         self.state = state
         self.onSelect = onSelect
-        appliedFocus = state.focusToken
+        self.onBackgroundTap = onBackgroundTap
+        appliedFocus = focusToken
+        appliedLocate = locateToken
+    }
+
+    func recenter(_ map: MKMapView) -> Bool {
+        guard let fix = map.userLocation.location, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy < 20_000 else { return false }
+        let span = 0.018
+        let center = CLLocationCoordinate2D(latitude: fix.coordinate.latitude - span * 0.18, longitude: fix.coordinate.longitude)
+        map.setRegion(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)), animated: true)
+        return true
     }
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
         regionWork?.cancel()
@@ -202,6 +259,10 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         view.subviews.forEach { $0.removeFromSuperview() }
         view.addSubview(circle)
         return view
+    }
+    public func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
+        guard pendingLocate else { return }
+        if recenter(mapView) { pendingLocate = false }
     }
     public func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
         if let pin = view.annotation as? PinAnnotation { onSelect(pin.pinID) }

@@ -4,7 +4,9 @@ import WTCore
 import WTDesignSystem
 
 struct HomeScreen: View {
+    var resetID: Int = 0
     var onOpenPlan: (Itinerary) -> Void
+    var onPlanCreated: (Itinerary) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -12,6 +14,7 @@ struct HomeScreen: View {
     @State private var turns: [ChatTurn] = []
     @State private var planning = false
     @State private var catalog: [CatalogPlace] = []
+    @State private var requestID = 0
     @FocusState private var composerFocused: Bool
 
     private var asksInChinese: Bool {
@@ -20,15 +23,6 @@ struct HomeScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(asksInChinese ? "行程" : "Plan")
-                .font(.title2.bold())
-                .foregroundStyle(Theme.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-                .accessibilityAddTraits(.isHeader)
-
             if turns.isEmpty && !planning {
                 emptyState
             } else {
@@ -41,6 +35,13 @@ struct HomeScreen: View {
         }
         .task {
             if catalog.isEmpty { catalog = PlaceCatalog.load() }
+        }
+        .onChange(of: resetID) { _, _ in
+            requestID += 1
+            draft = ""
+            turns = []
+            planning = false
+            composerFocused = false
         }
     }
 
@@ -239,6 +240,8 @@ struct HomeScreen: View {
         composerFocused = false
         turns.append(ChatTurn(role: .user, text: text))
         planning = true
+        requestID += 1
+        let token = requestID
         let history = Self.apiHistory(turns)
         if catalog.isEmpty { catalog = PlaceCatalog.load() }
         let places = catalog
@@ -249,8 +252,10 @@ struct HomeScreen: View {
                 apiKey: configuration.openRouterAPIKey,
                 model: configuration.openRouterModel
             ).reply(history: history, catalog: places, chinese: chinese)
+            guard token == requestID else { return }
             turns.append(ChatTurn(role: .assistant, text: reply.text, plan: reply.plan))
             planning = false
+            if let plan = reply.plan { onPlanCreated(plan) }
         }
     }
 

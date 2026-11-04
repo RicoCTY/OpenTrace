@@ -1,5 +1,6 @@
 import MapKit
 import SwiftUI
+import UIKit
 import WTCore
 import WTDesignSystem
 import WTMap
@@ -9,7 +10,10 @@ import FeatureRoutes
 
 public struct RootTabView: View {
     @State private var mapState = MapState()
-    @State private var tab = Tab.home
+    @State private var tab = AppPage.home
+    @State private var menuOpen = false
+    @State private var chatReset = 0
+    @State private var recentPlans: [Itinerary] = []
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
     @State private var route: [CLLocationCoordinate2D] = []
@@ -19,43 +23,143 @@ public struct RootTabView: View {
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
     @State private var searchGeneration = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
 
     public var body: some View {
-        TabView(selection: $tab) {
-            HomeScreen(onOpenPlan: openPlan)
-                .tabItem { Label("Home", systemImage: "house") }
-                .tag(Tab.home)
+        GeometryReader { geo in
+            let drawerWidth = min(geo.size.width * 0.84, 340)
+            HStack(spacing: 0) {
+                FeatureDrawer(
+                    selected: tab,
+                    recentPlans: recentPlans,
+                    profileName: Profile.guest.displayName,
+                    onNewPlan: newPlan,
+                    onSelect: select,
+                    onOpenPlan: { plan in
+                        openPlan(plan)
+                        closeMenu()
+                    },
+                    onClose: closeMenu
+                )
+                .frame(width: drawerWidth)
 
-            ExploreView(
-                mapState: $mapState,
-                weatherText: "28°",
-                warning: nil,
-                areaLabel: areaLabel,
-                pins: mapPins,
-                route: route,
-                amenities: [],
-                itinerary: activePlan,
-                searchNotice: searchNotice,
-                planToken: planToken,
-                query: $exploreQuery,
-                onSearch: searchPlace,
-                onWalk: {},
-                onShortcut: { _ in }
-            )
-            .tabItem { Label("Explore", systemImage: "map") }
-            .tag(Tab.explore)
-
-            RoutesScreen()
-                .tabItem { Label("Routes", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
-                .tag(Tab.routes)
-
-            AccountScreen(profile: .guest, explored: 0)
-                .tabItem { Label("Account", systemImage: "person.crop.circle") }
-                .tag(Tab.account)
+                page
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .overlay(alignment: .topLeading) { menuButton }
+                    .overlay {
+                        if menuOpen {
+                            Color.black.opacity(0.28)
+                                .ignoresSafeArea()
+                                .onTapGesture(perform: closeMenu)
+                                .accessibilityLabel(menuCloseLabel)
+                                .accessibilityAddTraits(.isButton)
+                        }
+                    }
+            }
+            .offset(x: menuOpen ? 0 : -drawerWidth)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            .clipped()
+            .animation(menuAnimation, value: menuOpen)
         }
-        .tint(Theme.brand)
+        .background(Theme.background.ignoresSafeArea())
+    }
+
+    private var page: some View {
+        Group {
+            switch tab {
+            case .home:
+                HomeScreen(resetID: chatReset, onOpenPlan: openPlan, onPlanCreated: remember)
+                    .padding(.top, 52)
+            case .explore:
+                ExploreView(
+                    mapState: $mapState,
+                    weatherText: "28°",
+                    warning: nil,
+                    areaLabel: areaLabel,
+                    pins: mapPins,
+                    route: route,
+                    amenities: [],
+                    itinerary: activePlan,
+                    searchNotice: searchNotice,
+                    planToken: planToken,
+                    query: $exploreQuery,
+                    onSearch: searchPlace,
+                    onWalk: {},
+                    onShortcut: { _ in }
+                )
+            case .routes:
+                RoutesScreen()
+                    .padding(.top, 52)
+            case .account:
+                AccountScreen(profile: .guest, explored: 0)
+                    .padding(.top, 52)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+    }
+
+    private var menuButton: some View {
+        Button(action: openMenu) {
+            Image(systemName: "line.3.horizontal")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 40, height: 40)
+                .background(Theme.surface.opacity(0.96), in: Circle())
+                .overlay(Circle().stroke(Theme.separator, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .softShadow()
+        .padding(.leading, 16)
+        .padding(.top, 6)
+        .opacity(menuOpen ? 0 : 1)
+        .accessibilityHidden(menuOpen)
+        .accessibilityLabel(menuOpenLabel)
+        .accessibilityHint(menuOpenHint)
+    }
+
+    private var menuAnimation: Animation? {
+        reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.04)
+    }
+
+    private var menuOpenLabel: String {
+        Locale.current.language.languageCode == .chinese ? "選單" : "Menu"
+    }
+
+    private var menuOpenHint: String {
+        Locale.current.language.languageCode == .chinese ? "由左邊打開功能" : "Opens features from the left"
+    }
+
+    private var menuCloseLabel: String {
+        Locale.current.language.languageCode == .chinese ? "關閉選單" : "Close menu"
+    }
+
+    private func openMenu() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        menuOpen = true
+    }
+
+    private func closeMenu() {
+        menuOpen = false
+    }
+
+    private func select(_ page: AppPage) {
+        tab = page
+        closeMenu()
+    }
+
+    private func newPlan() {
+        chatReset += 1
+        tab = .home
+        closeMenu()
+    }
+
+    private func remember(_ plan: Itinerary) {
+        recentPlans.removeAll { $0.id == plan.id }
+        recentPlans.insert(plan, at: 0)
+        recentPlans = Array(recentPlans.prefix(12))
     }
 
     private func openPlan(_ plan: Itinerary) {
@@ -191,6 +295,3 @@ public struct RootTabView: View {
     }
 }
 
-private enum Tab: Int, Hashable {
-    case home, explore, routes, account
-}

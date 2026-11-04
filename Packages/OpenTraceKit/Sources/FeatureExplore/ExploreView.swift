@@ -64,7 +64,8 @@ public struct ExploreView: View {
                         .foregroundStyle(Theme.textPrimary)
                         .softShadow()
                 }
-                .padding(.horizontal)
+                .padding(.leading, 64)
+                .padding(.trailing, 16)
                 if let warning {
                     Text(warning.name).font(.subheadline.bold())
                         .frame(maxWidth: .infinity)

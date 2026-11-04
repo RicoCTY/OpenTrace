@@ -3,6 +3,12 @@ import UIKit
 import WTCore
 import WTDesignSystem
 
+private enum VoicePhase: Equatable {
+    case idle
+    case recording
+    case willCancel
+}
+
 struct HomeScreen: View {
     var resetID: Int = 0
     var onOpenPlan: (Itinerary) -> Void
@@ -17,6 +23,16 @@ struct HomeScreen: View {
     @State private var requestID = 0
     @FocusState private var composerFocused: Bool
     @State private var keyboardUp = false
+    @State private var promptsShown = true
+    @State private var voiceMode = false
+    /// Keeps the text field mounted while the keyboard finishes dismissing.
+    @State private var retainingField = false
+    @State private var voicePhase: VoicePhase = .idle
+    @State private var voiceNote: String?
+    @State private var holdOpen = false
+    @State private var speechEpoch = 0
+    @State private var speech = SpeechCapture()
+    @Environment(\.scenePhase) private var scenePhase
 
     private var asksInChinese: Bool {
         locale.language.languageCode == .chinese
@@ -40,33 +56,68 @@ struct HomeScreen: View {
                     suggestionCards
                         .padding(.horizontal, 20)
                         .padding(.bottom, keyboardUp ? 12 : 36)
-                    if !keyboardUp {
-                        promptChips
-                            .transition(.opacity)
-                    }
+                    promptChips
+                        .opacity(promptsShown ? 1 : 0)
+                        .frame(height: promptsShown ? 38 : 0, alignment: .top)
+                        .clipped()
+                        .allowsHitTesting(promptsShown && voicePhase == .idle)
+                        .accessibilityHidden(!promptsShown || voicePhase != .idle)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: promptsShown)
                 }
 
                 composer
             }
 
-            if turns.isEmpty && !planning && !keyboardUp {
+            if turns.isEmpty && !planning {
                 Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
                     .font(.title2.bold())
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
-                    .offset(y: -36)
+                    .padding(.top, 96)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .opacity(keyboardUp ? 0 : 1)
                     .allowsHitTesting(false)
-                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let voiceNote, voicePhase == .idle {
+                Text(voiceNote)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Color(white: 0.43), in: Capsule())
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 48)
+                    .allowsHitTesting(false)
             }
         }
         .background(Theme.background.ignoresSafeArea())
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.32
+            let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+            let curve = note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int ?? 7
             let up = frame.minY < UIScreen.main.bounds.height - 1
-            withAnimation(reduceMotion ? nil : .smooth(duration: duration)) {
-                keyboardUp = up
+            setPromptsShown(!up && voicePhase == .idle)
+            let animation = keyboardAnimation(duration: duration, curveValue: curve)
+            if let animation, !retainingField, !voiceMode {
+                withAnimation(animation) { keyboardUp = up }
+            } else {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { keyboardUp = up }
+            }
+        }
+        .onChange(of: composerFocused) { _, focused in
+            if focused { setPromptsShown(false) }
+        }
+        .onChange(of: voicePhase) { _, phase in
+            if phase != .idle {
+                setPromptsShown(false)
+            } else if !keyboardUp, !composerFocused {
+                setPromptsShown(true)
             }
         }
         .task {
@@ -78,11 +129,16 @@ struct HomeScreen: View {
             turns = []
             planning = false
             composerFocused = false
+            discardVoice()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { cancelHold() }
+        }
+        .onDisappear(perform: cancelHold)
     }
 
     private var suggestionCards: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(suggestions, id: \.self) { suggestion in
                 HStack(spacing: 0) {
                     Button {
@@ -92,13 +148,9 @@ struct HomeScreen: View {
                             .font(.subheadline)
                             .foregroundStyle(Theme.textPrimary)
                             .multilineTextAlignment(.leading)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .stroke(Theme.separator, lineWidth: 1)
-                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(SoftPress())
                     .disabled(planning)
@@ -116,12 +168,11 @@ struct HomeScreen: View {
                         paste(prompt)
                     } label: {
                         Text(prompt)
-                            .font(.body.weight(.medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.textPrimary)
-                            .padding(.horizontal, 18)
-                            .frame(minHeight: 48)
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
                             .background(Theme.surface, in: Capsule())
-                            .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(prompt)
@@ -130,7 +181,7 @@ struct HomeScreen: View {
             }
             .padding(.horizontal, 16)
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, 6)
     }
 
     private var transcript: some View {
@@ -222,10 +273,6 @@ struct HomeScreen: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Theme.separator, lineWidth: 1)
-            }
             .softShadow()
         }
         .buttonStyle(SoftPress())
@@ -234,36 +281,135 @@ struct HomeScreen: View {
     }
 
     private var composer: some View {
-        HStack(alignment: keyboardUp ? .bottom : .center, spacing: 0) {
-            composerField
-                .padding(.leading, 18)
-                .padding(.trailing, 8)
-                .padding(.top, keyboardUp ? 16 : 0)
-                .padding(.bottom, keyboardUp ? 14 : 0)
-                .frame(maxWidth: .infinity, minHeight: keyboardUp ? 88 : nil, alignment: .topLeading)
-            HStack(spacing: 0) {
-                micIcon
-                sendButton
-                    .frame(width: keyboardUp ? 52 : 0, height: 52, alignment: .center)
-                    .opacity(keyboardUp ? 1 : 0)
-                    .clipped()
-                    .allowsHitTesting(keyboardUp)
-                    .accessibilityHidden(!keyboardUp)
+        VStack(spacing: 0) {
+            if voicePhase != .idle {
+                Text(holdHint)
+                    .font(.body)
+                    .foregroundStyle(voicePhase == .willCancel ? voiceCancel : voiceHint)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 14)
+                    .allowsHitTesting(false)
             }
-            .padding(.trailing, 8)
-            .padding(.bottom, keyboardUp ? 8 : 0)
+            composerBar
         }
-        .padding(.vertical, keyboardUp ? 0 : 6)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: keyboardUp ? 28 : 26, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .background(Theme.background)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: voicePhase)
+    }
+
+    /// Tall multiline layout only while typing with the keyboard. Voice mode stays a single 54pt bar.
+    private var composerExpanded: Bool {
+        keyboardUp && !voiceMode
+    }
+
+    private var composerBar: some View {
+        ZStack {
+            if !voiceMode || retainingField {
+                typingComposer
+                    .opacity(voiceMode ? 0 : 1)
+                    .disabled(voiceMode)
+                    .allowsHitTesting(!voiceMode)
+                    .accessibilityHidden(voiceMode)
+            }
+            if voiceMode {
+                voiceComposer
+            }
+        }
+        .frame(minHeight: composerExpanded ? 0 : 54)
+        .frame(height: voiceMode ? 54 : nil)
+        .clipped()
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 27, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: keyboardUp ? 28 : 26, style: .continuous)
+            RoundedRectangle(cornerRadius: 27, style: .continuous)
                 .stroke(Theme.separator, lineWidth: 1)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 2)
-        .padding(.bottom, keyboardUp ? 12 : 8)
-        .frame(maxWidth: .infinity)
-        .background(Theme.background)
+        .padding(.bottom, composerExpanded ? 10 : 8)
+    }
+
+    private var typingComposer: some View {
+        HStack(alignment: composerExpanded ? .bottom : .center, spacing: 0) {
+            composerField
+                .padding(.leading, 18)
+                .padding(.trailing, 4)
+                .padding(.top, composerExpanded ? 14 : 0)
+                .padding(.bottom, composerExpanded ? 12 : 0)
+                .frame(maxWidth: .infinity, minHeight: composerExpanded ? 76 : nil, alignment: .topLeading)
+            HStack(spacing: 0) {
+                micButton
+                sendButton
+                    .opacity(composerExpanded ? 1 : 0)
+                    .frame(width: composerExpanded ? 40 : 0, height: 40, alignment: .center)
+                    .allowsHitTesting(composerExpanded)
+                    .accessibilityHidden(!composerExpanded)
+            }
+            .padding(.trailing, 10)
+            .padding(.bottom, composerExpanded ? 8 : 0)
+        }
+    }
+
+    private var voiceComposer: some View {
+        ZStack {
+            if voicePhase == .idle {
+                Text(asksInChinese ? "按住說話" : "Hold to speak")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 48)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .opacity(planning ? 0.45 : 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            } else {
+                VoiceWaveform(levels: speech.levels)
+                    .padding(.horizontal, 36)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            HStack(spacing: 0) {
+                Color.clear
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .overlay {
+                        PressDrag(
+                            onBegan: beginHold,
+                            onMove: updateHold,
+                            onEnded: { translation, cancelled in
+                                finishHold(translation: translation, cancelled: cancelled, feedback: true)
+                            }
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityHidden(true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(voicePhase == .idle ? (asksInChinese ? "按住說話" : "Hold to speak") : holdHint)
+                    .accessibilityValue(speech.transcript)
+                    .accessibilityHint(asksInChinese ? "按住講，鬆開發送，向上滑取消" : "Hold to talk. Release to send. Swipe up to cancel.")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction(.default) { toggleHoldForAccessibility() }
+                    .accessibilityAction(named: Text(asksInChinese ? "取消" : "Cancel")) { cancelHold() }
+                if voicePhase == .idle {
+                    keyboardButton
+                        .padding(.leading, 4)
+                        .padding(.trailing, 10)
+                }
+            }
+        }
+        .frame(minHeight: 54)
+    }
+
+    private var voiceHint: Color { Color(white: 0.64) }
+    private var voiceCancel: Color { Color(red: 0.98, green: 0.36, blue: 0.42) }
+
+    private var holdHint: String {
+        if voicePhase == .willCancel {
+            return asksInChinese ? "鬆開取消" : "Release to cancel"
+        }
+        if voicePhase == .recording, !holdOpen {
+            return asksInChinese ? "聽緊…" : "Listening…"
+        }
+        return asksInChinese ? "鬆開發送 · 上滑取消" : "Release to send · Swipe up to cancel"
     }
 
     private var composerField: some View {
@@ -273,16 +419,35 @@ struct HomeScreen: View {
             axis: .vertical
         )
         .font(.body)
-        .lineLimit(keyboardUp ? 1...6 : 1...1)
+        .lineLimit(composerExpanded ? 1...6 : 1...1)
         .focused($composerFocused)
     }
 
-    private var micIcon: some View {
+    private var micButton: some View {
         Image(systemName: "mic")
-            .font(.title2.weight(.medium))
+            .font(.body.weight(.medium))
             .foregroundStyle(Theme.textPrimary)
-            .frame(width: 52, height: 52)
-            .accessibilityHidden(true)
+            .frame(width: 32, height: 32)
+            .overlay(MicControl(action: enterVoiceMode))
+            .opacity(planning ? 0.45 : 1)
+            .allowsHitTesting(!planning)
+            .accessibilityLabel(asksInChinese ? "語音輸入" : "Voice input")
+            .accessibilityHint(asksInChinese ? "切換到按住說話" : "Switches to hold to speak")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, enterVoiceMode)
+    }
+
+    private var keyboardButton: some View {
+        Button(action: exitVoiceMode) {
+            Image(systemName: "keyboard")
+                .font(.body.weight(.medium))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(asksInChinese ? "鍵盤" : "Keyboard")
+        .accessibilityHint(asksInChinese ? "返回打字" : "Back to typing")
     }
 
     private var sendButton: some View {
@@ -292,7 +457,7 @@ struct HomeScreen: View {
             Image(systemName: "arrow.up")
                 .font(.body.weight(.bold))
                 .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
+                .frame(width: 32, height: 32)
                 .background(canSend ? Theme.brand : Theme.separator, in: Circle())
         }
         .buttonStyle(.plain)
@@ -300,9 +465,201 @@ struct HomeScreen: View {
         .accessibilityLabel(asksInChinese ? "送出" : "Send")
     }
 
+    private func showVoiceNote(_ message: String) {
+        voiceNote = message
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.6))
+            if voiceNote == message { voiceNote = nil }
+        }
+    }
+
+    /// Prompt chips use their own short fade, so they are not dragged along the keyboard animation.
+    private func setPromptsShown(_ shown: Bool) {
+        guard promptsShown != shown else { return }
+        var transaction = Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.1))
+        withTransaction(transaction) { promptsShown = shown }
+    }
+
+    private func keyboardAnimation(duration: Double, curveValue: Int) -> Animation? {
+        guard !reduceMotion, duration > 0.01 else { return nil }
+        switch curveValue {
+        case UIView.AnimationCurve.easeIn.rawValue:
+            return .easeIn(duration: duration)
+        case UIView.AnimationCurve.easeOut.rawValue:
+            return .easeOut(duration: duration)
+        case UIView.AnimationCurve.linear.rawValue:
+            return .linear(duration: duration)
+        case UIView.AnimationCurve.easeInOut.rawValue:
+            return .easeInOut(duration: duration)
+        default:
+            // Same curve UIKit uses for the keyboard, so the dock stays glued to it.
+            return .timingCurve(0.32, 0.72, 0, 1, duration: duration)
+        }
+    }
+
     private func dismissKeyboard() {
         guard composerFocused else { return }
         composerFocused = false
+    }
+
+    private func enterVoiceMode() {
+        guard !planning, !voiceMode, !retainingField else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        voiceNote = nil
+        guard keyboardUp || composerFocused else {
+            voiceMode = true
+            return
+        }
+        // The mic's touch handler must return before the focused field is removed.
+        // Resigning and deleting it together, while the keyboard is up, drops the
+        // composer behind the keyboard.
+        retainingField = true
+        DispatchQueue.main.async {
+            guard retainingField else { return }
+            composerFocused = false
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                voiceMode = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                retainingField = false
+            }
+        }
+    }
+
+    private func exitVoiceMode() {
+        let recording = voicePhase != .idle || holdOpen
+        holdOpen = false
+        voicePhase = .idle
+        voiceMode = false
+        retainingField = false
+        voiceNote = nil
+        if recording {
+            speechEpoch += 1
+            speech.enqueue { self.speech.cancel() }
+        }
+        composerFocused = true
+    }
+
+    private func discardVoice() {
+        holdOpen = false
+        voicePhase = .idle
+        voiceMode = false
+        retainingField = false
+        voiceNote = nil
+        speechEpoch += 1
+        speech.enqueue { self.speech.cancel() }
+    }
+
+    private func cancelHold() {
+        finishHold(translation: -56, cancelled: true, feedback: false)
+    }
+
+    private func toggleHoldForAccessibility() {
+        if voicePhase == .idle {
+            beginHold()
+        } else {
+            finishHold(translation: 0, cancelled: false, feedback: true)
+        }
+    }
+
+    private func beginHold() {
+        guard !planning, voicePhase == .idle, !holdOpen else { return }
+        voiceNote = nil
+        holdOpen = true
+        voicePhase = .recording
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if catalog.isEmpty { catalog = PlaceCatalog.load() }
+        let hints = speechHints
+        let chinese = asksInChinese
+        let speechLocale = locale
+        let epoch = speechEpoch
+        let denied = asksInChinese
+            ? "請允許麥克風同語音識別"
+            : "Allow the microphone and speech recognition to speak a route."
+        let unavailable = asksInChinese
+            ? "而家用唔到語音識別"
+            : "Speech recognition isn't available right now."
+        speech.enqueue {
+            let allowed = await self.speech.authorize()
+            guard epoch == self.speechEpoch else { return }
+            guard allowed else {
+                self.voicePhase = .idle
+                self.holdOpen = false
+                self.showVoiceNote(denied)
+                return
+            }
+            guard self.holdOpen else { return }
+            do {
+                try self.speech.start(chinese: chinese, locale: speechLocale, hints: hints)
+            } catch {
+                guard epoch == self.speechEpoch else { return }
+                self.voicePhase = .idle
+                self.holdOpen = false
+                self.showVoiceNote(unavailable)
+                return
+            }
+            guard epoch == self.speechEpoch else {
+                self.speech.cancel()
+                return
+            }
+        }
+    }
+
+    private func updateHold(_ translation: CGFloat) {
+        guard holdOpen else { return }
+        let cancel = translation < -56
+        if cancel, voicePhase == .recording {
+            voicePhase = .willCancel
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        } else if !cancel, voicePhase == .willCancel {
+            voicePhase = .recording
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        }
+    }
+
+    private func finishHold(translation: CGFloat, cancelled: Bool, feedback: Bool) {
+        guard holdOpen else { return }
+        let shouldCancel = cancelled || translation < -56
+        holdOpen = false
+        if shouldCancel {
+            voicePhase = .idle
+        }
+        let epoch = speechEpoch
+        let missed = asksInChinese ? "未偵測到說話，請再試一次" : "No speech detected, please try again"
+        speech.enqueue {
+            if shouldCancel {
+                self.speech.cancel()
+                if feedback {
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                }
+                return
+            }
+            let listened = self.speech.didListen
+            let text = await self.speech.stop()
+            guard epoch == self.speechEpoch else {
+                self.voicePhase = .idle
+                return
+            }
+            self.voicePhase = .idle
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                if listened {
+                    self.showVoiceNote(missed)
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                }
+                return
+            }
+            self.send(trimmed)
+        }
+    }
+
+    private var speechHints: [String] {
+        catalog.prefix(80).flatMap { place in
+            asksInChinese ? [place.nameZh, place.nameEn] : [place.nameEn]
+        }
     }
 
     private var canSend: Bool {
@@ -311,9 +668,9 @@ struct HomeScreen: View {
 
     private var suggestions: [String] {
         if asksInChinese {
-            ["情侶，兩小時，中環美食同景色", "一家人下午去赤柱", "一個人由旺角影到尖沙咀"]
+            ["情侶兩小時，中環", "一家人去赤柱", "旺角影到尖沙咀"]
         } else {
-            ["Couple, 2 hours, food and views in Central", "Family afternoon in Stanley", "Solo photo walk from Mong Kok to Tsim Sha Tsui"]
+            ["Couple, 2 hours in Central", "Family afternoon in Stanley", "Mong Kok to Tsim Sha Tsui"]
         }
     }
 
@@ -327,8 +684,10 @@ struct HomeScreen: View {
 
     private func paste(_ prompt: String) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if voiceMode || holdOpen { exitVoiceMode() }
         let existing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = existing.isEmpty ? prompt : "\(existing) \(prompt)"
+        voiceNote = nil
         composerFocused = true
     }
 
@@ -336,6 +695,7 @@ struct HomeScreen: View {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !planning else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        voiceNote = nil
         draft = ""
         composerFocused = false
         turns.append(ChatTurn(role: .user, text: text))
@@ -426,6 +786,21 @@ private struct ChatTurn: Identifiable {
     var role: Role
     var text: String
     var plan: Itinerary?
+}
+
+private struct VoiceWaveform: View {
+    var levels: [CGFloat]
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 4) {
+            ForEach(levels.indices, id: \.self) { index in
+                Capsule()
+                    .fill(Color(white: 0.74))
+                    .frame(width: 4, height: 4 + levels[index] * 16)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 54)
+    }
 }
 
 private struct SoftPress: ButtonStyle {

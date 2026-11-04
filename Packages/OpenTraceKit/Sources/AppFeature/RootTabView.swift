@@ -65,7 +65,10 @@ public struct RootTabView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            keyboardVisible = frame.minY < UIScreen.main.bounds.height - 1
+            let up = frame.minY < UIScreen.main.bounds.height - 1
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { keyboardVisible = up }
         }
     }
 
@@ -156,7 +159,6 @@ public struct RootTabView: View {
                 .foregroundStyle(Theme.textPrimary)
                 .frame(width: 40, height: 40)
                 .background(Theme.surface.opacity(0.96), in: Circle())
-                .overlay(Circle().stroke(Theme.separator, lineWidth: 1))
                 .softShadow()
                 .padding(.leading, 16)
                 .padding(.top, 6)

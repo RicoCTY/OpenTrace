@@ -66,7 +66,11 @@ let package = Package(
                 "FeatureOnboarding", "FeatureExplore", "FeatureAmenities",
                 "FeatureRoutes", "FeatureModeration", "FeatureAccount",
             ],
-            resources: [.process("Resources")]
+            resources: [.process("Resources")],
+            linkerSettings: [
+                .linkedFramework("Speech"),
+                .linkedFramework("AVFoundation"),
+            ]
         ),
         .testTarget(name: "WTCoreTests", dependencies: ["WTCore"]),
         .testTarget(name: "WTLocationTests", dependencies: ["WTLocation", "WTCore"]),

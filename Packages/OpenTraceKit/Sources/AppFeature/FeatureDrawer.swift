@@ -29,8 +29,8 @@ struct FeatureDrawer: View {
             profile
         }
         .padding(.bottom, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.surface.ignoresSafeArea())
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.surface)
     }
 
     private var header: some View {
@@ -190,7 +190,7 @@ struct FeatureDrawer: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .frame(width: 40, height: 40)
-                .background(Theme.background, in: Circle())
+                .background(Color.primary.opacity(0.06), in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

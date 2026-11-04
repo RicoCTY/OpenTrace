@@ -44,27 +44,57 @@ public struct RootTabView: View {
                     onClose: closeMenu
                 )
                 .frame(width: drawerWidth)
+                .background(Theme.surface)
 
                 page
+                    .blur(radius: menuOpen && !reduceMotion ? 2 : 0)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .overlay(alignment: .topLeading) { menuButton }
-                    .overlay {
-                        Color.black
-                            .opacity(menuOpen ? 0.28 : 0)
-                            .ignoresSafeArea()
-                            .contentShape(Rectangle())
-                            .onTapGesture(perform: closeMenu)
-                            .allowsHitTesting(menuOpen)
-                            .accessibilityLabel(menuCloseLabel)
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityHidden(!menuOpen)
-                    }
+                    .overlay { revealedFrost }
             }
             .offset(x: menuOpen ? 0 : -drawerWidth)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .clipped()
+            .background(alignment: .leading) {
+                menuBackdrop(drawerWidth: drawerWidth, screenWidth: geo.size.width)
+            }
         }
-        .background(Theme.background.ignoresSafeArea())
+    }
+
+    /// White under the drawer, including the status bar and home indicator. The revealed screen's top and bottom match its grey frost.
+    private func menuBackdrop(drawerWidth: CGFloat, screenWidth: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            Theme.background
+            revealedScreenTint
+                .frame(width: screenWidth)
+                .offset(x: menuOpen ? drawerWidth : 0)
+                .opacity(menuOpen ? 0.34 : 0)
+            Theme.surface
+                .frame(width: drawerWidth)
+                .offset(x: menuOpen ? 0 : -drawerWidth)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .ignoresSafeArea()
+    }
+
+    private var revealedFrost: some View {
+        revealedScreenTint
+            .opacity(menuOpen ? 0.34 : 0)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: closeMenu)
+            .allowsHitTesting(menuOpen)
+            .accessibilityLabel(menuCloseLabel)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHidden(!menuOpen)
+    }
+
+    /// Same strength as the old black dim, in light grey, so the home-screen words stay visible.
+    private var revealedScreenTint: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(white: 0.55, alpha: 1)
+                : UIColor(white: 0.82, alpha: 1)
+        })
     }
 
     private var page: some View {
@@ -115,6 +145,7 @@ public struct RootTabView: View {
         .softShadow()
         .padding(.leading, 16)
         .padding(.top, 6)
+        .opacity(menuOpen ? 0 : 1)
         .allowsHitTesting(!menuOpen)
         .accessibilityHidden(menuOpen)
         .accessibilityLabel(menuOpenLabel)

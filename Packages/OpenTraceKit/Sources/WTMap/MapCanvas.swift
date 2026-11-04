@@ -52,6 +52,7 @@ public struct MapCanvas: UIViewRepresentable {
     var focusToken: Int
     var bottomInset: CGFloat
     var locateToken: Int
+    var showsFootprint: Bool
     var onSelect: (String?) -> Void
     var onBackgroundTap: @MainActor () -> Void
 
@@ -62,6 +63,7 @@ public struct MapCanvas: UIViewRepresentable {
         focusToken: Int = 0,
         bottomInset: CGFloat = 88,
         locateToken: Int = 0,
+        showsFootprint: Bool = false,
         onSelect: @escaping (String?) -> Void = { _ in },
         onBackgroundTap: @escaping @MainActor () -> Void = {}
     ) {
@@ -71,6 +73,7 @@ public struct MapCanvas: UIViewRepresentable {
         self.focusToken = focusToken
         self.bottomInset = bottomInset
         self.locateToken = locateToken
+        self.showsFootprint = showsFootprint
         self.onSelect = onSelect
         self.onBackgroundTap = onBackgroundTap
     }
@@ -113,7 +116,7 @@ public struct MapCanvas: UIViewRepresentable {
             focus(map, animated: true)
         }
         syncPins(on: map)
-        syncFog(on: map)
+        context.coordinator.syncFog(on: map, shows: showsFootprint, visited: state.visitedCells)
         syncRoute(on: map)
     }
 
@@ -139,21 +142,6 @@ public struct MapCanvas: UIViewRepresentable {
         let remaining = Set(map.annotations.compactMap { ($0 as? PinAnnotation)?.pinID })
         for pin in pins where !remaining.contains(pin.id) {
             map.addAnnotation(PinAnnotation(pin: pin))
-        }
-    }
-
-    private func syncFog(on map: MKMapView) {
-        let existing = map.overlays.compactMap { $0 as? FogOverlay }
-        guard !state.visitedCells.isEmpty else {
-            if !existing.isEmpty { map.removeOverlays(existing) }
-            return
-        }
-        if let fog = existing.first {
-            fog.visited = state.visitedCells
-            map.renderer(for: fog)?.setNeedsDisplay()
-            if existing.count > 1 { map.removeOverlays(Array(existing.dropFirst())) }
-        } else {
-            map.addOverlay(FogOverlay(visited: state.visitedCells), level: .aboveRoads)
         }
     }
 
@@ -207,12 +195,81 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
     var appliedLocate: Int
     var pendingLocate = false
     private var regionWork: DispatchWorkItem?
+    private var appliedFootprint: Bool?
+    private var fogLink: CADisplayLink?
+    private var fogTicker: FogTicker?
+    private weak var fogMap: MKMapView?
+    private var fogFrom: CGFloat = 0
+    private var fogTo: CGFloat = 0
+    private var fogStart: CFTimeInterval = 0
     init(state: MapState, focusToken: Int, locateToken: Int, onSelect: @escaping (String?) -> Void, onBackgroundTap: @escaping @MainActor () -> Void) {
         self.state = state
         self.onSelect = onSelect
         self.onBackgroundTap = onBackgroundTap
         appliedFocus = focusToken
         appliedLocate = locateToken
+    }
+
+    func syncFog(on map: MKMapView, shows: Bool, visited: Set<String>) {
+        let fog = map.overlays.compactMap { $0 as? FogOverlay }.first
+        fog?.visited = visited
+        guard appliedFootprint != shows else {
+            if let fog { map.renderer(for: fog)?.setNeedsDisplay() }
+            return
+        }
+        appliedFootprint = shows
+        if shows {
+            let overlay = fog ?? {
+                let created = FogOverlay(visited: visited)
+                created.strength = 0
+                map.addOverlay(created, level: .aboveLabels)
+                return created
+            }()
+            animateFog(on: map, overlay: overlay, to: 1)
+        } else if let fog {
+            animateFog(on: map, overlay: fog, to: 0)
+        }
+    }
+
+    private func animateFog(on map: MKMapView, overlay: FogOverlay, to target: CGFloat) {
+        fogLink?.invalidate()
+        fogMap = map
+        if UIAccessibility.isReduceMotionEnabled {
+            overlay.strength = target
+            map.renderer(for: overlay)?.setNeedsDisplay()
+            if target == 0 { map.removeOverlay(overlay) }
+            return
+        }
+        fogFrom = overlay.strength
+        fogTo = target
+        fogStart = CACurrentMediaTime()
+        let ticker = FogTicker()
+        ticker.owner = self
+        fogTicker = ticker
+        let link = CADisplayLink(target: ticker, selector: #selector(FogTicker.tick))
+        ticker.link = link
+        link.add(to: .main, forMode: .common)
+        fogLink = link
+    }
+
+    fileprivate func stepFog() {
+        guard let map = fogMap else {
+            fogLink?.invalidate()
+            return
+        }
+        let raw = min(1, (CACurrentMediaTime() - fogStart) / 0.55)
+        let t = raw < 0.5 ? 4 * raw * raw * raw : 1 - pow(-2 * raw + 2, 3) / 2
+        let strength = fogFrom + (fogTo - fogFrom) * t
+        guard let fog = map.overlays.compactMap({ $0 as? FogOverlay }).first else {
+            fogLink?.invalidate()
+            return
+        }
+        fog.strength = strength
+        map.renderer(for: fog)?.setNeedsDisplay()
+        guard raw >= 1 else { return }
+        fogLink?.invalidate()
+        fogLink = nil
+        if fogTo == 0 { map.removeOverlay(fog) }
     }
 
     func recenter(_ map: MKMapView) -> Bool {
@@ -283,9 +340,25 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
     }
 }
 
+final class FogTicker: NSObject {
+    weak var owner: MapCoordinator?
+    weak var link: CADisplayLink?
+    @objc func tick() {
+        guard let owner else {
+            link?.invalidate()
+            return
+        }
+        owner.stepFog()
+    }
+}
+
 final class FogOverlay: NSObject, MKOverlay {
     var visited: Set<String>
-    init(visited: Set<String>) { self.visited = visited }
+    var strength: CGFloat
+    init(visited: Set<String>, strength: CGFloat = 0) {
+        self.visited = visited
+        self.strength = strength
+    }
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: 22.33, longitude: 114.16) }
     var boundingMapRect: MKMapRect { MKMapRect.world }
 }
@@ -293,9 +366,9 @@ final class FogOverlay: NSObject, MKOverlay {
 final class FogOverlayRenderer: MKOverlayRenderer {
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         guard let fog = overlay as? FogOverlay else { return }
-        let cellPoints = 150.0 * Double(zoomScale)
-        if cellPoints < 3 { return }
-        context.setFillColor(UIColor(white: 0.45, alpha: 0.45).cgColor)
+        let alpha = 0.62 * fog.strength
+        guard alpha > 0.001, zoomScale > 0 else { return }
+        context.setFillColor(UIColor(white: 0.12, alpha: alpha).cgColor)
         context.fill(rect(for: mapRect))
         context.setBlendMode(.clear)
         for hash in fog.visited {
@@ -307,8 +380,6 @@ final class FogOverlayRenderer: MKOverlayRenderer {
             context.fill(rect(for: cell))
         }
         context.setBlendMode(.normal)
-        context.setStrokeColor(UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 0.9).cgColor)
-        context.setLineWidth(1 / zoomScale)
     }
 }
 

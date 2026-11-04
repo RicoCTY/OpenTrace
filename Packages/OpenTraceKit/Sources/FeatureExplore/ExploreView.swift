@@ -1,6 +1,7 @@
 import CoreLocation
 import FeatureAmenities
 import SwiftUI
+import UIKit
 import WTCore
 import WTDesignSystem
 import WTMap
@@ -19,7 +20,12 @@ public struct ExploreView: View {
     @Binding var query: String
     var onSearch: (String) -> Void
     var topInset: CGFloat
+    var exploredFraction: Double
     @State private var detent = PanelDetent.peek
+    @State private var footprint = false
+    @State private var keyboardUp = false
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         mapState: Binding<MapState>,
@@ -34,7 +40,8 @@ public struct ExploreView: View {
         onSearch: @escaping (String) -> Void,
         onWalk: @escaping () -> Void,
         onShortcut: @escaping (AmenityKind) -> Void,
-        topInset: CGFloat = 0
+        topInset: CGFloat = 0,
+        exploredFraction: Double = 0
     ) {
         _mapState = mapState
         self.weatherText = weatherText
@@ -49,6 +56,7 @@ public struct ExploreView: View {
         self.onWalk = onWalk
         self.onShortcut = onShortcut
         self.topInset = topInset
+        self.exploredFraction = exploredFraction
     }
 
     public var body: some View {
@@ -58,21 +66,22 @@ public struct ExploreView: View {
                 pins: pins,
                 route: route,
                 focusToken: mapState.focusToken,
-                bottomInset: height
+                bottomInset: height,
+                showsFootprint: footprint
             )
             .ignoresSafeArea()
             .overlay(alignment: .top) { topBlur }
+            if keyboardUp {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: dismissKeyboard)
+                    .accessibilityLabel(asksInChinese ? "關閉鍵盤" : "Dismiss keyboard")
+                    .accessibilityAddTraits(.isButton)
+            }
             VStack {
                 HStack {
-                    HStack(spacing: 6) {
-                        Circle().fill(Theme.brand).frame(width: 8, height: 8)
-                        Text(areaLabel).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Theme.surface, in: Capsule())
-                    .foregroundStyle(Theme.textPrimary)
-                    .softShadow()
-                    .accessibilityElement(children: .combine)
+                    modeSwitch
                     Spacer()
                     if !weatherText.isEmpty {
                         Text(weatherText)
@@ -100,6 +109,7 @@ public struct ExploreView: View {
             BottomPanel(detent: $detent) {
                 VStack(alignment: .leading, spacing: 12) {
                     CapsuleSearchField(text: $query, placeholder: "Where to explore?", onSubmit: {
+                        dismissKeyboard()
                         onSearch(query)
                     })
                     if !searchNotice.isEmpty {
@@ -109,10 +119,10 @@ public struct ExploreView: View {
                     }
                     if detent == .peek {
                         HStack(alignment: .top, spacing: 0) {
-                            ShortcutCircle("Start walking", symbol: "figure.walk", action: onWalk)
-                            ShortcutCircle("Toilet", symbol: "toilet") { onShortcut(.toilet) }
-                            ShortcutCircle("Cool down", symbol: "snowflake") { onShortcut(.airConditioned) }
-                            ShortcutCircle("Sit down", symbol: "chair.lounge") { onShortcut(.seating) }
+                            ShortcutCircle("Start walking", symbol: "figure.walk", action: { dismissKeyboard(); onWalk() })
+                            ShortcutCircle("Toilet", symbol: "toilet") { dismissKeyboard(); onShortcut(.toilet) }
+                            ShortcutCircle("Cool down", symbol: "snowflake") { dismissKeyboard(); onShortcut(.airConditioned) }
+                            ShortcutCircle("Sit down", symbol: "chair.lounge") { dismissKeyboard(); onShortcut(.seating) }
                         }
                     } else {
                         PromoCard(title: areaLabel, subtitle: "Keep walking to colour the district.", fraction: 0.12)
@@ -129,6 +139,78 @@ public struct ExploreView: View {
         .onChange(of: height) { _, new in
             mapState.panelHeight = new
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            keyboardUp = frame.minY < UIScreen.main.bounds.height - 1
+        }
+    }
+
+    private var asksInChinese: Bool {
+        locale.language.languageCode == .chinese
+    }
+
+    private var modeSwitch: some View {
+        let slide = reduceMotion ? nil : Animation.smooth(duration: 0.42)
+        return HStack(spacing: 0) {
+            modeSegment(asksInChinese ? "地圖" : "Map", selected: !footprint, hint: asksInChinese ? "顯示原本地圖" : "Shows the map") {
+                selectFootprint(false)
+            }
+            modeSegment(
+                asksInChinese ? "足跡" : "Footprint",
+                selected: footprint,
+                hint: asksInChinese ? "只亮起行過嘅地方" : "Brightens only where you have walked",
+                value: "\(Int((exploredFraction * 100).rounded()))%"
+            ) {
+                selectFootprint(true)
+            }
+        }
+        .frame(width: asksInChinese ? 148 : 196, height: 36)
+        .background {
+            GeometryReader { geo in
+                let inset: CGFloat = 3
+                let width = (geo.size.width - inset * 2) / 2
+                Capsule()
+                    .fill(Theme.brand)
+                    .frame(width: width, height: geo.size.height - inset * 2)
+                    .offset(x: inset + (footprint ? width : 0), y: inset)
+                    .animation(slide, value: footprint)
+            }
+        }
+        .background(Theme.surface, in: Capsule())
+        .clipShape(Capsule())
+        .softShadow()
+        .animation(slide, value: footprint)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func modeSegment(_ title: String, selected: Bool, hint: String, value: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .foregroundStyle(selected ? Theme.onBrand : Theme.textSecondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(value ?? "")
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func selectFootprint(_ on: Bool) {
+        guard footprint != on else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        dismissKeyboard()
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.42)) {
+            footprint = on
+        }
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private var height: CGFloat {

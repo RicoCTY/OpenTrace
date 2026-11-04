@@ -708,9 +708,9 @@ struct HomeScreen: View {
         let configuration = AppConfiguration.load()
         let chinese = asksInChinese || Self.containsChinese(text)
         Task {
-            let reply = await OpenRouterPlanner(
-                apiKey: configuration.openRouterAPIKey,
-                model: configuration.openRouterModel
+            let reply = await DeepSeekPlanner(
+                apiKey: configuration.deepSeekAPIKey,
+                model: configuration.deepSeekModel
             ).reply(history: history, catalog: places, chinese: chinese)
             guard token == requestID else { return }
             turns.append(ChatTurn(role: .assistant, text: reply.text, plan: reply.plan))

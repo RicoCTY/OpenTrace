@@ -9,8 +9,8 @@ public struct AppConfiguration: Sendable, Equatable {
     public var environment: String
     public var appVersion: String
     public var buildNumber: String
-    public var openRouterAPIKey: String
-    public var openRouterModel: String
+    public var deepSeekAPIKey: String
+    public var deepSeekModel: String
 
     public var usesPlaceholderBackend: Bool {
         supabaseURL.host?.contains("placeholder") == true || supabasePublishableKey.contains("placeholder")
@@ -25,8 +25,8 @@ public struct AppConfiguration: Sendable, Equatable {
         environment: String,
         appVersion: String,
         buildNumber: String,
-        openRouterAPIKey: String = "",
-        openRouterModel: String = "openai/gpt-4o-mini"
+        deepSeekAPIKey: String = "",
+        deepSeekModel: String = "deepseek-flash"
     ) {
         self.supabaseURL = supabaseURL
         self.supabasePublishableKey = supabasePublishableKey
@@ -36,8 +36,8 @@ public struct AppConfiguration: Sendable, Equatable {
         self.environment = environment
         self.appVersion = appVersion
         self.buildNumber = buildNumber
-        self.openRouterAPIKey = openRouterAPIKey
-        self.openRouterModel = openRouterModel
+        self.deepSeekAPIKey = deepSeekAPIKey
+        self.deepSeekModel = deepSeekModel
     }
 
     public static func load(bundle: Bundle = .main) -> AppConfiguration {
@@ -57,8 +57,8 @@ public struct AppConfiguration: Sendable, Equatable {
             environment: string("APP_ENVIRONMENT", "debug"),
             appVersion: bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0",
             buildNumber: bundle.infoDictionary?["CFBundleVersion"] as? String ?? "1",
-            openRouterAPIKey: string("OPENROUTER_API_KEY", ""),
-            openRouterModel: string("OPENROUTER_MODEL", "openai/gpt-4o-mini")
+            deepSeekAPIKey: string("DEEPSEEK_API_KEY", ""),
+            deepSeekModel: string("DEEPSEEK_MODEL", "deepseek-flash")
         )
     }
 }

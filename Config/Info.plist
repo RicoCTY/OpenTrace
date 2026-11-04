@@ -38,10 +38,10 @@
 	<string>$(LINK_DOMAIN)</string>
 	<key>APP_ENVIRONMENT</key>
 	<string>$(APP_ENVIRONMENT)</string>
-	<key>OPENROUTER_API_KEY</key>
-	<string>$(OPENROUTER_API_KEY)</string>
-	<key>OPENROUTER_MODEL</key>
-	<string>$(OPENROUTER_MODEL)</string>
+	<key>DEEPSEEK_API_KEY</key>
+	<string>$(DEEPSEEK_API_KEY)</string>
+	<key>DEEPSEEK_MODEL</key>
+	<string>$(DEEPSEEK_MODEL)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

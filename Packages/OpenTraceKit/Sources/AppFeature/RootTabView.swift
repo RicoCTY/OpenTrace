@@ -17,6 +17,7 @@ public struct RootTabView: View {
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
     @State private var conversations: [ChatRecord] = ChatLibrary.load()
+    @State private var savedRoutes: [SavedRoute] = SavedRouteLibrary.loadMerged(with: ChatLibrary.load())
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
     @State private var route: [CLLocationCoordinate2D] = []
@@ -155,6 +156,10 @@ public struct RootTabView: View {
             case .routes:
                 RoutesScreen()
                     .padding(.top, 52)
+            case .saved:
+                SavedRoutesScreen(routes: savedRoutes, onOpen: openPlan)
+                    .padding(.top, 52)
+                    .geometryGroup()
             case .account:
                 AccountScreen(profile: .guest, explored: 0)
                     .padding(.top, 52)
@@ -298,6 +303,10 @@ public struct RootTabView: View {
         }
         conversations.sort(by: ChatLibrary.order)
         ChatLibrary.save(conversations)
+        for message in record.messages {
+            if let plan = message.plan { SavedRouteLibrary.remember(plan, in: &savedRoutes) }
+        }
+        SavedRouteLibrary.save(savedRoutes)
         if chatSeed.id == record.id {
             chatSeed = ChatSeed(id: record.id, messages: record.messages)
         }

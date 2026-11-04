@@ -74,3 +74,60 @@ enum ChatLibrary {
         return pinned + recent
     }
 }
+
+struct SavedRoute: Codable, Equatable, Identifiable, Sendable {
+    var id: UUID
+    var plan: Itinerary
+    var savedAt: Date
+}
+
+enum SavedRouteLibrary {
+    private static let storageKey = "opentrace.saved.routes.v1"
+    private static let limit = 40
+
+    static func load() -> [SavedRoute] {
+        guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard var routes = try? decoder.decode([SavedRoute].self, from: data) else { return [] }
+        routes.sort { $0.savedAt > $1.savedAt }
+        return Array(routes.prefix(limit))
+    }
+
+    static func save(_ routes: [SavedRoute]) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let trimmed = Array(routes.sorted { $0.savedAt > $1.savedAt }.prefix(limit))
+        guard let data = try? encoder.encode(trimmed) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey)
+    }
+
+    /// Keeps routes already saved, then adds plans that only exist inside chats.
+    static func loadMerged(with conversations: [ChatRecord]) -> [SavedRoute] {
+        var routes = load()
+        var changed = false
+        for conversation in conversations {
+            for message in conversation.messages {
+                guard let plan = message.plan else { continue }
+                guard !routes.contains(where: { $0.id == plan.id }) else { continue }
+                routes.append(SavedRoute(id: plan.id, plan: plan, savedAt: plan.createdAt))
+                changed = true
+            }
+        }
+        routes.sort { $0.savedAt > $1.savedAt }
+        if routes.count > limit { routes = Array(routes.prefix(limit)) }
+        if changed { save(routes) }
+        return routes
+    }
+
+    static func remember(_ plan: Itinerary, in routes: inout [SavedRoute]) {
+        if let index = routes.firstIndex(where: { $0.id == plan.id }) {
+            routes[index].plan = plan
+            routes[index].savedAt = Date()
+        } else {
+            routes.insert(SavedRoute(id: plan.id, plan: plan, savedAt: Date()), at: 0)
+        }
+        routes.sort { $0.savedAt > $1.savedAt }
+        if routes.count > limit { routes = Array(routes.prefix(limit)) }
+    }
+}

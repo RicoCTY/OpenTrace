@@ -93,6 +93,7 @@ struct FeatureDrawer: View {
             actionRow(symbol: "bubble.left", title: asksInChinese ? "新對話" : "New plan", selected: false, action: onNewPlan)
             actionRow(symbol: "map", title: asksInChinese ? "探索" : "Explore", selected: selected == .explore) { onSelect(.explore) }
             actionRow(symbol: "point.topleft.down.to.point.bottomright.curvepath", title: asksInChinese ? "路線" : "Routes", selected: selected == .routes) { onSelect(.routes) }
+            actionRow(symbol: "bookmark", title: asksInChinese ? "已儲存" : "Saved", selected: selected == .saved) { onSelect(.saved) }
         }
         .padding(.horizontal, 12)
     }
@@ -162,17 +163,12 @@ struct FeatureDrawer: View {
     }
 
     private func conversationRow(_ record: ChatRecord) -> some View {
-        let active = record.id == activeConversationID
+        let active = selected == .home && record.id == activeConversationID
         let pinTitle = record.pinned
             ? (asksInChinese ? "取消置頂" : "Unpin")
             : (asksInChinese ? "置頂" : "Pin")
         let deleteTitle = asksInChinese ? "刪除對話" : "Delete Conversation"
-        return HStack(spacing: 12) {
-            Image(systemName: "bubble.left")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.brand)
-                .frame(width: 28, height: 28)
-                .background(Theme.brandSubtle, in: Circle())
+        return HStack(spacing: 8) {
             Text(record.title)
                 .font(.body)
                 .foregroundStyle(Theme.textPrimary)
@@ -474,5 +470,5 @@ private final class ConversationPressView: UIView, UIGestureRecognizerDelegate {
 }
 
 enum AppPage: Hashable {
-    case home, explore, routes, account
+    case home, explore, routes, saved, account
 }

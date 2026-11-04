@@ -23,6 +23,7 @@ public struct RootTabView: View {
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
     @State private var searchGeneration = 0
+    @State private var keyboardVisible = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
@@ -50,6 +51,9 @@ public struct RootTabView: View {
                     .blur(radius: menuOpen && !reduceMotion ? 2 : 0)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .overlay(alignment: .topLeading) { menuButton }
+                    .overlay(alignment: .top) {
+                        if keyboardVisible { keyboardDismissBar }
+                    }
                     .overlay { revealedFrost }
             }
             .offset(x: menuOpen ? 0 : -drawerWidth)
@@ -59,6 +63,19 @@ public struct RootTabView: View {
                 menuBackdrop(drawerWidth: drawerWidth, screenWidth: geo.size.width)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            keyboardVisible = frame.minY < UIScreen.main.bounds.height - 1
+        }
+    }
+
+    /// Covers the header, including the menu button, while the keyboard is up. The first tap only dismisses the keyboard.
+    private var keyboardDismissBar: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: 72)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: dismissKeyboard)
     }
 
     /// White under the drawer, including the status bar and home indicator. The revealed screen's top and bottom match its grey frost.
@@ -174,10 +191,18 @@ public struct RootTabView: View {
     }
 
     private func openMenu() {
+        if keyboardVisible {
+            dismissKeyboard()
+            return
+        }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         withAnimation(menuOpenAnimation) {
             menuOpen = true
         }
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func closeMenu() {

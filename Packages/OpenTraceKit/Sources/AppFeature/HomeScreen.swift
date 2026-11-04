@@ -29,6 +29,9 @@ struct HomeScreen: View {
                 transcript
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
         .background(Theme.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composer
@@ -46,41 +49,49 @@ struct HomeScreen: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Spacer(minLength: 12)
-            Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
-                .font(.largeTitle.bold())
-                .foregroundStyle(Theme.textPrimary)
-            Text(asksInChinese ? "講時間、同伴同想做的事，我排一條路線。" : "Say the time, who you're with, and what you want. I'll lay out a route.")
-                .font(.body)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 10) {
-                ForEach(suggestions, id: \.self) { suggestion in
-                    Button {
-                        send(suggestion)
-                    } label: {
-                        Text(suggestion)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textPrimary)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .stroke(Theme.separator, lineWidth: 1)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Spacer(minLength: 12)
+                    Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(Theme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(asksInChinese ? "講時間、同伴同想做的事，我排一條路線。" : "Say the time, who you're with, and what you want. I'll lay out a route.")
+                        .font(.body)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 10) {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            Button {
+                                send(suggestion)
+                            } label: {
+                                Text(suggestion)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.textPrimary)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 12)
+                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(Theme.separator, lineWidth: 1)
+                                    }
                             }
+                            .buttonStyle(SoftPress())
+                            .disabled(planning)
+                        }
                     }
-                    .buttonStyle(SoftPress())
-                    .disabled(planning)
+                    Spacer(minLength: 12)
                 }
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 12)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     private var transcript: some View {
@@ -106,6 +117,7 @@ struct HomeScreen: View {
                 .padding(.bottom, 12)
             }
             .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
             .onChange(of: turns.count) { _, _ in scroll(proxy) }
             .onChange(of: planning) { _, _ in scroll(proxy) }
         }
@@ -181,43 +193,83 @@ struct HomeScreen: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField(
-                asksInChinese ? "講下想點行" : "Describe the walk you want",
-                text: $draft,
-                axis: .vertical
-            )
-            .font(.body)
-            .lineLimit(1...4)
-            .focused($composerFocused)
-            .padding(.leading, 16)
-            .padding(.vertical, 12)
-
-            Button {
-                send(draft)
-            } label: {
-                Image(systemName: "arrow.up")
-                    .font(.body.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(canSend ? Theme.brand : Theme.separator, in: Circle())
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: composerFocused ? .top : .center, spacing: 0) {
+                composerField
+                    .padding(.leading, 16)
+                    .padding(.trailing, composerFocused ? 12 : 0)
+                    .padding(.top, composerFocused ? 14 : 10)
+                    .padding(.bottom, composerFocused ? 4 : 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !composerFocused {
+                    micIcon
+                        .padding(.trailing, 4)
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
-            .padding(.trailing, 6)
-            .padding(.bottom, 6)
-            .accessibilityLabel(asksInChinese ? "送出" : "Send")
+            if composerFocused {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 8)
+                    micIcon
+                    sendButton
+                }
+                .padding(.trailing, 6)
+                .padding(.bottom, 4)
+            }
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: composerFocused ? 28 : 26, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
+            RoundedRectangle(cornerRadius: composerFocused ? 28 : 26, style: .continuous)
                 .stroke(Theme.separator, lineWidth: 1)
         }
-        .softShadow()
+        .shadow(color: Theme.cardShadow, radius: composerFocused ? 6 : 16, y: composerFocused ? 1 : 6)
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        .padding(.bottom, 8)
-        .background(Theme.background)
+        .padding(.bottom, composerFocused ? 18 : 8)
+        .frame(maxWidth: .infinity)
+        .background {
+            Theme.background
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: composerFocused)
+    }
+
+    private var composerField: some View {
+        TextField(
+            asksInChinese ? "講下想點行" : "Describe the walk you want",
+            text: $draft,
+            axis: .vertical
+        )
+        .font(.body)
+        .lineLimit(composerFocused ? 1...6 : 1...1)
+        .focused($composerFocused)
+    }
+
+    private var micIcon: some View {
+        Image(systemName: "mic")
+            .font(.body.weight(.medium))
+            .foregroundStyle(Theme.textPrimary)
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+    }
+
+    private var sendButton: some View {
+        Button {
+            send(draft)
+        } label: {
+            Image(systemName: "arrow.up")
+                .font(.body.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(canSend ? Theme.brand : Theme.separator, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSend)
+        .accessibilityLabel(asksInChinese ? "送出" : "Send")
+    }
+
+    private func dismissKeyboard() {
+        guard composerFocused else { return }
+        composerFocused = false
     }
 
     private var canSend: Bool {

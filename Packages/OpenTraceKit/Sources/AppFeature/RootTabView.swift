@@ -12,6 +12,8 @@ public struct RootTabView: View {
     @State private var mapState = MapState()
     @State private var tab = AppPage.home
     @State private var menuOpen = false
+    @State private var menuDrag: CGFloat = 0
+    @State private var menuDragArmed = false
     @State private var chatReset = 0
     @State private var recentPlans: [Itinerary] = []
     @State private var exploreQuery = ""
@@ -56,9 +58,10 @@ public struct RootTabView: View {
                     .overlay(alignment: .topLeading) { menuButton }
                     .overlay { revealedFrost }
             }
-            .offset(x: menuOpen ? 0 : -drawerWidth)
+            .offset(x: menuOffset(drawerWidth: drawerWidth))
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .clipped()
+            .simultaneousGesture(menuDismissDrag(drawerWidth: drawerWidth), isEnabled: menuOpen)
             .background(alignment: .leading) {
                 menuBackdrop(drawerWidth: drawerWidth, screenWidth: geo.size.width)
             }
@@ -207,10 +210,48 @@ public struct RootTabView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
+    private func menuOffset(drawerWidth: CGFloat) -> CGFloat {
+        let closed = -drawerWidth
+        guard menuOpen else { return closed }
+        return min(0, menuDrag)
+    }
+
+    /// Leftward swipe closes the open drawer. A mostly vertical drag still scrolls the list.
+    private func menuDismissDrag(drawerWidth: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 18, coordinateSpace: .local)
+            .onChanged { value in
+                guard menuOpen else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if !menuDragArmed {
+                    guard dx < -12, abs(dx) > abs(dy) * 1.2 else { return }
+                    menuDragArmed = true
+                }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { menuDrag = min(0, dx) }
+            }
+            .onEnded { value in
+                let traveled = min(menuDrag, value.translation.width)
+                let predicted = value.predictedEndTranslation.width
+                let shouldClose = menuDragArmed && (traveled < -72 || predicted < -drawerWidth * 0.35)
+                menuDragArmed = false
+                if shouldClose {
+                    closeMenu()
+                } else {
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
+                        menuDrag = 0
+                    }
+                }
+            }
+    }
+
     private func closeMenu() {
         withAnimation(menuCloseAnimation) {
+            menuDrag = 0
             menuOpen = false
         }
+        menuDragArmed = false
     }
 
     private func select(_ page: AppPage) {

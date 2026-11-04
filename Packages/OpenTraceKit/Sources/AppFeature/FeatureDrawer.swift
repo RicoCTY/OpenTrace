@@ -23,9 +23,12 @@ struct FeatureDrawer: View {
             header
             actions
                 .padding(.top, 18)
-            currentChat
-            recentHeader
-            recentList
+            if recentPlans.isEmpty {
+                Spacer(minLength: 0)
+            } else {
+                recentHeader
+                recentList
+            }
             profile
         }
         .padding(.bottom, 12)
@@ -54,20 +57,6 @@ struct FeatureDrawer: View {
         .padding(.horizontal, 12)
     }
 
-    private var currentChat: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(asksInChinese ? "主對話" : "Current")
-            actionRow(
-                symbol: "text.bubble",
-                title: asksInChinese ? "行程對話" : "Plan chat",
-                selected: selected == .home,
-                action: { onSelect(.home) }
-            )
-            .padding(.horizontal, 12)
-        }
-        .padding(.top, 22)
-    }
-
     private var recentHeader: some View {
         sectionTitle(asksInChinese ? "最近" : "Recent")
             .padding(.top, 16)
@@ -76,41 +65,32 @@ struct FeatureDrawer: View {
 
     private var recentList: some View {
         ScrollView {
-            if recentPlans.isEmpty {
-                Text(asksInChinese ? "你排的行程會出現喺呢度。" : "Plans you make show up here.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 4)
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(recentPlans) { plan in
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            onOpenPlan(plan)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "bubble.left")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.brand)
-                                    .frame(width: 28, height: 28)
-                                    .background(Theme.brandSubtle, in: Circle())
-                                Text(plan.title)
-                                    .font(.body)
-                                    .foregroundStyle(Theme.textPrimary)
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(recentPlans) { plan in
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        onOpenPlan(plan)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bubble.left")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.brand)
+                                .frame(width: 28, height: 28)
+                                .background(Theme.brandSubtle, in: Circle())
+                            Text(plan.title)
+                                .font(.body)
+                                .foregroundStyle(Theme.textPrimary)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 12)
             }
+            .padding(.horizontal, 12)
         }
         .frame(maxHeight: .infinity)
     }
@@ -186,7 +166,7 @@ struct FeatureDrawer: View {
 
     private func menuButton(label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: "line.3.horizontal")
+            Image(systemName: "chevron.right.2")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .frame(width: 40, height: 40)

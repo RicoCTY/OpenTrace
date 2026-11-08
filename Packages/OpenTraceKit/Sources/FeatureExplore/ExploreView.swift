@@ -1,5 +1,6 @@
 import CoreLocation
 import FeatureAmenities
+import MapKit
 import SwiftUI
 import UIKit
 import WTCore
@@ -24,12 +25,33 @@ public struct ExploreRoute: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A single place opened from Home, shown with a photo and actions in the bottom panel.
+public struct ExplorePlace: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var category: String
+    public var symbol: String
+    public var note: String?
+    public var latitude: Double
+    public var longitude: Double
+
+    public init(id: String, title: String, category: String, symbol: String, note: String?, latitude: Double, longitude: Double) {
+        self.id = id
+        self.title = title
+        self.category = category
+        self.symbol = symbol
+        self.note = note
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
 public struct ExploreView: View {
     @Binding var mapState: MapState
     var weatherText: String
     var warning: WeatherWarning?
     var areaLabel: String
-    var pins: [MapPin]
+    var pins: [WTMap.MapPin]
     var route: [CLLocationCoordinate2D]
     var amenities: [Amenity]
     var searchNotice: String
@@ -48,6 +70,9 @@ public struct ExploreView: View {
     var selectedRouteID: UUID?
     var onSelectRoute: (ExploreRoute) -> Void
     var footprintRequest: Int
+    var place: ExplorePlace?
+    var onPlanPlace: (ExplorePlace) -> Void
+    var onClosePlace: () -> Void
     @State private var detent = PanelDetent.peek
     @State private var footprint = false
     @State private var planningMTR = false
@@ -63,7 +88,7 @@ public struct ExploreView: View {
         weatherText: String,
         warning: WeatherWarning?,
         areaLabel: String,
-        pins: [MapPin],
+        pins: [WTMap.MapPin],
         route: [CLLocationCoordinate2D] = [],
         amenities: [Amenity],
         searchNotice: String = "",
@@ -81,7 +106,10 @@ public struct ExploreView: View {
         routes: [ExploreRoute] = [],
         selectedRouteID: UUID? = nil,
         onSelectRoute: @escaping (ExploreRoute) -> Void = { _ in },
-        footprintRequest: Int = 0
+        footprintRequest: Int = 0,
+        place: ExplorePlace? = nil,
+        onPlanPlace: @escaping (ExplorePlace) -> Void = { _ in },
+        onClosePlace: @escaping () -> Void = {}
     ) {
         _mapState = mapState
         self.weatherText = weatherText
@@ -106,6 +134,9 @@ public struct ExploreView: View {
         self.selectedRouteID = selectedRouteID
         self.onSelectRoute = onSelectRoute
         self.footprintRequest = footprintRequest
+        self.place = place
+        self.onPlanPlace = onPlanPlace
+        self.onClosePlace = onClosePlace
     }
 
     public var body: some View {
@@ -189,6 +220,11 @@ public struct ExploreView: View {
         }
         .onChange(of: layer) { _, new in
             guard new != nil else { return }
+            planningMTR = false
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+        }
+        .onChange(of: place?.id) { _, id in
+            guard id != nil, !footprint else { return }
             planningMTR = false
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
         }
@@ -324,7 +360,13 @@ public struct ExploreView: View {
                 .padding(.vertical, 1)
             }
             .scrollBounceBehavior(.basedOnSize)
-            if planningMTR {
+            if let place, !planningMTR {
+                ScrollView {
+                    placeDetail(place)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+            } else if planningMTR {
                 MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
             } else if layer == .routes {
                 routeList
@@ -396,6 +438,59 @@ public struct ExploreView: View {
         }
     }
 
+    private func placeDetail(_ place: ExplorePlace) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PlacePhoto(id: place.id, latitude: place.latitude, longitude: place.longitude, symbol: place.symbol)
+                .frame(height: 132)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    Button(action: onClosePlace) {
+                        Image(systemName: "xmark")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(.regularMaterial, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(ExplorePress())
+                    .accessibilityLabel(asksInChinese ? zh("關閉") : "Close")
+                }
+            VStack(alignment: .leading, spacing: 3) {
+                Label(place.category, systemImage: place.symbol)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.brandText)
+                Text(place.title)
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let note = place.note {
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            HStack(spacing: 10) {
+                InkButton(asksInChinese ? zh("規劃路線") : "Plan a walk", symbol: "sparkles", size: .compact) {
+                    onPlanPlace(place)
+                }
+                OutlineButton(asksInChinese ? zh("導航") : "Directions", symbol: "arrow.triangle.turn.up.right.diamond", fullWidth: true) {
+                    openDirections(place)
+                }
+            }
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func openDirections(_ place: ExplorePlace) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)))
+        item.name = place.title
+        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+    }
+
     private func layerNote(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
@@ -445,7 +540,7 @@ public struct ExploreView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func placeRow(_ pin: MapPin) -> some View {
+    private func placeRow(_ pin: WTMap.MapPin) -> some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             dismissKeyboard()

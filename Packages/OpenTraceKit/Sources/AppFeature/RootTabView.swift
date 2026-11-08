@@ -34,6 +34,8 @@ public struct RootTabView: View {
     @State private var weatherText = ""
     @State private var weatherWarning: WeatherWarning?
     @State private var presentedPlan: Itinerary?
+    @State private var editingPlanID: UUID?
+    @State private var mapPlace: ExplorePlace?
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
     @State private var searchGeneration = 0
@@ -84,7 +86,8 @@ public struct RootTabView: View {
                 weatherText: weatherText,
                 isSaved: saved != nil,
                 isShared: saved?.sharedAt != nil,
-                onClose: { presentedPlan = nil },
+                startsEditing: editingPlanID == plan.id,
+                onClose: { presentedPlan = nil; editingPlanID = nil },
                 onAsk: askAbout,
                 onSave: { saveRoute($0) },
                 onToggleShare: toggleShare
@@ -120,8 +123,9 @@ public struct RootTabView: View {
                     onOpenPlan: openPlan,
                     onSaveRoute: toggleSaveRoute,
                     onAsk: ask,
-                    onCompose: newPlan,
-                    onOpenCommunities: { push(.communities) }
+                    onShowPlace: showPlace,
+                    onRemix: remixRoute,
+                    onOpenGuide: { push(.guide($0)) }
                 )
             }
         case .map:
@@ -150,7 +154,10 @@ public struct RootTabView: View {
                         guard let saved = savedRoutes.first(where: { $0.id == route.id }) else { return }
                         showRoute(saved.plan, id: saved.id)
                     },
-                    footprintRequest: footprintRequest
+                    footprintRequest: footprintRequest,
+                    place: mapPlace,
+                    onPlanPlace: planPlace,
+                    onClosePlace: clearShortcut
                 )
                 .overlay(alignment: .topLeading) { mapAvatar }
             }
@@ -250,7 +257,15 @@ public struct RootTabView: View {
                 savedRouteIDs: savedRouteIDs,
                 onOpenPlan: openPlan,
                 onSaveRoute: toggleSaveRoute,
-                onAsk: ask
+                onRemix: remixRoute
+            )
+        case .guide(let id):
+            GuideProfileScreen(
+                guideID: id,
+                savedRouteIDs: savedRouteIDs,
+                onOpenPlan: openPlan,
+                onSaveRoute: toggleSaveRoute,
+                onRemix: remixRoute
             )
         case .chatHistory:
             ChatHistoryScreen(
@@ -516,6 +531,16 @@ public struct RootTabView: View {
         SavedRouteLibrary.save(savedRoutes)
     }
 
+    /// Copies a shared route into My Routes and opens it on the map, ready to edit.
+    private func remixRoute(_ plan: Itinerary) {
+        let copy = CommunityContent.remix(plan)
+        SavedRouteLibrary.remember(copy, in: &savedRoutes, explicitly: true)
+        SavedRouteLibrary.save(savedRoutes)
+        dismissKeyboard()
+        editingPlanID = copy.id
+        presentedPlan = copy
+    }
+
     private func toggleSaveRoute(_ plan: Itinerary) {
         if let route = savedRoutes.first(where: { $0.id == plan.id }) {
             deleteRoute(route)
@@ -616,6 +641,7 @@ public struct RootTabView: View {
         searchNotice = ""
         mapRoute = []
         mapRouteID = nil
+        mapPlace = nil
         mapLayer = .saved
         mapPins = savedPins(selected: link.id)
         areaLabel = link.placeName
@@ -624,6 +650,43 @@ public struct RootTabView: View {
             center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
             span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
         ))
+    }
+
+    private func showPlace(_ place: CatalogPlace, note: String?) {
+        let localName = chinese ? zh(place.nameZh) : place.nameEn
+        let name = localName.isEmpty ? place.nameEn : localName
+        clearShortcut()
+        searchTask?.cancel()
+        searchGeneration += 1
+        mapPins = [WTMap.MapPin(
+            id: "place-\(place.id)",
+            latitude: place.latitude,
+            longitude: place.longitude,
+            title: name,
+            symbol: CatalogCategory.symbol(place.category),
+            selected: true
+        )]
+        mapPlace = ExplorePlace(
+            id: place.id,
+            title: name,
+            category: CatalogCategory.title(place.category, chinese: chinese),
+            symbol: CatalogCategory.symbol(place.category),
+            note: note,
+            latitude: place.latitude,
+            longitude: place.longitude
+        )
+        areaLabel = name
+        switchTo(.map)
+        mapState.show(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+            span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+        ))
+    }
+
+    private func planPlace(_ place: ExplorePlace) {
+        ask(chinese
+            ? zh("我想去\(place.title)，請幫我規劃一條順路的步行路線，沿途有甚麼值得一去的地方？")
+            : "Plan a walk to \(place.title), with good stops on the way.")
     }
 
     private func savedPins(selected: UUID?) -> [WTMap.MapPin] {
@@ -673,6 +736,7 @@ public struct RootTabView: View {
     }
 
     private func clearShortcut() {
+        mapPlace = nil
         activeShortcut = nil
         mapPins = []
         mapRoute = []
@@ -686,6 +750,7 @@ public struct RootTabView: View {
             clearShortcut()
             return
         }
+        mapPlace = nil
         searchTask?.cancel()
         searchGeneration += 1
         activeShortcut = nil
@@ -710,6 +775,7 @@ public struct RootTabView: View {
 
     private func showRoute(_ plan: Itinerary, id: UUID) {
         let routeChinese = RouteText.usesChinese(plan, localeChinese: chinese)
+        mapPlace = nil
         mapLayer = .routes
         mapRouteID = id
         mapRoute = plan.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
@@ -733,6 +799,7 @@ public struct RootTabView: View {
             clearShortcut()
             return
         }
+        mapPlace = nil
         mapLayer = nil
         mapRoute = []
         mapRouteID = nil
@@ -800,6 +867,7 @@ public struct RootTabView: View {
         let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
         let query = Self.placeQuery(typed)
+        mapPlace = nil
         exploreQuery = typed
         activeShortcut = nil
         mapLayer = nil

@@ -28,6 +28,7 @@ enum AppRoute: Hashable {
     case profile
     case communities
     case chatHistory
+    case guide(String)
 }
 
 /// Text handed to the AI tab from elsewhere (an event, a nearby place, a saved post).

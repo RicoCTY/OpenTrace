@@ -7,7 +7,7 @@ struct CommunitiesScreen: View {
     var savedRouteIDs: Set<UUID>
     var onOpenPlan: (Itinerary) -> Void
     var onSaveRoute: (Itinerary) -> Void
-    var onAsk: (String) -> Void
+    var onRemix: (Itinerary) -> Void
 
     @Environment(\.locale) private var locale
     @AppStorage("opentrace.communities.welcomed") private var welcomed = false
@@ -153,7 +153,6 @@ struct CommunitiesScreen: View {
                 author: guide.name,
                 handle: guide.handle,
                 tint: Color(hex: guide.tint),
-                verified: guide.verified,
                 time: chinese ? zh("\(post.hoursAgo)小時") : "\(post.hoursAgo)h",
                 community: CommunityContent.group(post.topic).name(chinese: chinese),
                 text: post.text(chinese: chinese),
@@ -169,11 +168,7 @@ struct CommunitiesScreen: View {
                     if liked.contains(post.id) { liked.remove(post.id) } else { liked.insert(post.id) }
                 },
                 onSave: { onSaveRoute(plan) },
-                onRemix: {
-                    onAsk(chinese
-                        ? zh("請幫我改編這條路線「\(plan.title)」：\(RouteText.routeLine(plan, chinese: true))。")
-                        : "Remix this route “\(plan.title)”: \(RouteText.routeLine(plan, chinese: false)). ")
-                }
+                onRemix: { onRemix(plan) }
             )
         }
     }

@@ -207,7 +207,6 @@ struct RoutePostRow: View {
     var author: String
     var handle: String
     var tint: Color?
-    var verified: Bool
     var time: String
     var community: String?
     var text: String
@@ -263,12 +262,6 @@ struct RoutePostRow: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
-            if verified {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.caption)
-                    .foregroundStyle(Theme.brand)
-                    .accessibilityLabel(chinese ? zh("認證導賞員") : "Verified guide")
-            }
             Text("@\(handle) · \(time)")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)

@@ -6,7 +6,6 @@ import WTDesignSystem
 import WTMap
 
 struct RouteMapScreen: View {
-    var plan: Itinerary
     var weatherText: String
     var isSaved: Bool
     var isShared: Bool
@@ -22,6 +21,9 @@ struct RouteMapScreen: View {
     @State private var detent = PanelDetent.half
     @State private var tab = 1
     @State private var focusedStop: String?
+    @State private var draft: Itinerary
+    @State private var editing: Bool
+    @State private var addingStop = false
     private let catalog = PlaceCatalog.shared
     private let startTime: Date
 
@@ -30,12 +32,14 @@ struct RouteMapScreen: View {
         weatherText: String = "",
         isSaved: Bool = true,
         isShared: Bool = false,
+        startsEditing: Bool = false,
         onClose: @escaping () -> Void,
         onAsk: @escaping (Itinerary) -> Void = { _ in },
         onSave: @escaping (Itinerary) -> Void = { _ in },
         onToggleShare: @escaping (Itinerary) -> Void = { _ in }
     ) {
-        self.plan = plan
+        _draft = State(initialValue: plan)
+        _editing = State(initialValue: startsEditing)
         self.weatherText = weatherText
         self.isSaved = isSaved
         self.isShared = isShared
@@ -63,6 +67,11 @@ struct RouteMapScreen: View {
                 HStack {
                     circleButton(symbol: "chevron.left", label: chinese ? zh("返回") : "Back", action: onClose)
                     Spacer()
+                    if !editing {
+                        circleButton(symbol: "pencil", label: chinese ? zh("編輯路線") : "Edit route") {
+                            startEditing()
+                        }
+                    }
                     ShareLink(item: RouteText.shareText(plan, chinese: chinese)) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.body.weight(.semibold))
@@ -88,9 +97,14 @@ struct RouteMapScreen: View {
             }
             .frame(height: sheetHeight)
 
-            actionBar
+            if editing { editBar } else { actionBar }
         }
         .background(Theme.background)
+        .sheet(isPresented: $addingStop) {
+            AddStopSheet(chinese: chinese, near: plan.stops.last, excluded: Set(plan.stops.map(\.id)), onPick: addStop)
+                .presentationDetents([.medium, .large])
+                .presentationCornerRadius(28)
+        }
         .onAppear {
             mapState.panelHeight = sheetHeight
             mapState.show(Self.region(fitting: coordinates))
@@ -109,6 +123,8 @@ struct RouteMapScreen: View {
     }
 
     // MARK: Layout
+
+    private var plan: Itinerary { draft }
 
     private var sheetHeight: CGFloat {
         switch detent {
@@ -162,6 +178,16 @@ struct RouteMapScreen: View {
             }
             .padding(.top, 4)
             .padding(.bottom, 4)
+
+            if editing {
+                Text(chinese ? zh("調整站點次序、移除或加入新站點，完成後會儲存到「我的路線」。") : "Reorder, remove or add stops. Done saves it to My Routes.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.brandSubtle, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.vertical, 8)
+            }
 
             XTopTabs(items: chinese ? [zh("概覽"), zh("站點")] : ["Overview", "Stops"], selection: $tab)
                 .padding(.horizontal, -16)
@@ -310,6 +336,10 @@ struct RouteMapScreen: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(chinese ? zh("在地圖上顯示這個站點") : "Shows this stop on the map")
 
+                if editing {
+                    editControls(index: index)
+                }
+
                 if index < plan.legs.count {
                     legRow(plan.legs[index])
                 }
@@ -374,6 +404,141 @@ struct RouteMapScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+
+    private var editBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                addingStop = true
+            } label: {
+                Label(chinese ? zh("加入站點") : "Add stop", systemImage: "plus")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 18)
+                    .frame(height: 48)
+                    .background(Theme.surfaceElevated, in: Capsule())
+                    .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+                    .softShadow()
+            }
+            .buttonStyle(XPress())
+            Spacer(minLength: 0)
+            Button {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                onSave(draft)
+                withAnimation(reduceMotion ? nil : Motion.spring) { editing = false }
+            } label: {
+                Label(chinese ? zh("完成") : "Done", systemImage: "checkmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.onInk)
+                    .padding(.horizontal, 22)
+                    .frame(height: 48)
+                    .background(Theme.ink, in: Capsule())
+                    .softShadow()
+            }
+            .buttonStyle(XPress())
+            .accessibilityHint(chinese ? zh("儲存到我的路線") : "Saves to My Routes")
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private func editControls(index: Int) -> some View {
+        HStack(spacing: 8) {
+            editButton("arrow.up", label: chinese ? zh("上移") : "Move up", disabled: index == 0) {
+                moveStop(from: index, to: index - 1)
+            }
+            editButton("arrow.down", label: chinese ? zh("下移") : "Move down", disabled: index == plan.stops.count - 1) {
+                moveStop(from: index, to: index + 1)
+            }
+            Spacer(minLength: 0)
+            Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                removeStop(at: index)
+            } label: {
+                Label(chinese ? zh("移除") : "Remove", systemImage: "trash")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.danger)
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .background(Theme.danger.opacity(0.1), in: Capsule())
+            }
+            .buttonStyle(XPress())
+            .disabled(plan.stops.count <= 1)
+            .opacity(plan.stops.count <= 1 ? 0.4 : 1)
+        }
+        .padding(.top, 2)
+    }
+
+    private func editButton(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 34, height: 34)
+                .background(Theme.fill, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(XPress())
+        .disabled(disabled)
+        .opacity(disabled ? 0.35 : 1)
+        .accessibilityLabel(label)
+    }
+
+    private func startEditing() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(reduceMotion ? nil : Motion.spring) {
+            editing = true
+            tab = 1
+            if detent == .peek { detent = .half }
+        }
+    }
+
+    private func moveStop(from: Int, to: Int) {
+        guard plan.stops.indices.contains(from), plan.stops.indices.contains(to) else { return }
+        withAnimation(reduceMotion ? nil : Motion.spring) {
+            draft.stops.swapAt(from, to)
+            draft.legs = CommunityContent.legs(for: draft.stops)
+        }
+        refit()
+    }
+
+    private func removeStop(at index: Int) {
+        guard plan.stops.count > 1, plan.stops.indices.contains(index) else { return }
+        withAnimation(reduceMotion ? nil : Motion.spring) {
+            if focusedStop == draft.stops[index].id { focusedStop = nil }
+            draft.stops.remove(at: index)
+            draft.legs = CommunityContent.legs(for: draft.stops)
+        }
+        refit()
+    }
+
+    private func addStop(_ place: CatalogPlace) {
+        addingStop = false
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(reduceMotion ? nil : Motion.spring) {
+            draft.stops.append(ItineraryStop(
+                id: place.id,
+                nameEn: place.nameEn,
+                nameZh: place.nameZh,
+                latitude: place.latitude,
+                longitude: place.longitude,
+                dwellMin: 40,
+                why: "",
+                tip: ""
+            ))
+            draft.legs = CommunityContent.legs(for: draft.stops)
+        }
+        refit()
+    }
+
+    private func refit() {
+        mapState.show(Self.region(fitting: coordinates))
+        cameraToken = mapState.focusToken
     }
 
     private var saveTitle: String {
@@ -472,6 +637,81 @@ struct RouteMapScreen: View {
                 longitudeDelta: max(0.02, (maxLon - minLon) * 1.6)
             )
         )
+    }
+}
+
+/// Catalog places to add to a route, closest to the route's last stop first.
+private struct AddStopSheet: View {
+    var chinese: Bool
+    var near: ItineraryStop?
+    var excluded: Set<String>
+    var onPick: (CatalogPlace) -> Void
+
+    @State private var query = ""
+
+    private var places: [(CatalogPlace, Double)] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return PlaceCatalog.shared
+            .filter { !excluded.contains($0.id) }
+            .filter { trimmed.isEmpty || $0.nameEn.lowercased().contains(trimmed) || zh($0.nameZh).contains(trimmed) || $0.nameZh.contains(trimmed) }
+            .map { place in
+                let meters = near.map {
+                    GeoMath.distanceMeters(fromLat: $0.latitude, fromLon: $0.longitude, toLat: place.latitude, toLon: place.longitude)
+                } ?? 0
+                return (place, meters)
+            }
+            .sorted { $0.1 < $1.1 }
+            .prefix(40)
+            .map { $0 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(chinese ? zh("加入站點") : "Add a stop")
+                .font(.title3.weight(.heavy))
+                .foregroundStyle(Theme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 20)
+            XSearchBar(text: $query, placeholder: chinese ? zh("搜尋地方") : "Search a place")
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(places, id: \.0.id) { place, meters in
+                        Button { onPick(place) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: CatalogCategory.symbol(place.category))
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(CatalogCategory.tint(place.category))
+                                    .frame(width: 40, height: 40)
+                                    .background(CatalogCategory.tint(place.category).opacity(0.12), in: Circle())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(chinese ? zh(place.nameZh) : place.nameEn)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                        .lineLimit(1)
+                                    Text(near == nil
+                                         ? CatalogCategory.title(place.category, chinese: chinese)
+                                         : "\(CatalogCategory.title(place.category, chinese: chinese)) · \(RouteText.distance(Int(meters), chinese: chinese))")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(Theme.brand)
+                            }
+                            .padding(10)
+                            .background(Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(XPress())
+                    }
+                }
+                .padding(.bottom, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.horizontal, 16)
+        .background(Theme.surfaceElevated)
     }
 }
 

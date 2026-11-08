@@ -15,6 +15,9 @@ public struct RootTabView: View {
     @State private var menuOpen = false
     @State private var menuDrag: CGFloat = 0
     @State private var menuDragArmed = false
+    /// Set while a sideways swipe is closing the drawer. The row stays under the finger, so the lift would otherwise open that feature.
+    @State private var suppressDrawerSelection = false
+    @State private var drawerSelectionBlock = 0
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
     @State private var session = SessionStore(client: AppServices.shared.client)
@@ -369,6 +372,7 @@ public struct RootTabView: View {
     }
 
     private func selectDrawer(_ item: DrawerItem) {
+        guard !suppressDrawerSelection else { return }
         closeMenu()
         switch item {
         case .profile: push(.profile)
@@ -466,6 +470,7 @@ public struct RootTabView: View {
                 if !menuDragArmed {
                     guard dx < -12, abs(dx) > abs(dy) * 1.2 else { return }
                     menuDragArmed = true
+                    suppressDrawerSelection = true
                 }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
@@ -474,7 +479,8 @@ public struct RootTabView: View {
             .onEnded { value in
                 let traveled = min(menuDrag, value.translation.width)
                 let predicted = value.predictedEndTranslation.width
-                let shouldClose = menuDragArmed && (traveled < -72 || predicted < -drawerWidth * 0.35)
+                let swiped = menuDragArmed
+                let shouldClose = swiped && (traveled < -72 || predicted < -drawerWidth * 0.35)
                 menuDragArmed = false
                 if shouldClose {
                     closeMenu()
@@ -482,6 +488,16 @@ public struct RootTabView: View {
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
                         menuDrag = 0
                     }
+                }
+                guard swiped else { return }
+                // The row's button action arrives with this touch-up, sometimes just after it.
+                suppressDrawerSelection = true
+                drawerSelectionBlock += 1
+                let token = drawerSelectionBlock
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard drawerSelectionBlock == token else { return }
+                    suppressDrawerSelection = false
                 }
             }
     }

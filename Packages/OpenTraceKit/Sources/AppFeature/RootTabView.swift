@@ -15,6 +15,7 @@ public struct RootTabView: View {
     @State private var menuOpen = false
     @State private var menuDrag: CGFloat = 0
     @State private var menuDragArmed = false
+    @State private var forYouVisible = true
     /// Set while a sideways swipe is closing the drawer. The row stays under the finger, so the lift would otherwise open that feature.
     @State private var suppressDrawerSelection = false
     @State private var drawerSelectionBlock = 0
@@ -150,13 +151,25 @@ public struct RootTabView: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
                 .geometryGroup()
-                .overlay { revealedFrost }
+                .overlay { revealedFrost(drawerWidth: drawerWidth) }
             }
             .offset(x: menuOffset(drawerWidth: drawerWidth))
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .simultaneousGesture(menuDismissDrag(drawerWidth: drawerWidth), isEnabled: menuOpen)
             .background(alignment: .leading) {
                 menuBackdrop(drawerWidth: drawerWidth, screenWidth: geo.size.width)
+            }
+            .overlay {
+                LeftEdgeMenuPan(isEnabled: canEdgeOpenMenu) { translation in
+                    trackEdgeOpen(drawerWidth: drawerWidth, translation: translation)
+                } onEnded: { translation, velocity, cancelled in
+                    finishEdgeOpen(
+                        drawerWidth: drawerWidth,
+                        translation: translation,
+                        velocity: velocity,
+                        cancelled: cancelled
+                    )
+                }
             }
         }
         .fullScreenCover(item: $presentedPlan) { plan in
@@ -208,6 +221,7 @@ public struct RootTabView: View {
                     onShowEvent: showEvent,
                     onOpenGuide: { push(.guide($0)) },
                     pagingEnabled: !menuOpen,
+                    onForYouVisible: { forYouVisible = $0 },
                     chrome: homeChrome
                 )
             }
@@ -396,7 +410,7 @@ public struct RootTabView: View {
             revealedScreenTint
                 .frame(width: screenWidth)
                 .offset(x: menuOffset(drawerWidth: drawerWidth) + drawerWidth)
-                .opacity(menuOpen ? 0.34 : 0)
+                .opacity(0.34 * menuReveal(drawerWidth: drawerWidth))
             Theme.surface
                 .frame(width: drawerWidth)
                 .offset(x: menuOffset(drawerWidth: drawerWidth))
@@ -405,9 +419,9 @@ public struct RootTabView: View {
         .ignoresSafeArea()
     }
 
-    private var revealedFrost: some View {
+    private func revealedFrost(drawerWidth: CGFloat) -> some View {
         revealedScreenTint
-            .opacity(menuOpen ? 0.34 : 0)
+            .opacity(0.34 * menuReveal(drawerWidth: drawerWidth))
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture(perform: closeMenu)
@@ -454,10 +468,57 @@ public struct RootTabView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
+    private var canEdgeOpenMenu: Bool {
+        !menuOpen && tab == .home && forYouVisible && (paths[.home] ?? []).isEmpty
+    }
+
+    /// 0 when the drawer is shut, 1 when it covers the page. Follows a finger drag in between.
+    private func menuReveal(drawerWidth: CGFloat) -> CGFloat {
+        guard drawerWidth > 0 else { return menuOpen ? 1 : 0 }
+        return min(1, max(0, (menuOffset(drawerWidth: drawerWidth) + drawerWidth) / drawerWidth))
+    }
+
     private func menuOffset(drawerWidth: CGFloat) -> CGFloat {
         let closed = -drawerWidth
-        guard menuOpen else { return closed }
+        guard menuOpen else { return min(0, closed + max(0, menuDrag)) }
         return min(0, menuDrag)
+    }
+
+    /// Rightward drag from the screen's left edge, only on For you. The page slides with the finger.
+    private func trackEdgeOpen(drawerWidth: CGFloat, translation: CGFloat) {
+        if !menuDragArmed {
+            menuDragArmed = true
+            dismissKeyboard()
+        }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            menuDrag = min(drawerWidth, max(0, translation))
+        }
+    }
+
+    private func finishEdgeOpen(drawerWidth: CGFloat, translation: CGFloat, velocity: CGFloat, cancelled: Bool) {
+        guard menuDragArmed else { return }
+        menuDragArmed = false
+        let openDrag = min(drawerWidth, max(0, translation))
+        let shouldOpen = !cancelled && (openDrag > 56 || velocity > 700)
+        guard shouldOpen else {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) { menuDrag = 0 }
+            return
+        }
+        // Match the finger's current offset, then animate the rest of the way open.
+        // menuDrag is measured from the closed edge while shut, and from the open edge once open.
+        let parked = -drawerWidth + openDrag
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            menuOpen = true
+            menuDrag = parked
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task { @MainActor in
+            withAnimation(menuOpenAnimation) { menuDrag = 0 }
+        }
     }
 
     /// Leftward swipe closes the open drawer. A mostly vertical drag still scrolls the list.

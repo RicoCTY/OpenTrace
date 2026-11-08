@@ -16,6 +16,8 @@ struct FeedScreen: View {
     var onOpenGuide: (UUID) -> Void
     /// Paging between the home tabs is switched off while the side menu is open.
     var pagingEnabled = true
+    /// True while For you is the selected home page, so a right swipe from the left edge can open the menu.
+    var onForYouVisible: (Bool) -> Void = { _ in }
     /// The home header and the bottom bar slide away while a feed scrolls down.
     let chrome: HomeChrome
 
@@ -46,6 +48,7 @@ struct FeedScreen: View {
                 whatsOnList.containerRelativeFrame(.horizontal).id(2)
             }
             .scrollTargetLayout()
+            .background(HorizontalBounceLock())
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $page)
@@ -74,7 +77,9 @@ struct FeedScreen: View {
             if page != index { withAnimation(.smooth(duration: 0.28)) { page = index } }
             chrome.reveal()
             if index == 1, nearbyState == .idle { Task { await loadNearby() } }
+            onForYouVisible(index == 0)
         }
+        .onAppear { onForYouVisible(tab == 0) }
         .onChange(of: pagingEnabled) { _, enabled in
             if !enabled { chrome.reveal() }
         }
@@ -884,4 +889,47 @@ struct FeedScreen: View {
         PlacePhoto.prefetch(nearby.map { ($0.place.id, $0.place.nameEn, $0.place.latitude, $0.place.longitude, $0.place.photo) })
     }
 
+}
+
+/// Stops the home pager stretching past For you on the left and What's on on the right.
+private struct HorizontalBounceLock: UIViewRepresentable {
+    func makeUIView(context: Context) -> BounceLockView { BounceLockView() }
+    func updateUIView(_ uiView: BounceLockView, context: Context) {
+        uiView.lock()
+    }
+}
+
+private final class BounceLockView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isAccessibilityElement = false
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        lock()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        lock()
+    }
+
+    func lock() {
+        var view: UIView? = superview
+        while let current = view {
+            if let scroll = current as? UIScrollView {
+                if scroll.bounces || scroll.alwaysBounceHorizontal {
+                    scroll.bounces = false
+                    scroll.alwaysBounceHorizontal = false
+                }
+                return
+            }
+            view = current.superview
+        }
+    }
 }

@@ -52,7 +52,7 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .target(name: "FeatureOnboarding", dependencies: featureDeps),
-        .target(name: "FeatureExplore", dependencies: featureDeps + ["WTMap", "WTLocation", "FeatureAmenities"]),
+        .target(name: "FeatureExplore", dependencies: featureDeps + ["WTMap", "WTLocation", "FeatureAmenities", "WTTransit"]),
         .target(name: "FeatureAmenities", dependencies: featureDeps + ["WTMap"]),
         .target(name: "FeatureProgress", dependencies: featureDeps + ["WTMap", "WTLocation"]),
         .target(name: "FeatureTogether", dependencies: featureDeps + ["WTMap"]),

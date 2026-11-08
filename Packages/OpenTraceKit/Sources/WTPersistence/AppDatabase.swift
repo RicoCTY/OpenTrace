@@ -148,6 +148,20 @@ public final class AppDatabase: Sendable {
         try db.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM visited_cells") ?? 0 }
     }
 
+    public func visitedCellHashes() throws -> [String] {
+        try db.read { db in
+            try String.fetchAll(db, sql: "SELECT cell FROM visited_cells")
+        }
+    }
+
+    public func districtsWithProgress() throws -> [AreaRecord] {
+        try areas().filter { $0.kind == "district" }.map { area in
+            var copy = area
+            copy.exploredCells = try exploredCount(areaID: area.id)
+            return copy
+        }
+    }
+
     public func exploredCount(areaID: String) throws -> Int {
         try db.read { db in
             try Int.fetchOne(db, sql: """

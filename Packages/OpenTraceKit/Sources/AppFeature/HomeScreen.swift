@@ -11,17 +11,18 @@ private enum VoicePhase: Equatable {
 }
 
 struct HomeScreen: View {
-    var resetID: Int = 0
+    var loadToken: Int = 0
+    var seed: ChatSeed = ChatSeed(id: UUID(), messages: [])
     var onOpenPlan: (Itinerary) -> Void
-    var onPlanCreated: (Itinerary) -> Void = { _ in }
+    var onConversationChange: (ChatRecord) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @State private var draft = ""
-    @State private var turns: [ChatTurn] = []
+    @State private var conversationID = UUID()
+    @State private var turns: [ChatMessage] = []
     @State private var planning = false
     @State private var catalog: [CatalogPlace] = []
-    @State private var requestID = 0
     @FocusState private var composerFocused: Bool
     @State private var keyboardUp = false
     @State private var promptsShown = true
@@ -108,14 +109,11 @@ struct HomeScreen: View {
         .task {
             if catalog.isEmpty { catalog = PlaceCatalog.load() }
         }
-        .onChange(of: resetID) { _, _ in
-            requestID += 1
-            draft = ""
-            turns = []
-            planning = false
-            composerFocused = false
-            discardVoice()
-            abandonLocate()
+        .onChange(of: loadToken, initial: true) { previous, token in
+            applySeed(resetActivity: previous != token)
+        }
+        .onChange(of: seed) { _, incoming in
+            adoptReply(incoming)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { cancelHold() }
@@ -153,6 +151,7 @@ struct HomeScreen: View {
             .padding(.bottom, 12)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .geometryGroup()
     }
 
     private func promptButton(_ prompt: HomePrompt) -> some View {
@@ -216,13 +215,14 @@ struct HomeScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Theme.background)
+            .geometryGroup()
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
             .onChange(of: turns.count) { _, _ in scroll(proxy) }
             .onChange(of: planning) { _, _ in scroll(proxy) }
         }
     }
 
-    private func turnView(_ turn: ChatTurn) -> some View {
+    private func turnView(_ turn: ChatMessage) -> some View {
         VStack(alignment: turn.role == .user ? .trailing : .leading, spacing: 10) {
             HStack {
                 if turn.role == .user { Spacer(minLength: 48) }
@@ -770,6 +770,26 @@ struct HomeScreen: View {
         locator.cancel()
     }
 
+    private func applySeed(resetActivity: Bool) {
+        conversationID = seed.id
+        turns = seed.messages
+        planning = false
+        guard resetActivity else { return }
+        draft = ""
+        composerFocused = false
+        discardVoice()
+        abandonLocate()
+    }
+
+    /// A reply can land after this screen was rebuilt. Keep it when it continues the open chat.
+    private func adoptReply(_ incoming: ChatSeed) {
+        guard incoming.id == conversationID, incoming.messages.count > turns.count else { return }
+        let known = incoming.messages.prefix(turns.count)
+        guard known.map(\.id) == turns.map(\.id) else { return }
+        turns = incoming.messages
+        planning = false
+    }
+
     private func send(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !planning else { return }
@@ -777,25 +797,42 @@ struct HomeScreen: View {
         voiceNote = nil
         draft = ""
         composerFocused = false
-        turns.append(ChatTurn(role: .user, text: text))
+        let chatID = conversationID
+        turns.append(ChatMessage(id: UUID(), role: .user, text: text))
+        commit(chatID, turns)
         planning = true
-        requestID += 1
-        let token = requestID
         let history = Self.apiHistory(turns)
         if catalog.isEmpty { catalog = PlaceCatalog.load() }
         let places = catalog
         let configuration = AppConfiguration.load()
         let chinese = asksInChinese || Self.containsChinese(text)
+        let snapshot = turns
         Task {
             let reply = await DeepSeekPlanner(
                 apiKey: configuration.deepSeekAPIKey,
                 model: configuration.deepSeekModel
             ).reply(history: history, catalog: places, chinese: chinese)
-            guard token == requestID else { return }
-            turns.append(ChatTurn(role: .assistant, text: reply.text, plan: reply.plan))
-            planning = false
-            if let plan = reply.plan { onPlanCreated(plan) }
+            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: reply.text, plan: reply.plan)]
+            if chatID == conversationID, turns.map(\.id) == snapshot.map(\.id) {
+                turns = updated
+                planning = false
+            }
+            commit(chatID, updated)
         }
+    }
+
+    private func commit(_ id: UUID, _ messages: [ChatMessage]) {
+        guard let title = ChatRecord.title(from: messages) else { return }
+        onConversationChange(
+            ChatRecord(
+                id: id,
+                title: title,
+                messages: messages,
+                pinned: false,
+                updatedAt: Date(),
+                createdAt: Date()
+            )
+        )
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
@@ -806,7 +843,7 @@ struct HomeScreen: View {
         }
     }
 
-    private static func apiHistory(_ turns: [ChatTurn]) -> [(role: String, text: String)] {
+    private static func apiHistory(_ turns: [ChatMessage]) -> [(role: String, text: String)] {
         turns.suffix(8).map { turn in
             var text = turn.text
             if let plan = turn.plan {
@@ -857,14 +894,6 @@ struct HomeScreen: View {
         default: chinese ? "步行" : "Walk"
         }
     }
-}
-
-private struct ChatTurn: Identifiable {
-    enum Role { case user, assistant }
-    let id = UUID()
-    var role: Role
-    var text: String
-    var plan: Itinerary?
 }
 
 private struct VoiceWaveform: View {

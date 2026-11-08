@@ -163,10 +163,12 @@ public struct TileGrid: View {
 public struct ShortcutCircle: View {
     let title: String
     let symbol: String
+    var selected: Bool
     var action: () -> Void
-    public init(_ title: String, symbol: String, action: @escaping () -> Void = {}) {
+    public init(_ title: String, symbol: String, selected: Bool = false, action: @escaping () -> Void = {}) {
         self.title = title
         self.symbol = symbol
+        self.selected = selected
         self.action = action
     }
     public var body: some View {
@@ -175,11 +177,16 @@ public struct ShortcutCircle: View {
                 Image(systemName: symbol)
                     .font(.title3)
                     .frame(width: 64, height: 64)
-                    .background(Theme.brandSubtle, in: Circle())
-                    .foregroundStyle(Theme.brandText)
-                Text(title).font(.caption).foregroundStyle(Theme.textPrimary).lineLimit(2).multilineTextAlignment(.center)
+                    .background(selected ? Theme.brand : Theme.brandSubtle, in: Circle())
+                    .foregroundStyle(selected ? Theme.onBrand : Theme.brandText)
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
             }
-            .frame(width: 76)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
     }
@@ -370,6 +377,12 @@ public struct BottomPanel<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .top)
         .background(Theme.surface)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+        .background(alignment: .bottom) {
+            Theme.surface
+                .frame(height: 80)
+                .offset(y: 80)
+                .allowsHitTesting(false)
+        }
         .shadow(color: Theme.cardShadow, radius: 18, y: -4)
         .gesture(DragGesture(minimumDistance: 12).onEnded { value in
             let next: PanelDetent = value.translation.height < -30 ? step(up: true) : step(up: false)

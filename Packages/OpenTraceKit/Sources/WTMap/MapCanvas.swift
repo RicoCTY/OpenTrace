@@ -1,5 +1,6 @@
 import MapKit
 import SwiftUI
+import UIKit
 import WTCore
 
 @Observable
@@ -48,21 +49,47 @@ public struct MapCanvas: UIViewRepresentable {
     @Binding var state: MapState
     var pins: [MapPin]
     var route: [CLLocationCoordinate2D]
+    var focusToken: Int
+    var bottomInset: CGFloat
+    var locateToken: Int
+    var showsFootprint: Bool
+    var footprintRevision: Int
     var onSelect: (String?) -> Void
+    var onBackgroundTap: @MainActor () -> Void
 
-    public init(state: Binding<MapState>, pins: [MapPin], route: [CLLocationCoordinate2D] = [], onSelect: @escaping (String?) -> Void = { _ in }) {
+    public init(
+        state: Binding<MapState>,
+        pins: [MapPin],
+        route: [CLLocationCoordinate2D] = [],
+        focusToken: Int = 0,
+        bottomInset: CGFloat = 88,
+        locateToken: Int = 0,
+        showsFootprint: Bool = false,
+        footprintRevision: Int = 0,
+        onSelect: @escaping (String?) -> Void = { _ in },
+        onBackgroundTap: @escaping @MainActor () -> Void = {}
+    ) {
         _state = state
         self.pins = pins
         self.route = route
+        self.focusToken = focusToken
+        self.bottomInset = bottomInset
+        self.locateToken = locateToken
+        self.showsFootprint = showsFootprint
+        self.footprintRevision = footprintRevision
         self.onSelect = onSelect
+        self.onBackgroundTap = onBackgroundTap
     }
 
-    public func makeCoordinator() -> MapCoordinator { MapCoordinator(state: state, onSelect: onSelect) }
+    public func makeCoordinator() -> MapCoordinator {
+        MapCoordinator(state: state, focusToken: focusToken, locateToken: locateToken, onSelect: onSelect, onBackgroundTap: onBackgroundTap)
+    }
 
     public func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
         map.delegate = context.coordinator
         map.showsUserLocation = true
+        map.showsCompass = false
         map.pointOfInterestFilter = .excludingAll
         let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         map.preferredConfiguration = config
@@ -73,27 +100,45 @@ public struct MapCanvas: UIViewRepresentable {
         map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: boundary)
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 200, maxCenterCoordinateDistance: 80_000)
         map.setRegion(state.region, animated: false)
-        map.layoutMargins = UIEdgeInsets(top: 80, left: 12, bottom: state.panelHeight, right: 12)
+        map.layoutMargins = UIEdgeInsets(top: 128, left: 12, bottom: bottomInset, right: 12)
         return map
     }
 
     public func updateUIView(_ map: MKMapView, context: Context) {
         context.coordinator.state = state
         context.coordinator.onSelect = onSelect
-        map.layoutMargins.bottom = state.panelHeight
-        if context.coordinator.appliedFocus != state.focusToken {
-            context.coordinator.appliedFocus = state.focusToken
-            map.setRegion(state.region, animated: true)
+        context.coordinator.onBackgroundTap = onBackgroundTap
+        map.layoutMargins = UIEdgeInsets(top: 128, left: 12, bottom: bottomInset, right: 12)
+        if context.coordinator.appliedLocate != locateToken {
+            context.coordinator.appliedLocate = locateToken
+            if locateToken > 0, !context.coordinator.recenter(map) {
+                context.coordinator.pendingLocate = true
+            }
+        }
+        if context.coordinator.appliedFocus != focusToken {
+            context.coordinator.appliedFocus = focusToken
+            focus(map, animated: true)
         }
         syncPins(on: map)
-        syncFog(on: map)
+        context.coordinator.syncFog(on: map, shows: showsFootprint, visited: state.visitedCells, revision: footprintRevision)
         syncRoute(on: map)
+    }
+
+    private func focus(_ map: MKMapView, animated: Bool) {
+        if route.count >= 2 {
+            var coordinates = route
+            let line = MKPolyline(coordinates: &coordinates, count: coordinates.count)
+            let padding = UIEdgeInsets(top: 96, left: 36, bottom: bottomInset, right: 36)
+            map.setVisibleMapRect(line.boundingMapRect, edgePadding: padding, animated: animated)
+        } else {
+            map.setRegion(state.region, animated: animated)
+        }
     }
 
     private func syncPins(on map: MKMapView) {
         let wanted = Dictionary(pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for annotation in map.annotations.compactMap({ $0 as? PinAnnotation }) {
-            guard let pin = wanted[annotation.pinID], annotation.symbol == pin.symbol, annotation.titleText == pin.title else {
+            guard let pin = wanted[annotation.pinID], annotation.symbol == pin.symbol, annotation.titleText == pin.title, annotation.selected == pin.selected else {
                 map.removeAnnotation(annotation)
                 continue
             }
@@ -101,15 +146,6 @@ public struct MapCanvas: UIViewRepresentable {
         let remaining = Set(map.annotations.compactMap { ($0 as? PinAnnotation)?.pinID })
         for pin in pins where !remaining.contains(pin.id) {
             map.addAnnotation(PinAnnotation(pin: pin))
-        }
-    }
-
-    private func syncFog(on map: MKMapView) {
-        if let fog = map.overlays.compactMap({ $0 as? FogOverlay }).first {
-            fog.visited = state.visitedCells
-            map.renderer(for: fog)?.setNeedsDisplay()
-        } else {
-            map.addOverlay(FogOverlay(visited: state.visitedCells), level: .aboveRoads)
         }
     }
 
@@ -158,12 +194,95 @@ final class PinAnnotation: NSObject, MKAnnotation {
 public final class MapCoordinator: NSObject, MKMapViewDelegate {
     var state: MapState
     var onSelect: (String?) -> Void
+    var onBackgroundTap: @MainActor () -> Void
     var appliedFocus: Int
+    var appliedLocate: Int
+    var pendingLocate = false
     private var regionWork: DispatchWorkItem?
-    init(state: MapState, onSelect: @escaping (String?) -> Void) {
+    private var appliedFootprint: Bool?
+    private var fogLink: CADisplayLink?
+    private var fogTicker: FogTicker?
+    private weak var fogMap: MKMapView?
+    private var fogFrom: CGFloat = 0
+    private var fogTo: CGFloat = 0
+    private var fogStart: CFTimeInterval = 0
+    init(state: MapState, focusToken: Int, locateToken: Int, onSelect: @escaping (String?) -> Void, onBackgroundTap: @escaping @MainActor () -> Void) {
         self.state = state
         self.onSelect = onSelect
-        appliedFocus = state.focusToken
+        self.onBackgroundTap = onBackgroundTap
+        appliedFocus = focusToken
+        appliedLocate = locateToken
+    }
+
+    func syncFog(on map: MKMapView, shows: Bool, visited: Set<String>, revision: Int) {
+        _ = revision
+        let fog = map.overlays.compactMap { $0 as? FogOverlay }.first
+        fog?.visited = visited
+        guard appliedFootprint != shows else {
+            if let fog { map.renderer(for: fog)?.setNeedsDisplay() }
+            return
+        }
+        appliedFootprint = shows
+        if shows {
+            let overlay = fog ?? {
+                let created = FogOverlay(visited: visited)
+                created.strength = 0
+                map.addOverlay(created, level: .aboveLabels)
+                return created
+            }()
+            animateFog(on: map, overlay: overlay, to: 1)
+        } else if let fog {
+            animateFog(on: map, overlay: fog, to: 0)
+        }
+    }
+
+    private func animateFog(on map: MKMapView, overlay: FogOverlay, to target: CGFloat) {
+        fogLink?.invalidate()
+        fogMap = map
+        if UIAccessibility.isReduceMotionEnabled {
+            overlay.strength = target
+            map.renderer(for: overlay)?.setNeedsDisplay()
+            if target == 0 { map.removeOverlay(overlay) }
+            return
+        }
+        fogFrom = overlay.strength
+        fogTo = target
+        fogStart = CACurrentMediaTime()
+        let ticker = FogTicker()
+        ticker.owner = self
+        fogTicker = ticker
+        let link = CADisplayLink(target: ticker, selector: #selector(FogTicker.tick))
+        ticker.link = link
+        link.add(to: .main, forMode: .common)
+        fogLink = link
+    }
+
+    fileprivate func stepFog() {
+        guard let map = fogMap else {
+            fogLink?.invalidate()
+            return
+        }
+        let raw = min(1, (CACurrentMediaTime() - fogStart) / 0.55)
+        let t = raw < 0.5 ? 4 * raw * raw * raw : 1 - pow(-2 * raw + 2, 3) / 2
+        let strength = fogFrom + (fogTo - fogFrom) * t
+        guard let fog = map.overlays.compactMap({ $0 as? FogOverlay }).first else {
+            fogLink?.invalidate()
+            return
+        }
+        fog.strength = strength
+        map.renderer(for: fog)?.setNeedsDisplay()
+        guard raw >= 1 else { return }
+        fogLink?.invalidate()
+        fogLink = nil
+        if fogTo == 0 { map.removeOverlay(fog) }
+    }
+
+    func recenter(_ map: MKMapView) -> Bool {
+        guard let fix = map.userLocation.location, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy < 20_000 else { return false }
+        let span = 0.018
+        let center = CLLocationCoordinate2D(latitude: fix.coordinate.latitude - span * 0.18, longitude: fix.coordinate.longitude)
+        map.setRegion(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)), animated: true)
+        return true
     }
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
         regionWork?.cancel()
@@ -173,12 +292,19 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
     public func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-        if annotation is MKUserLocation { return nil }
+        if annotation is MKUserLocation {
+            let view = mapView.dequeueReusableAnnotationView(withIdentifier: "user") ?? MKAnnotationView(annotation: annotation, reuseIdentifier: "user")
+            view.annotation = annotation
+            view.canShowCallout = false
+            view.image = MapMarkers.userLocation(traits: mapView.traitCollection)
+            view.centerOffset = .zero
+            return view
+        }
         if annotation is MKClusterAnnotation {
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: "cluster") as? MKMarkerAnnotationView
                 ?? MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: "cluster")
             view.annotation = annotation
-            view.markerTintColor = UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 1)
+            view.markerTintColor = MapMarkers.brand(mapView.traitCollection)
             view.glyphTintColor = .white
             return view
         }
@@ -188,20 +314,14 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         view.clusteringIdentifier = nil
         view.canShowCallout = true
         view.accessibilityLabel = pin.titleText
-        let circle = UIView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
-        circle.backgroundColor = pin.selected ? UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 1) : .white
-        circle.layer.cornerRadius = 16
-        circle.layer.borderWidth = 1.5
-        circle.layer.borderColor = UIColor.black.cgColor
-        let image = UIImage(systemName: pin.symbol)?.withTintColor(pin.selected ? .white : UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 1), renderingMode: .alwaysOriginal)
-        let icon = UIImageView(image: image)
-        icon.frame = CGRect(x: 6, y: 6, width: 20, height: 20)
-        circle.subviews.forEach { $0.removeFromSuperview() }
-        circle.addSubview(icon)
-        view.frame = circle.frame
         view.subviews.forEach { $0.removeFromSuperview() }
-        view.addSubview(circle)
+        view.image = MapMarkers.pin(symbol: pin.symbol, selected: pin.selected, traits: mapView.traitCollection)
+        view.centerOffset = .zero
         return view
+    }
+    public func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
+        guard pendingLocate else { return }
+        if recenter(mapView) { pendingLocate = false }
     }
     public func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
         if let pin = view.annotation as? PinAnnotation { onSelect(pin.pinID) }
@@ -222,9 +342,82 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
     }
 }
 
+private enum MapMarkers {
+    static func brand(_ traits: UITraitCollection) -> UIColor {
+        UIColor(red: 47.0 / 255, green: 111.0 / 255, blue: 237.0 / 255, alpha: 1).resolvedColor(with: traits)
+    }
+
+    static func pin(symbol: String, selected: Bool, traits: UITraitCollection) -> UIImage {
+        let brand = brand(traits)
+        let fill = selected ? brand : UIColor.white.resolvedColor(with: traits)
+        let glyph = selected ? UIColor.white : brand
+        return circle(diameter: 36, fill: fill, glyph: glyph, symbol: symbol, traits: traits)
+    }
+
+    static func userLocation(traits: UITraitCollection) -> UIImage {
+        let brand = brand(traits)
+        let diameter: CGFloat = 28
+        let padding: CGFloat = 8
+        let size = CGSize(width: diameter + padding * 2, height: diameter + padding * 2)
+        let format = UIGraphicsImageRendererFormat(for: traits)
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let outer = CGRect(x: padding, y: padding, width: diameter, height: diameter)
+            brand.withAlphaComponent(0.22).setFill()
+            UIBezierPath(ovalIn: outer).fill()
+            let inner = outer.insetBy(dx: 7, dy: 7)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: inner.insetBy(dx: -1.5, dy: -1.5)).fill()
+            brand.setFill()
+            UIBezierPath(ovalIn: inner).fill()
+        }
+    }
+
+    private static func circle(diameter: CGFloat, fill: UIColor, glyph: UIColor, symbol: String, traits: UITraitCollection) -> UIImage {
+        let padding: CGFloat = 8
+        let size = CGSize(width: diameter + padding * 2, height: diameter + padding * 2)
+        let format = UIGraphicsImageRendererFormat(for: traits)
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let rect = CGRect(x: padding, y: padding, width: diameter, height: diameter)
+            let shadow = UIColor(red: 27.0 / 255, green: 58.0 / 255, blue: 107.0 / 255, alpha: 0.22)
+            context.cgContext.setShadow(offset: CGSize(width: 0, height: 3), blur: 8, color: shadow.cgColor)
+            fill.setFill()
+            UIBezierPath(ovalIn: rect).fill()
+            context.cgContext.setShadow(offset: .zero, blur: 0)
+            let iconSide = diameter * 0.46
+            let iconRect = CGRect(
+                x: padding + (diameter - iconSide) / 2,
+                y: padding + (diameter - iconSide) / 2,
+                width: iconSide,
+                height: iconSide
+            )
+            let icon = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSide, weight: .semibold))?
+                .withTintColor(glyph, renderingMode: .alwaysOriginal)
+            icon?.draw(in: iconRect)
+        }
+    }
+}
+
+final class FogTicker: NSObject {
+    weak var owner: MapCoordinator?
+    weak var link: CADisplayLink?
+    @objc func tick() {
+        guard let owner else {
+            link?.invalidate()
+            return
+        }
+        owner.stepFog()
+    }
+}
+
 final class FogOverlay: NSObject, MKOverlay {
     var visited: Set<String>
-    init(visited: Set<String>) { self.visited = visited }
+    var strength: CGFloat
+    init(visited: Set<String>, strength: CGFloat = 0) {
+        self.visited = visited
+        self.strength = strength
+    }
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: 22.33, longitude: 114.16) }
     var boundingMapRect: MKMapRect { MKMapRect.world }
 }
@@ -232,9 +425,9 @@ final class FogOverlay: NSObject, MKOverlay {
 final class FogOverlayRenderer: MKOverlayRenderer {
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         guard let fog = overlay as? FogOverlay else { return }
-        let cellPoints = 150.0 * Double(zoomScale)
-        if cellPoints < 3 { return }
-        context.setFillColor(UIColor(white: 0.45, alpha: 0.45).cgColor)
+        let alpha = 0.62 * fog.strength
+        guard alpha > 0.001, zoomScale > 0 else { return }
+        context.setFillColor(UIColor(white: 0.12, alpha: alpha).cgColor)
         context.fill(rect(for: mapRect))
         context.setBlendMode(.clear)
         for hash in fog.visited {
@@ -246,8 +439,6 @@ final class FogOverlayRenderer: MKOverlayRenderer {
             context.fill(rect(for: cell))
         }
         context.setBlendMode(.normal)
-        context.setStrokeColor(UIColor(red: 0.10, green: 0.36, blue: 1, alpha: 0.9).cgColor)
-        context.setLineWidth(1 / zoomScale)
     }
 }
 

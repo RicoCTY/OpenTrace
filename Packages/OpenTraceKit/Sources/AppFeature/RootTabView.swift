@@ -650,6 +650,7 @@ public struct RootTabView: View {
             category: CatalogCategory.title(place.category, chinese: chinese),
             symbol: CatalogCategory.symbol(place.category),
             details: details,
+            photoName: place.nameEn,
             latitude: place.latitude,
             longitude: place.longitude
         )

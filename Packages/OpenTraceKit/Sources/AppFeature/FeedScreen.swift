@@ -26,6 +26,8 @@ struct FeedScreen: View {
     @State private var nearbyState = NearbyState.idle
     @State private var nearbyFilter: String?
     @State private var locator = OneShotLocation()
+    @State private var whatsOn: [WhatsOnItem] = WhatsOnItem.highlights(catalog: PlaceCatalog.shared)
+    @State private var whatsOnLive = false
 
     private var chinese: Bool { locale.prefersChinese }
 
@@ -53,6 +55,14 @@ struct FeedScreen: View {
         .onChange(of: tab) { _, index in
             if index == 1, nearbyState == .idle { Task { await loadNearby() } }
         }
+        .task { await loadWhatsOn() }
+    }
+
+    private func loadWhatsOn() async {
+        let live = await CityEvents.today()
+        guard !live.isEmpty else { return }
+        whatsOn = live
+        whatsOnLive = true
     }
 
     // MARK: Header
@@ -124,36 +134,72 @@ struct FeedScreen: View {
     }
 
     private var whatsOnModule: some View {
-        let items = Array(CommunityContent.whatsOn.prefix(3))
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(chinese ? zh("今日好去處") : "What's on today")
-                .font(.headline)
-                .foregroundStyle(Theme.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 2)
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                whatsOnRow(item)
-                if index < items.count - 1 {
-                    Hairline().padding(.leading, 16)
+        VStack(alignment: .leading, spacing: 6) {
+            HomeSectionHeader(
+                title: chinese ? zh("今日好去處") : "What's on today",
+                actionTitle: chinese ? zh("全部") : "See all",
+                action: { withAnimation(.smooth(duration: 0.28)) { tab = 2 } }
+            )
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(whatsOn.prefix(8)) { item in
+                        whatsOnCard(item)
+                    }
                 }
+                .padding(.horizontal, 16)
+                .scrollTargetLayout()
             }
-            Hairline()
-            Button {
-                withAnimation(.smooth(duration: 0.28)) { tab = 2 }
-            } label: {
-                Text(chinese ? zh("顯示更多") : "Show more")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.brandText)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled()
+            .padding(.horizontal, -16)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: HomeShape.card, style: .continuous))
-        .homeCardShadow()
+        .padding(.vertical, 4)
+    }
+
+    private func whatsOnCard(_ item: WhatsOnItem) -> some View {
+        let shape = RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous)
+        return Button { askAbout(item) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                PlacePhoto(id: item.id, name: item.photoName, latitude: item.latitude, longitude: item.longitude, symbol: item.symbol)
+                    .frame(height: 140)
+                    .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.category(chinese: chinese))
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(item.title(chinese: chinese))
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2, reservesSpace: true)
+                    whereAndWhen(item)
+                        .font(.caption)
+                        .padding(.top, 2)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: 248)
+            .background(Theme.surfaceElevated)
+            .clipShape(shape)
+            .homeCardShadow()
+            .contentShape(shape)
+        }
+        .buttonStyle(XPress())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(chinese ? zh("請 AI 規劃一條包括此處的路線") : "Asks the AI for a route that includes this")
+    }
+
+    /// Venue and time on their own lines, each with an icon, so no separators are needed.
+    private func whereAndWhen(_ item: WhatsOnItem) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(item.venue(chinese: chinese), systemImage: "mappin.and.ellipse")
+            Label(item.when(chinese: chinese), systemImage: "clock")
+        }
+        .labelStyle(CompactLabel())
+        .foregroundStyle(Theme.textSecondary)
+        .lineLimit(1)
     }
 
     private var guidesModule: some View {
@@ -259,9 +305,18 @@ struct FeedScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 4)
-                ForEach(CommunityContent.whatsOn) { item in
+                ForEach(whatsOn) { item in
                     whatsOnRow(item)
                     Hairline()
+                }
+                if whatsOnLive {
+                    Text(chinese
+                         ? zh("節目資料來自康樂及文化事務署「文化節目」開放數據（資料一線通）。")
+                         : "Programmes from the LCSD Cultural Programmes open data on DATA.GOV.HK.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
                 }
                 Color.clear.frame(height: 24)
             }
@@ -276,13 +331,12 @@ struct FeedScreen: View {
         return formatter.string(from: Date())
     }
 
-    /// X "What's happening" style: small category line, bold title, where and when, thumbnail on the right.
-    private func whatsOnRow(_ item: WhatsOn) -> some View {
-        let place = catalog.first { $0.id == item.placeID }
-        return Button { askAbout(item) } label: {
+    /// X "What's happening" style: small category line, bold title, where and when, venue photo on the right.
+    private func whatsOnRow(_ item: WhatsOnItem) -> some View {
+        Button { askAbout(item) } label: {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.topic.title(chinese: chinese))
+                    Text(item.category(chinese: chinese))
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                     Text(item.title(chinese: chinese))
@@ -290,23 +344,15 @@ struct FeedScreen: View {
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 12) {
-                        Label(item.area(chinese: chinese), systemImage: "mappin")
-                        Label(item.when(chinese: chinese), systemImage: "clock")
-                    }
-                    .labelStyle(CompactLabel())
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                    .padding(.top, 1)
+                    whereAndWhen(item)
+                        .font(.footnote)
+                        .padding(.top, 2)
                 }
                 Spacer(minLength: 8)
-                if let place {
-                    PlacePhoto(id: place.id, latitude: place.latitude, longitude: place.longitude, symbol: item.topic.symbol)
-                        .frame(width: 76, height: 76)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.separator, lineWidth: 1))
-                }
+                PlacePhoto(id: item.id, name: item.photoName, latitude: item.latitude, longitude: item.longitude, symbol: item.symbol, showsCredit: false)
+                    .frame(width: 76, height: 76)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.separator, lineWidth: 1))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -317,17 +363,11 @@ struct FeedScreen: View {
         .accessibilityHint(chinese ? zh("請 AI 規劃一條包括此處的路線") : "Asks the AI for a route that includes this")
     }
 
-    private func askAbout(_ item: WhatsOn) {
+    private func askAbout(_ item: WhatsOnItem) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        let place = catalog.first { $0.id == item.placeID }
-        onAsk(whatsOnPrompt(item, place: place))
-    }
-
-    private func whatsOnPrompt(_ item: WhatsOn, place: CatalogPlace?) -> String {
-        let name = place.map { chinese ? zh($0.nameZh) : $0.nameEn } ?? item.title(chinese: chinese)
-        return chinese
-            ? zh("我想去\(item.title(chinese: true))（\(name)，\(item.area(chinese: true))，\(item.when(chinese: true))），請幫我規劃一條順路的路線。")
-            : "I want to catch \(item.title(chinese: false)) at \(name), \(item.area(chinese: false)) (\(item.when(chinese: false))). Plan a route around it."
+        onAsk(chinese
+            ? zh("我想去\(item.venue(chinese: true))看「\(item.title(chinese: true))」（\(item.when(chinese: true))），請幫我規劃一條順路的路線。")
+            : "I want to catch “\(item.title(chinese: false))” at \(item.venue(chinese: false)) (\(item.when(chinese: false))). Plan a route around it.")
     }
 
     // MARK: Nearby
@@ -377,11 +417,6 @@ struct FeedScreen: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                if !places.isEmpty {
-                    LandsDCredit(style: .full, onImage: false)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 20)
-                }
                 Color.clear.frame(height: 24)
             }
         }
@@ -477,7 +512,7 @@ struct FeedScreen: View {
     private func nearbyHero(_ item: NearbyPlace) -> some View {
         Button { showOnMap(item) } label: {
             VStack(alignment: .leading, spacing: 10) {
-                AerialPhoto(id: item.place.id, latitude: item.place.latitude, longitude: item.place.longitude, credit: .full)
+                PlacePhoto(id: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude, symbol: CatalogCategory.symbol(item.place.category))
                     .frame(height: 210)
                     .frame(maxWidth: .infinity)
                     .clipShape(photoFrame(radius: 16))
@@ -513,7 +548,7 @@ struct FeedScreen: View {
     private func nearbyTile(_ item: NearbyPlace) -> some View {
         Button { showOnMap(item) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                AerialPhoto(id: item.place.id, latitude: item.place.latitude, longitude: item.place.longitude)
+                PlacePhoto(id: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude, symbol: CatalogCategory.symbol(item.place.category))
                     .frame(height: 124)
                     .frame(maxWidth: .infinity)
                     .clipShape(photoFrame(radius: 14))

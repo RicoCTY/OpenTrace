@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import WTDesignSystem
-import WTMap
 import WTCore
 
 struct AppSettingsScreen: View {
@@ -290,8 +289,8 @@ struct AboutScreen: View {
                 Hairline()
                 info(chinese ? zh("AI 路線") : "AI routes", chinese ? zh("使用 DeepSeek 從精選香港地點中挑選站點。") : "Planned with DeepSeek from a curated list of Hong Kong places.")
                 info(chinese ? zh("天氣及警告") : "Weather and warnings", chinese ? zh("香港天文台開放數據。") : "Hong Kong Observatory open data.")
-                info(chinese ? zh("地圖及附近設施") : "Maps and amenities", chinese ? zh("Apple 地圖；廁所、商場及公園資料來自 Apple 地圖搜尋；「今日好去處」的街景相片來自 Apple 地圖「四處看看」。") : "Apple Maps. Toilets, malls and parks come from Apple Maps search. Street photos in What's on come from Apple Maps Look Around.")
-                landsDSource
+                info(chinese ? zh("地圖及附近設施") : "Maps and amenities", chinese ? zh("Apple 地圖；廁所、商場及公園資料來自 Apple 地圖搜尋。") : "Apple Maps. Toilets, malls and parks come from Apple Maps search.")
+                sources
                 info(chinese ? zh("主頁路線") : "Home routes", chinese ? zh("目前為示範路線，正式分享將於開放登入後推出。") : "Sample routes for now. Live sharing arrives with sign-in.")
             }
         }
@@ -305,22 +304,34 @@ struct AboutScreen: View {
         return chinese ? zh("版本 \(short)（\(build)）") : "Version \(short) (\(build))"
     }
 
-    private var landsDSource: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(chinese ? zh("附近地點的航空照片") : "Aerial photos of nearby places")
-                .font(.body.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-            LandsDCredit(style: .full, onImage: false)
-            Text(chinese
-                 ? zh("來源：地政總署地圖 API（影像地圖），經空間數據共享平台及資料一線通（DATA.GOV.HK）開放提供。地圖資料的版權屬香港特別行政區政府所有。政府不保證該等資料準確或完整，亦不就使用該等資料引致的任何損失負責。")
-                 : "Source: Lands Department Map API (Imagery Map), open data via the Common Spatial Data Infrastructure and DATA.GOV.HK. The map information is protected by copyright owned by the Government of the Hong Kong SAR. No warranty is given to its accuracy or completeness, and the Government is not responsible for any loss arising from its use.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Link(chinese ? zh("查看地政總署地圖 API 條款") : "Lands Department Map API terms",
-                 destination: URL(string: "https://portal.csdi.gov.hk/csdi-webpage/apidoc/ImageryMapAPI")!)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.brandText)
+    private var sources: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            source(
+                chinese ? zh("今日好去處") : "What's on",
+                chinese
+                    ? zh("節目資料來自康樂及文化事務署「文化節目」開放數據，經資料一線通（DATA.GOV.HK）提供，每日更新。")
+                    : "Programmes come from the Leisure and Cultural Services Department's Cultural Programmes open data on DATA.GOV.HK, updated daily.",
+                link: (chinese ? zh("查看資料集") : "View the dataset", "https://data.gov.hk/en-data/dataset/hk-lcsd-event-event-cultural")
+            )
+            source(
+                chinese ? zh("地點相片") : "Place photos",
+                chinese
+                    ? zh("地點及場地相片來自維基共享資源（Wikimedia Commons），只採用自由授權的相片，並在相片上註明作者及授權。如找不到，則使用 Apple 地圖「四處看看」的街景。")
+                    : "Photos of places and venues come from Wikimedia Commons. Only freely licensed photos are used, and each shows its author and licence. Where there is none, the street view comes from Apple Maps Look Around.",
+                link: (chinese ? zh("關於維基共享資源授權") : "About Wikimedia Commons licences", "https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia")
+            )
+        }
+    }
+
+    private func source(_ title: String, _ detail: String, link: (String, String)) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.body.weight(.bold)).foregroundStyle(Theme.textPrimary)
+            Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+            if let url = URL(string: link.1) {
+                Link(link.0, destination: url)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.brandText)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)

@@ -41,15 +41,18 @@ public struct ExplorePlace: Identifiable, Equatable, Sendable {
     public var category: String
     public var symbol: String
     public var details: [Detail]
+    /// English name used to find a photo of the place.
+    public var photoName: String
     public var latitude: Double
     public var longitude: Double
 
-    public init(id: String, title: String, category: String, symbol: String, details: [Detail] = [], latitude: Double, longitude: Double) {
+    public init(id: String, title: String, category: String, symbol: String, details: [Detail] = [], photoName: String, latitude: Double, longitude: Double) {
         self.id = id
         self.title = title
         self.category = category
         self.symbol = symbol
         self.details = details
+        self.photoName = photoName
         self.latitude = latitude
         self.longitude = longitude
     }
@@ -449,7 +452,7 @@ public struct ExploreView: View {
 
     private func placeDetail(_ place: ExplorePlace) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            PlacePhoto(id: place.id, latitude: place.latitude, longitude: place.longitude, symbol: place.symbol)
+            PlacePhoto(id: place.id, name: place.photoName, latitude: place.latitude, longitude: place.longitude, symbol: place.symbol)
                 .frame(height: 132)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

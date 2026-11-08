@@ -75,9 +75,8 @@ public struct CapsuleSearchField: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 52)
-        .background(Theme.surfaceElevated, in: Capsule())
-        .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+        .frame(minHeight: 44)
+        .background(Theme.fill, in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { onTap?() }
         .accessibilityElement(children: .combine)
@@ -95,15 +94,7 @@ public struct ChipBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(items, id: \.self) { item in
-                    let selected = item == selection
-                    Button(item) { selection = item }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
-                        .background(selected ? Theme.brand : Theme.surface, in: Capsule())
-                        .overlay(Capsule().stroke(selected ? Color.clear : Theme.separator, lineWidth: 1))
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    XChip(item, selected: item == selection) { selection = item }
                 }
             }
             .padding(.horizontal, 2)
@@ -300,13 +291,13 @@ public struct PrimaryButton: View {
     public var body: some View {
         Button(action: action) {
             Group {
-                if isLoading { ProgressView().tint(Theme.onBrand) }
+                if isLoading { ProgressView().tint(Theme.onInk) }
                 else { Text(title).font(.headline) }
             }
             .frame(maxWidth: .infinity)
             .frame(height: Theme.buttonHeight)
-            .foregroundStyle(Theme.onBrand)
-            .background(Theme.brand, in: Capsule())
+            .foregroundStyle(Theme.onInk)
+            .background(Theme.ink, in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(isLoading)

@@ -4,6 +4,7 @@ import SwiftUI
 import WTDesignSystem
 import WTMap
 import WTTransit
+import WTCore
 
 struct MTRPlanner: View {
     var chinese: Bool
@@ -37,7 +38,7 @@ struct MTRPlanner: View {
                         .background(Theme.surface, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(chinese ? "對調起點和終點" : "Swap start and destination")
+                .accessibilityLabel(chinese ? zh("對調起點和終點") : "Swap start and destination")
             }
             .padding(12)
             .background(Theme.background, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -48,7 +49,7 @@ struct MTRPlanner: View {
                         Button {
                             use(pin: selectedPin, asOrigin: true)
                         } label: {
-                            Text(chinese ? "以\(selectedPin.title)作為起點" : "Use \(selectedPin.title) as the start")
+                            Text(chinese ? zh("以\(selectedPin.title)作為起點") : "Use \(selectedPin.title) as the start")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Theme.brandText)
                         }
@@ -58,7 +59,7 @@ struct MTRPlanner: View {
                         Button {
                             use(pin: selectedPin, asOrigin: false)
                         } label: {
-                            Text(chinese ? "以\(selectedPin.title)作為終點" : "Use \(selectedPin.title) as the destination")
+                            Text(chinese ? zh("以\(selectedPin.title)作為終點") : "Use \(selectedPin.title) as the destination")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Theme.brandText)
                         }
@@ -70,7 +71,7 @@ struct MTRPlanner: View {
             if busy {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(chinese ? "正在計算最快路線…" : "Finding the fastest route…")
+                    Text(chinese ? zh("正在計算最快路線…") : "Finding the fastest route…")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -99,7 +100,7 @@ struct MTRPlanner: View {
     private var fromRow: some View {
         HStack(spacing: 10) {
             Circle().fill(Theme.textPrimary).frame(width: 8, height: 8)
-            TextField(chinese ? "輸入起點" : "Starting point", text: $fromQuery)
+            TextField(chinese ? zh("輸入起點") : "Starting point", text: $fromQuery)
                 .font(.body)
                 .foregroundStyle(Theme.textPrimary)
                 .focused($fromFocused)
@@ -114,7 +115,7 @@ struct MTRPlanner: View {
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(chinese ? "使用我的位置" : "Use my location")
+            .accessibilityLabel(chinese ? zh("使用我的位置") : "Use my location")
         }
         .frame(height: 40)
         .accessibilityElement(children: .contain)
@@ -123,7 +124,7 @@ struct MTRPlanner: View {
     private var toRow: some View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 1).fill(Theme.brand).frame(width: 8, height: 8)
-            TextField(chinese ? "輸入終點" : "Destination", text: $toQuery)
+            TextField(chinese ? zh("輸入終點") : "Destination", text: $toQuery)
                 .font(.body)
                 .foregroundStyle(Theme.textPrimary)
                 .focused($toFocused)
@@ -136,7 +137,7 @@ struct MTRPlanner: View {
     private func journeyCard(_ journey: MTRJourney) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(chinese ? "\(journey.minutes) 分鐘" : "\(journey.minutes) min")
+                Text(chinese ? zh("\(journey.minutes) 分鐘") : "\(journey.minutes) min")
                     .font(.title3.bold())
                     .foregroundStyle(Theme.textPrimary)
                     .monospacedDigit()
@@ -148,19 +149,19 @@ struct MTRPlanner: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
             if journey.rides.isEmpty {
-                Text(chinese ? "兩個地點最近的車站都是\(name(journey.origin))站，步行即可。" : "Both places are nearest \(name(journey.origin)). Just walk.")
+                Text(chinese ? zh("兩個地點最近的車站都是\(name(journey.origin))站，步行即可。") : "Both places are nearest \(name(journey.origin)). Just walk.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if journey.accessMinutes > 0 {
-                walkLine(chinese ? "步行 \(journey.accessMinutes) 分鐘前往\(name(journey.origin))站" : "Walk \(journey.accessMinutes) min to \(name(journey.origin))")
+                walkLine(chinese ? zh("步行 \(journey.accessMinutes) 分鐘前往\(name(journey.origin))站") : "Walk \(journey.accessMinutes) min to \(name(journey.origin))")
             }
             ForEach(journey.rides) { ride in
                 rideRow(ride)
             }
             if journey.egressMinutes > 0 {
-                walkLine(chinese ? "步行 \(journey.egressMinutes) 分鐘前往目的地" : "Walk \(journey.egressMinutes) min to the destination")
+                walkLine(chinese ? zh("步行 \(journey.egressMinutes) 分鐘前往目的地") : "Walk \(journey.egressMinutes) min to the destination")
             }
         }
         .padding(14)
@@ -174,13 +175,13 @@ struct MTRPlanner: View {
                 .fill(Color(hex: UInt32(ride.line.colorHex, radix: 16) ?? 0x2F6FED))
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 2) {
-                Text(chinese ? ride.line.nameZh : ride.line.nameEn)
+                Text(chinese ? zh(ride.line.nameZh) : ride.line.nameEn)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.textSecondary)
                 Text("\(name(ride.from)) → \(name(ride.to))")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
-                Text(chinese ? "\(ride.stops) 個站 · \(ride.minutes) 分鐘" : "\(ride.stops) stops · \(ride.minutes) min")
+                Text(chinese ? zh("\(ride.stops) 個站 · \(ride.minutes) 分鐘") : "\(ride.stops) stops · \(ride.minutes) min")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
@@ -196,27 +197,27 @@ struct MTRPlanner: View {
     }
 
     private func endpointLine(_ journey: MTRJourney) -> String {
-        chinese ? "\(name(journey.origin)) 站 → \(name(journey.destination)) 站" : "\(name(journey.origin)) → \(name(journey.destination))"
+        chinese ? zh("\(name(journey.origin)) 站 → \(name(journey.destination)) 站") : "\(name(journey.origin)) → \(name(journey.destination))"
     }
 
     private func transferText(_ count: Int) -> String {
-        if count == 0 { return chinese ? "無需轉車" : "No transfer" }
-        return chinese ? "轉乘 \(count) 次" : "\(count) transfer\(count == 1 ? "" : "s")"
+        if count == 0 { return chinese ? zh("無需轉車") : "No transfer" }
+        return chinese ? zh("轉乘 \(count) 次") : "\(count) transfer\(count == 1 ? "" : "s")"
     }
 
     private func name(_ station: MTRStation) -> String {
-        chinese ? station.nameZh : station.nameEn
+        chinese ? zh(station.nameZh) : station.nameEn
     }
 
     private func useMyLocation() async {
         busy = true
         defer { busy = false }
         guard let location = await locator.locate() else {
-            notice = chinese ? "未能取得你的位置" : "Couldn't find your location"
+            notice = chinese ? zh("未能取得你的位置") : "Couldn't find your location"
             return
         }
         fromCoord = location.coordinate
-        fromName = chinese ? "我的位置" : "My location"
+        fromName = chinese ? zh("我的位置") : "My location"
         fromQuery = fromName
         notice = ""
         recalculate()
@@ -228,13 +229,13 @@ struct MTRPlanner: View {
         busy = true
         defer { busy = false }
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = typed.contains("Hong Kong") || typed.contains("香港") ? typed : "\(typed), Hong Kong"
+        request.naturalLanguageQuery = typed.contains("Hong Kong") || typed.contains(zh("香港")) ? typed : "\(typed), Hong Kong"
         request.region = MapState.hongKong
         request.resultTypes = [.pointOfInterest, .address]
         do {
             let response = try await MKLocalSearch(request: request).start()
             guard let item = response.mapItems.first else {
-                notice = chinese ? (asOrigin ? "找不到起點" : "找不到終點") : (asOrigin ? "Starting point not found" : "Destination not found")
+                notice = chinese ? (asOrigin ? zh("找不到起點") : zh("找不到終點")) : (asOrigin ? "Starting point not found" : "Destination not found")
                 return
             }
             let name = item.name ?? typed
@@ -250,7 +251,7 @@ struct MTRPlanner: View {
             notice = ""
             recalculate()
         } catch {
-            notice = chinese ? (asOrigin ? "找不到起點" : "找不到終點") : (asOrigin ? "Starting point not found" : "Destination not found")
+            notice = chinese ? (asOrigin ? zh("找不到起點") : zh("找不到終點")) : (asOrigin ? "Starting point not found" : "Destination not found")
         }
     }
 
@@ -286,7 +287,7 @@ struct MTRPlanner: View {
         }
         journey = MTRRouter.journey(from: fromCoord, to: toCoord)
         if journey == nil {
-            notice = chinese ? "找不到地鐵路線" : "No MTR route"
+            notice = chinese ? zh("找不到地鐵路線") : "No MTR route"
         }
     }
 }

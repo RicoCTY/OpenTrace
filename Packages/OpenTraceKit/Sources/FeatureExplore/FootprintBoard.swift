@@ -12,6 +12,13 @@ struct DistrictMark: Identifiable, Equatable {
     var exploredCells: Int
 }
 
+public enum FootprintSummary {
+    /// Share of Hong Kong walked so far, read from the local database. Touches disk, so call it off the main actor.
+    public static func exploredFraction() -> Double {
+        FootprintStory.fraction(of: FootprintStory.load(chinese: false).marks)
+    }
+}
+
 enum FootprintStory {
     static func load(chinese: Bool) -> (marks: [DistrictMark], cells: Set<String>) {
         guard let database = try? AppDatabase.live() else {
@@ -22,7 +29,7 @@ enum FootprintStory {
         let marks = stored.isEmpty ? fallback(chinese: chinese) : stored.map { area in
             DistrictMark(
                 id: area.id,
-                name: chinese ? area.nameZh : area.nameEn,
+                name: chinese ? zh(area.nameZh) : area.nameEn,
                 visited: area.exploredCells > 0,
                 cellCount: area.cellCount,
                 exploredCells: area.exploredCells
@@ -45,28 +52,28 @@ enum FootprintStory {
     static func line(percent: Int, chinese: Bool) -> String {
         switch percent {
         case 0:
-            return chinese ? "香港還沒有你的足跡" : "Hong Kong is still a blank page"
+            return chinese ? zh("香港還沒有你的足跡") : "Hong Kong is still a blank page"
         case 1..<10:
-            return chinese ? "剛剛踏出第一步" : "First steps on the map"
+            return chinese ? zh("剛剛踏出第一步") : "First steps on the map"
         case 10..<30:
-            return chinese ? "開始熟悉這座城市" : "The city is getting familiar"
+            return chinese ? zh("開始熟悉這座城市") : "The city is getting familiar"
         case 30..<60:
-            return chinese ? "半個香港還在等你" : "Half of Hong Kong is still waiting"
+            return chinese ? zh("半個香港還在等你") : "Half of Hong Kong is still waiting"
         case 60..<90:
-            return chinese ? "你已經很熟悉香港" : "Local mode"
+            return chinese ? zh("你已經很熟悉香港") : "Local mode"
         default:
-            return chinese ? "幾乎走遍香港" : "Almost everywhere"
+            return chinese ? zh("幾乎走遍香港") : "Almost everywhere"
         }
     }
 
     private static func fallback(chinese: Bool) -> [DistrictMark] {
         [
-            ("CW", "Central and Western", "中西區"), ("WC", "Wan Chai", "灣仔"), ("E", "Eastern", "東區"),
-            ("S", "Southern", "南區"), ("YTM", "Yau Tsim Mong", "油尖旺"), ("SSP", "Sham Shui Po", "深水埗"),
-            ("KC", "Kowloon City", "九龍城"), ("WTS", "Wong Tai Sin", "黃大仙"), ("KT", "Kwun Tong", "觀塘"),
-            ("KTS", "Kwai Tsing", "葵青"), ("TW", "Tsuen Wan", "荃灣"), ("TM", "Tuen Mun", "屯門"),
-            ("YL", "Yuen Long", "元朗"), ("N", "North", "北區"), ("TP", "Tai Po", "大埔"),
-            ("ST", "Sha Tin", "沙田"), ("SK", "Sai Kung", "西貢"), ("IS", "Islands", "離島"),
+            ("CW", "Central and Western", zh("中西區")), ("WC", "Wan Chai", zh("灣仔")), ("E", "Eastern", zh("東區")),
+            ("S", "Southern", zh("南區")), ("YTM", "Yau Tsim Mong", zh("油尖旺")), ("SSP", "Sham Shui Po", zh("深水埗")),
+            ("KC", "Kowloon City", zh("九龍城")), ("WTS", "Wong Tai Sin", zh("黃大仙")), ("KT", "Kwun Tong", zh("觀塘")),
+            ("KTS", "Kwai Tsing", zh("葵青")), ("TW", "Tsuen Wan", zh("荃灣")), ("TM", "Tuen Mun", zh("屯門")),
+            ("YL", "Yuen Long", zh("元朗")), ("N", "North", zh("北區")), ("TP", "Tai Po", zh("大埔")),
+            ("ST", "Sha Tin", zh("沙田")), ("SK", "Sai Kung", zh("西貢")), ("IS", "Islands", zh("離島")),
         ].map { code, english, chineseName in
             DistrictMark(id: code, name: chinese ? chineseName : english, visited: false, cellCount: 1000, exploredCells: 0)
         }
@@ -90,12 +97,12 @@ struct FootprintBoard: View {
                         .font(.system(size: 56, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.textPrimary)
                         .monospacedDigit()
-                        .accessibilityLabel(chinese ? "探索了香港 \(percent)%" : "\(percent) percent of Hong Kong")
+                        .accessibilityLabel(chinese ? zh("探索了香港 \(percent)%") : "\(percent) percent of Hong Kong")
                     Text(FootprintStory.line(percent: percent, chinese: chinese))
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(chinese ? "18 區之中，已到訪 \(visitedCount) 區" : "\(visitedCount) of 18 districts")
+                    Text(chinese ? zh("18 區之中，已到訪 \(visitedCount) 區") : "\(visitedCount) of 18 districts")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -103,7 +110,7 @@ struct FootprintBoard: View {
                 districtGrid
 
                 Button(action: onShare) {
-                    Label(chinese ? "分享足跡" : "Share footprint", systemImage: "square.and.arrow.up")
+                    Label(chinese ? zh("分享足跡") : "Share footprint", systemImage: "square.and.arrow.up")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -111,7 +118,7 @@ struct FootprintBoard: View {
                         .background(Theme.brand, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(chinese ? "分享一張探索香港的圖片" : "Shares a picture of how much of Hong Kong you have explored")
+                .accessibilityHint(chinese ? zh("分享一張探索香港的圖片") : "Shares a picture of how much of Hong Kong you have explored")
             }
             .padding(.bottom, 8)
         }
@@ -120,7 +127,7 @@ struct FootprintBoard: View {
 
     private var districtGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(chinese ? "尚未到訪" : "Still to visit")
+            Text(chinese ? zh("尚未到訪") : "Still to visit")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.textSecondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], spacing: 8) {
@@ -129,7 +136,7 @@ struct FootprintBoard: View {
                 }
             }
             if visitedCount > 0 {
-                Text(chinese ? "已到訪" : "Been")
+                Text(chinese ? zh("已到訪") : "Been")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.top, 4)
@@ -152,8 +159,8 @@ struct FootprintBoard: View {
             .foregroundStyle(mark.visited ? Theme.onBrand : Theme.textSecondary)
             .background(mark.visited ? Theme.brand : Theme.background, in: Capsule())
             .accessibilityLabel(mark.visited
-                ? (chinese ? "\(mark.name)，已到訪" : "\(mark.name), visited")
-                : (chinese ? "\(mark.name)，尚未到訪" : "\(mark.name), not yet"))
+                ? (chinese ? zh("\(mark.name)，已到訪") : "\(mark.name), visited")
+                : (chinese ? zh("\(mark.name)，尚未到訪") : "\(mark.name), not yet"))
     }
 }
 
@@ -177,7 +184,7 @@ struct FootprintPoster: View {
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(Color(hex: 0x1A2332))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(chinese ? "我探索了香港" : "I've explored Hong Kong")
+            Text(chinese ? zh("我探索了香港") : "I've explored Hong Kong")
                 .font(.body)
                 .foregroundStyle(Color(hex: 0x7C8796))
 
@@ -207,7 +214,7 @@ struct FootprintPoster: View {
 
     private var dateLine: String {
         let formatted = Self.dateFormatter.string(from: Date())
-        return chinese ? "\(formatted) · 香港" : "\(formatted) · Hong Kong"
+        return chinese ? zh("\(formatted) · 香港") : "\(formatted) · Hong Kong"
     }
 
     private static let dateFormatter: DateFormatter = {

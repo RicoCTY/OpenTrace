@@ -121,7 +121,7 @@ public struct ConfigService: Sendable {
 public struct HKOWeatherClient: Sendable {
     public init() {}
     public func current(language: String) async -> WeatherSnapshot {
-        let lang = language == "zh-HK" ? "tc" : "en"
+        let lang = language == "zh-HK" ? "tc" : language == "zh-CN" ? "sc" : "en"
         async let report = fetch(dataType: "rhrread", lang: lang)
         async let warnings = fetch(dataType: "warnsum", lang: lang)
         let reportJSON = await report

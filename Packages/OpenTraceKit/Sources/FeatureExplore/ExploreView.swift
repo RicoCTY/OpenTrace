@@ -6,6 +6,24 @@ import WTCore
 import WTDesignSystem
 import WTMap
 
+public enum ExploreLayer: Hashable, Sendable {
+    case saved, routes
+}
+
+public struct ExploreRoute: Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var subtitle: String
+    public var points: [Coordinate]
+
+    public init(id: UUID, title: String, subtitle: String, points: [Coordinate]) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.points = points
+    }
+}
+
 public struct ExploreView: View {
     @Binding var mapState: MapState
     var weatherText: String
@@ -24,6 +42,12 @@ public struct ExploreView: View {
     var onSearch: (String) -> Void
     var topInset: CGFloat
     var exploredFraction: Double
+    var layer: ExploreLayer?
+    var onLayer: (ExploreLayer) -> Void
+    var routes: [ExploreRoute]
+    var selectedRouteID: UUID?
+    var onSelectRoute: (ExploreRoute) -> Void
+    var footprintRequest: Int
     @State private var detent = PanelDetent.peek
     @State private var footprint = false
     @State private var planningMTR = false
@@ -51,7 +75,13 @@ public struct ExploreView: View {
         onClearShortcut: @escaping () -> Void = {},
         activeShortcut: AmenityKind? = nil,
         topInset: CGFloat = 0,
-        exploredFraction: Double = 0
+        exploredFraction: Double = 0,
+        layer: ExploreLayer? = nil,
+        onLayer: @escaping (ExploreLayer) -> Void = { _ in },
+        routes: [ExploreRoute] = [],
+        selectedRouteID: UUID? = nil,
+        onSelectRoute: @escaping (ExploreRoute) -> Void = { _ in },
+        footprintRequest: Int = 0
     ) {
         _mapState = mapState
         self.weatherText = weatherText
@@ -70,6 +100,12 @@ public struct ExploreView: View {
         self.activeShortcut = activeShortcut
         self.topInset = topInset
         self.exploredFraction = exploredFraction
+        self.layer = layer
+        self.onLayer = onLayer
+        self.routes = routes
+        self.selectedRouteID = selectedRouteID
+        self.onSelectRoute = onSelectRoute
+        self.footprintRequest = footprintRequest
     }
 
     public var body: some View {
@@ -94,7 +130,7 @@ public struct ExploreView: View {
                     .contentShape(Rectangle())
                     .ignoresSafeArea()
                     .onTapGesture(perform: dismissKeyboard)
-                    .accessibilityLabel(asksInChinese ? "關閉鍵盤" : "Dismiss keyboard")
+                    .accessibilityLabel(asksInChinese ? zh("關閉鍵盤") : "Dismiss keyboard")
                     .accessibilityAddTraits(.isButton)
             }
             VStack {
@@ -105,7 +141,7 @@ public struct ExploreView: View {
                         Text(weatherText)
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(Theme.surface, in: Capsule())
+                            .background(Theme.surfaceElevated, in: Capsule())
                             .foregroundStyle(Theme.textPrimary)
                             .softShadow()
                             .accessibilityLabel(weatherText)
@@ -142,6 +178,7 @@ public struct ExploreView: View {
                 .padding(.bottom, height + 16)
         }
         .onAppear {
+            if layer != nil || !pins.isEmpty { detent = .half }
             mapState.panelHeight = height
         }
         .onChange(of: height) { _, new in
@@ -149,6 +186,14 @@ public struct ExploreView: View {
         }
         .onChange(of: activeShortcut) { _, kind in
             if kind != nil { planningMTR = false }
+        }
+        .onChange(of: layer) { _, new in
+            guard new != nil else { return }
+            planningMTR = false
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+        }
+        .onChange(of: footprintRequest) { _, _ in
+            selectFootprint(true)
         }
         .onChange(of: pins.count) { _, count in
             guard count > 0, detent == .peek, !footprint else { return }
@@ -180,13 +225,13 @@ public struct ExploreView: View {
     private var modeSwitch: some View {
         let slide = reduceMotion ? nil : Animation.smooth(duration: 0.42)
         return HStack(spacing: 0) {
-            modeSegment(asksInChinese ? "地圖" : "Map", selected: !footprint, hint: asksInChinese ? "顯示原本地圖" : "Shows the map") {
+            modeSegment(asksInChinese ? zh("地圖") : "Map", selected: !footprint, hint: asksInChinese ? zh("顯示原本地圖") : "Shows the map") {
                 selectFootprint(false)
             }
             modeSegment(
-                asksInChinese ? "足跡" : "Footprint",
+                asksInChinese ? zh("足跡") : "Footprint",
                 selected: footprint,
-                hint: asksInChinese ? "只亮起走過的地方" : "Brightens only where you have walked",
+                hint: asksInChinese ? zh("只亮起走過的地方") : "Brightens only where you have walked",
                 value: "\(FootprintStory.percent(shownFraction))%"
             ) {
                 selectFootprint(true)
@@ -204,7 +249,7 @@ public struct ExploreView: View {
                     .animation(slide, value: footprint)
             }
         }
-        .background(Theme.surface, in: Capsule())
+        .background(Theme.surfaceElevated, in: Capsule())
         .clipShape(Capsule())
         .softShadow()
         .animation(slide, value: footprint)
@@ -245,7 +290,7 @@ public struct ExploreView: View {
 
     private var mapPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CapsuleSearchField(text: $query, placeholder: asksInChinese ? "搜尋地方" : "Search a place", onSubmit: {
+            CapsuleSearchField(text: $query, placeholder: asksInChinese ? zh("搜尋地方") : "Search a place", onSubmit: {
                 dismissKeyboard()
                 onSearch(query)
             })
@@ -256,10 +301,10 @@ public struct ExploreView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    exploreChip(asksInChinese ? "廁所" : "Toilet", symbol: "toilet", selected: activeShortcut == .toilet) { dismissKeyboard(); onShortcut(.toilet) }
-                    exploreChip(asksInChinese ? "降溫" : "Cool down", symbol: "snowflake", selected: activeShortcut == .airConditioned) { dismissKeyboard(); onShortcut(.airConditioned) }
-                    exploreChip(asksInChinese ? "座位" : "Sit down", symbol: "chair.lounge", selected: activeShortcut == .seating) { dismissKeyboard(); onShortcut(.seating) }
-                    exploreChip(asksInChinese ? "地鐵" : "MTR", symbol: "train.side.front.car", selected: planningMTR) {
+                    exploreChip(asksInChinese ? zh("廁所") : "Toilet", symbol: "toilet", selected: activeShortcut == .toilet) { dismissKeyboard(); onShortcut(.toilet) }
+                    exploreChip(asksInChinese ? zh("空調") : "Air-con", symbol: "snowflake", selected: activeShortcut == .airConditioned) { dismissKeyboard(); onShortcut(.airConditioned) }
+                    exploreChip(asksInChinese ? zh("座位") : "Seats", symbol: "chair.lounge", selected: activeShortcut == .seating) { dismissKeyboard(); onShortcut(.seating) }
+                    exploreChip(asksInChinese ? zh("港鐵") : "MTR", symbol: "tram.fill", selected: planningMTR) {
                         dismissKeyboard()
                         if planningMTR {
                             planningMTR = false
@@ -269,11 +314,24 @@ public struct ExploreView: View {
                             withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
                         }
                     }
+                    Rectangle()
+                        .fill(Theme.separator)
+                        .frame(width: 1, height: 22)
+                        .accessibilityHidden(true)
+                    exploreChip(asksInChinese ? zh("收藏") : "Saved", symbol: "bookmark", selected: layer == .saved) { dismissKeyboard(); onLayer(.saved) }
+                    exploreChip(asksInChinese ? zh("我的路線") : "My routes", symbol: "point.topleft.down.to.point.bottomright.curvepath", selected: layer == .routes) { dismissKeyboard(); onLayer(.routes) }
                 }
+                .padding(.vertical, 1)
             }
             .scrollBounceBehavior(.basedOnSize)
             if planningMTR {
                 MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
+            } else if layer == .routes {
+                routeList
+            } else if layer == .saved && pins.isEmpty {
+                layerNote(asksInChinese
+                    ? zh("在「收藏」貼上 IG、小紅書或 YouTube 連結，AI 找到的地點會標示在這裡。")
+                    : "Paste an IG, RedNote or YouTube link in Saves. Places the AI finds are pinned here.")
             } else if !pins.isEmpty {
                 ScrollView {
                     VStack(spacing: 8) {
@@ -289,6 +347,63 @@ public struct ExploreView: View {
         }
     }
 
+    @ViewBuilder
+    private var routeList: some View {
+        if routes.isEmpty {
+            layerNote(asksInChinese
+                ? zh("與 AI 規劃或在主頁儲存的路線，會在這裡顯示於地圖上。")
+                : "Routes you plan with the AI or save from Home are drawn on the map from here.")
+        } else {
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(routes) { route in
+                        let selected = route.id == selectedRouteID
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            onSelectRoute(route)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Theme.brand)
+                                    .frame(width: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(route.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+                                        .lineLimit(1)
+                                    Text(route.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
+                                if selected {
+                                    Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.brand)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(selected ? Theme.brandSubtle : Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func layerNote(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var sharePresented: Binding<Bool> {
         Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } })
     }
@@ -296,7 +411,7 @@ public struct ExploreView: View {
     private var shareItems: [Any] {
         guard let shareImage else { return [] }
         let percent = FootprintStory.percent(shownFraction)
-        let line = asksInChinese ? "我探索了香港的 \(percent)%" : "I've explored \(percent)% of Hong Kong"
+        let line = asksInChinese ? zh("我探索了香港的 \(percent)%") : "I've explored \(percent)% of Hong Kong"
         return [shareImage, line]
     }
 
@@ -319,10 +434,11 @@ public struct ExploreView: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(selected ? Theme.brand : Theme.textPrimary)
+            .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
             .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(selected ? Theme.brandSubtle : Theme.background, in: Capsule())
+            .background(selected ? Theme.brand : Color.clear, in: Capsule())
+            .overlay(Capsule().stroke(selected ? Color.clear : Theme.stroke, lineWidth: 1))
         }
         .buttonStyle(ExplorePress())
         .accessibilityLabel(title)
@@ -350,7 +466,7 @@ public struct ExploreView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(pin.selected ? Theme.brandSubtle : Theme.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(pin.selected ? Theme.brandSubtle : Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(pin.title)
@@ -363,11 +479,11 @@ public struct ExploreView: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.brand)
                 .frame(width: 40, height: 40)
-                .background(Theme.surface, in: Circle())
+                .background(Theme.surfaceElevated, in: Circle())
                 .softShadow()
         }
         .buttonStyle(ExplorePress())
-        .accessibilityLabel(asksInChinese ? "我的位置" : "My location")
+        .accessibilityLabel(asksInChinese ? zh("我的位置") : "My location")
     }
 
     private func locate() {
@@ -383,9 +499,9 @@ public struct ExploreView: View {
 
     private var height: CGFloat {
         switch detent {
-        case .peek: 268
-        case .half: 420
-        case .full: 640
+        case .peek: 156
+        case .half: 400
+        case .full: 600
         }
     }
 

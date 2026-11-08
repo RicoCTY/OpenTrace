@@ -2,6 +2,9 @@ import Foundation
 import WTCore
 
 enum PlaceCatalog {
+    /// Decoded once; feed rows read it while rendering, so it must be ready on the first frame.
+    static let shared: [CatalogPlace] = load()
+
     static func load(bundle: Bundle = .module) -> [CatalogPlace] {
         guard let url = bundle.url(forResource: "places", withExtension: "json"),
               let data = try? Data(contentsOf: url),
@@ -64,7 +67,7 @@ struct DeepSeekPlanner: Sendable {
         return try await send(apiKey: apiKey, model: model, system: system, history: history, jsonMode: false)
     }
 
-    private func send(apiKey: String, model: String, system: String, history: [(role: String, text: String)], jsonMode: Bool) async throws -> String {
+    func send(apiKey: String, model: String, system: String, history: [(role: String, text: String)], jsonMode: Bool) async throws -> String {
         var request = URLRequest(url: URL(string: "https://api.deepseek.com/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 45
@@ -89,7 +92,7 @@ struct DeepSeekPlanner: Sendable {
     private static func systemPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
         let lines = catalog.map { "\($0.id) | \($0.nameEn) | \($0.nameZh) | \($0.category)" }.joined(separator: "\n")
         let language = chinese
-            ? "Write title, summary, why, tip, instruction, and safety_notes in Traditional Chinese (Hong Kong)."
+            ? "Write title, summary, why, tip, instruction, and safety_notes in \(ChineseScript.aiLanguage)."
             : "Write title, summary, why, tip, instruction, and safety_notes in English."
         return """
         You are OpenTrace's Hong Kong itinerary planner.
@@ -110,30 +113,30 @@ struct DeepSeekPlanner: Sendable {
 
     private static func missingKey(_ chinese: Bool) -> String {
         chinese
-            ? "請先在 Config/Secrets.xcconfig 填上 DeepSeek 金鑰，然後再送一次。"
+            ? zh("請先在 Config/Secrets.xcconfig 填入 DeepSeek 金鑰，然後再傳送一次。")
             : "Add your DeepSeek key to Config/Secrets.xcconfig, then send that again."
     }
 
     private static func rejectedKey(_ chinese: Bool) -> String {
-        chinese ? "DeepSeek 未接受呢條金鑰。" : "DeepSeek didn't accept that key."
+        chinese ? zh("DeepSeek 未接受此金鑰。") : "DeepSeek didn't accept that key."
     }
 
     private static func missingCatalog(_ chinese: Bool) -> String {
-        chinese ? "地方名單未載入，暫時排唔到路線。" : "The place list didn't load, so I can't plan a route yet."
+        chinese ? zh("地點清單未能載入，暫時無法規劃路線。") : "The place list didn't load, so I can't plan a route yet."
     }
 
     private static func noMatch(_ chinese: Bool) -> String {
         chinese
-            ? "我對唔到熟悉的地方。試下中環、旺角、赤柱或者西貢。"
+            ? zh("我找不到相符的地點。請試試中環、旺角、赤柱或西貢。")
             : "I couldn't match that to places I know. Try Central, Mong Kok, Stanley, or Sai Kung."
     }
 
     private static func failed(_ chinese: Bool) -> String {
-        chinese ? "暫時排唔到行程，等一陣再試。" : "I couldn't make a plan just now. Try again in a moment."
+        chinese ? zh("暫時無法規劃行程，請稍後再試。") : "I couldn't make a plan just now. Try again in a moment."
     }
 
     private static func madePlan(_ chinese: Bool) -> String {
-        chinese ? "我排咗呢條路線。" : "Here's a route."
+        chinese ? zh("我為你規劃了這條路線。") : "Here's a route."
     }
 }
 

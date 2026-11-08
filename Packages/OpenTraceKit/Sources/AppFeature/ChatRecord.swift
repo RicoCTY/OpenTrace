@@ -79,11 +79,23 @@ struct SavedRoute: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
     var plan: Itinerary
     var savedAt: Date
+    var sharedAt: Date?
 }
 
 enum SavedRouteLibrary {
     private static let storageKey = "opentrace.saved.routes.v1"
+    private static let removedKey = "opentrace.saved.routes.removed.v1"
     private static let limit = 40
+
+    static func forget(_ ids: [UUID]) {
+        var removed = removedIDs()
+        removed.formUnion(ids.map(\.uuidString))
+        UserDefaults.standard.set(Array(removed), forKey: removedKey)
+    }
+
+    private static func removedIDs() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: removedKey) ?? [])
+    }
 
     static func load() -> [SavedRoute] {
         guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [] }
@@ -106,9 +118,10 @@ enum SavedRouteLibrary {
     static func loadMerged(with conversations: [ChatRecord]) -> [SavedRoute] {
         var routes = load()
         var changed = false
+        let removed = removedIDs()
         for conversation in conversations {
             for message in conversation.messages {
-                guard let plan = message.plan else { continue }
+                guard let plan = message.plan, !removed.contains(plan.id.uuidString) else { continue }
                 guard !routes.contains(where: { $0.id == plan.id }) else { continue }
                 routes.append(SavedRoute(id: plan.id, plan: plan, savedAt: plan.createdAt))
                 changed = true
@@ -120,7 +133,15 @@ enum SavedRouteLibrary {
         return routes
     }
 
-    static func remember(_ plan: Itinerary, in routes: inout [SavedRoute]) {
+    /// Chat updates call this for every plan in the chat; `explicitly` is for a user tapping Save,
+    /// which is the only thing allowed to bring back a route they removed.
+    static func remember(_ plan: Itinerary, in routes: inout [SavedRoute], explicitly: Bool = false) {
+        var removed = removedIDs()
+        if removed.contains(plan.id.uuidString) {
+            guard explicitly else { return }
+            removed.remove(plan.id.uuidString)
+            UserDefaults.standard.set(Array(removed), forKey: removedKey)
+        }
         if let index = routes.firstIndex(where: { $0.id == plan.id }) {
             routes[index].plan = plan
             routes[index].savedAt = Date()

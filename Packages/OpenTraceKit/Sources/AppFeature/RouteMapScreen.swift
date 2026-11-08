@@ -7,18 +7,45 @@ import WTMap
 
 struct RouteMapScreen: View {
     var plan: Itinerary
+    var weatherText: String
+    var isSaved: Bool
+    var isShared: Bool
     var onClose: () -> Void
+    var onAsk: (Itinerary) -> Void
+    var onSave: (Itinerary) -> Void
+    var onToggleShare: (Itinerary) -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var mapState: MapState
     @State private var cameraToken = 0
     @State private var detent = PanelDetent.half
+    @State private var tab = 1
+    @State private var focusedStop: String?
+    private let catalog = PlaceCatalog.shared
+    private let startTime: Date
 
-    init(plan: Itinerary, onClose: @escaping () -> Void) {
+    init(
+        plan: Itinerary,
+        weatherText: String = "",
+        isSaved: Bool = true,
+        isShared: Bool = false,
+        onClose: @escaping () -> Void,
+        onAsk: @escaping (Itinerary) -> Void = { _ in },
+        onSave: @escaping (Itinerary) -> Void = { _ in },
+        onToggleShare: @escaping (Itinerary) -> Void = { _ in }
+    ) {
         self.plan = plan
+        self.weatherText = weatherText
+        self.isSaved = isSaved
+        self.isShared = isShared
         self.onClose = onClose
+        self.onAsk = onAsk
+        self.onSave = onSave
+        self.onToggleShare = onToggleShare
         let coordinates = plan.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         _mapState = State(initialValue: MapState(region: Self.region(fitting: coordinates)))
+        startTime = Self.nextQuarterHour(after: Date())
     }
 
     var body: some View {
@@ -34,29 +61,45 @@ struct RouteMapScreen: View {
 
             VStack {
                 HStack {
-                    circleButton(
-                        symbol: "chevron.left",
-                        label: asksInChinese ? "返回" : "Back",
-                        action: onClose
-                    )
+                    circleButton(symbol: "chevron.left", label: chinese ? zh("返回") : "Back", action: onClose)
                     Spacer()
+                    ShareLink(item: RouteText.shareText(plan, chinese: chinese)) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.surfaceElevated.opacity(0.96), in: Circle())
+                            .softShadow()
+                    }
+                    .accessibilityLabel(chinese ? zh("傳送路線") : "Send route")
                 }
-                .padding(.leading, 16)
+                .padding(.horizontal, 16)
                 .padding(.top, 6)
                 Spacer()
             }
 
             BottomPanel(detent: $detent) {
                 ScrollView {
-                    routeDetails
+                    details
+                        .padding(.bottom, 84)
                 }
+                .scrollIndicators(.hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .frame(height: sheetHeight)
+
+            actionBar
         }
         .background(Theme.background)
         .onAppear {
             mapState.panelHeight = sheetHeight
+            mapState.show(Self.region(fitting: coordinates))
+            cameraToken = mapState.focusToken
+        }
+        .task {
+            // The first fit runs while the cover is still sliding up, against a map that isn't full size yet.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard focusedStop == nil else { return }
             mapState.show(Self.region(fitting: coordinates))
             cameraToken = mapState.focusToken
         }
@@ -65,24 +108,18 @@ struct RouteMapScreen: View {
         }
     }
 
+    // MARK: Layout
+
     private var sheetHeight: CGFloat {
         switch detent {
         case .peek: 300
         case .half: 520
-        case .full: 640
+        case .full: 680
         }
     }
 
-    private var asksInChinese: Bool {
-        locale.language.languageCode == .chinese
-    }
-
     private var chinese: Bool {
-        HomeScreen.usesChinese(plan, localeChinese: asksInChinese)
-    }
-
-    private var safetyText: String {
-        plan.safetyNotes.filter { !$0.isEmpty }.joined(separator: "\n")
+        RouteText.usesChinese(plan, localeChinese: locale.prefersChinese)
     }
 
     private var coordinates: [CLLocationCoordinate2D] {
@@ -95,121 +132,269 @@ struct RouteMapScreen: View {
                 id: "plan-\(plan.id.uuidString)-\(stop.id)",
                 latitude: stop.latitude,
                 longitude: stop.longitude,
-                title: stopName(stop),
+                title: RouteText.stopName(stop, chinese: chinese),
                 symbol: "\(index + 1).circle.fill",
-                selected: index == 0
+                selected: focusedStop == nil ? index == 0 : focusedStop == stop.id
             )
         }
     }
 
-    private var routeDetails: some View {
-        VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(plan.title)
-                        .font(.title3.bold())
-                        .foregroundStyle(Theme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(HomeScreen.meta(plan, chinese: chinese))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                    if !plan.summary.isEmpty, plan.summary != plan.title {
-                        Text(plan.summary)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+    private var totalMeters: Int { plan.legs.reduce(0) { $0 + $1.distanceMeters } }
 
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(Array(plan.stops.enumerated()), id: \.element.id) { index, stop in
-                        VStack(alignment: .leading, spacing: 8) {
-                            stopRow(index: index, stop: stop)
-                            if index < plan.legs.count {
-                                legLine(plan.legs[index])
-                            }
-                        }
-                    }
-                }
-
-                if !safetyText.isEmpty {
-                    Text(safetyText)
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func stopRow(index: Int, stop: ItineraryStop) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(index + 1)")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.brand)
-                .frame(width: 28, height: 28)
-                .background(Theme.brandSubtle, in: Circle())
-            VStack(alignment: .leading, spacing: 4) {
-                Text(stopName(stop))
-                    .font(.subheadline.weight(.semibold))
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(plan.title)
+                    .font(.title2.weight(.heavy))
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                if !stop.why.isEmpty {
-                    Text(stop.why)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 14) {
+                    Label(RouteText.duration(plan.durationMin, chinese: chinese), systemImage: "clock")
+                    if totalMeters > 0 {
+                        Label(RouteText.distance(totalMeters, chinese: chinese), systemImage: "figure.walk")
+                    }
+                    Label(RouteText.stopsCount(plan, chinese: chinese), systemImage: "mappin.and.ellipse")
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Theme.textSecondary)
+                .labelStyle(TightLabel())
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 4)
+
+            XTopTabs(items: chinese ? [zh("概覽"), zh("站點")] : ["Overview", "Stops"], selection: $tab)
+                .padding(.horizontal, -16)
+
+            if tab == 0 { overview.padding(.top, 16) } else { timeline.padding(.top, 16) }
+        }
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(chinese ? zh("路線") : "Route")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(RouteText.routeLine(plan, chinese: chinese))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !plan.summary.isEmpty, plan.summary != plan.title {
+                    Text(plan.summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !stop.tip.isEmpty {
-                    Text(stop.tip)
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Text(RouteText.meta(plan, chinese: chinese))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.brandText)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            if !weatherText.isEmpty {
+                HStack {
+                    Text(todayLine).font(.subheadline.weight(.bold))
+                    Spacer()
+                    Label(weatherText, systemImage: "cloud.sun.fill")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                }
+                .foregroundStyle(Theme.onInk)
+                .padding(.horizontal, 16)
+                .frame(height: 52)
+                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityElement(children: .combine)
+            }
+
+            let notes = plan.safetyNotes.filter { !$0.isEmpty }
+            if !notes.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(chinese ? zh("出發前留意") : "Good to know")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.textPrimary)
+                    ForEach(notes, id: \.self) { note in
+                        Label(note, systemImage: "exclamationmark.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.warningFill.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "toilet")
+                    .foregroundStyle(Theme.brand)
+                Text(chinese ? zh("每個站點附近的廁所、空調及座位，可在「地圖」的快捷按鈕中找到。") : "Toilets, air-con and seats near each stop are one tap away on the Map tab.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.brandSubtle, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var timeline: some View {
+        let times = schedule
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(plan.stops.enumerated()), id: \.element.id) { index, stop in
+                stopRow(index: index, stop: stop, time: times[index], last: index == plan.stops.count - 1)
+            }
+        }
+    }
+
+    private func stopRow(index: Int, stop: ItineraryStop, time: (Date, Date), last: Bool) -> some View {
+        let category = catalog.first { $0.id == stop.id }?.category
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                Text("\(index + 1)")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(Theme.onBrand)
+                    .frame(width: 28, height: 28)
+                    .background(Theme.brand, in: Circle())
+                if !last {
+                    Rectangle()
+                        .fill(Theme.brand.opacity(0.25))
+                        .frame(width: 2)
+                        .frame(maxHeight: .infinity)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                Button {
+                    focus(stop)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let category {
+                            CategoryLabel(
+                                title: CatalogCategory.title(category, chinese: chinese),
+                                symbol: CatalogCategory.symbol(category),
+                                tint: CatalogCategory.tint(category)
+                            )
+                        }
+                        Text(RouteText.stopName(stop, chinese: chinese))
+                            .font(.body.weight(.bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(Self.clock.string(from: time.0)) – \(Self.clock.string(from: time.1))")
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .foregroundStyle(Theme.textPrimary)
+                            if !stop.why.isEmpty {
+                                Text(stop.why)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if !stop.tip.isEmpty {
+                                Label(stop.tip, systemImage: "lightbulb")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(XPress())
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(chinese ? zh("在地圖上顯示這個站點") : "Shows this stop on the map")
+
+                if index < plan.legs.count {
+                    legRow(plan.legs[index])
+                }
+            }
+            .padding(.bottom, last ? 0 : 6)
         }
+    }
+
+    private func legRow(_ leg: ItineraryLeg) -> some View {
+        let parts = [
+            leg.distanceMeters > 0 ? RouteText.distance(leg.distanceMeters, chinese: chinese) : nil,
+            leg.minutes > 0 ? RouteText.duration(leg.minutes, chinese: chinese) : nil,
+        ].compactMap { $0 }
+        let mode = RouteText.modeName(leg.mode, chinese: chinese)
+        let detail = leg.instruction.isEmpty ? mode : leg.instruction
+        return HStack(spacing: 6) {
+            Image(systemName: RouteText.modeSymbol(leg.mode))
+            Text(([detail] + parts).joined(separator: " · "))
+                .lineLimit(2)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(Theme.brandText)
+        .padding(.vertical, 10)
         .accessibilityElement(children: .combine)
     }
 
-    private func legLine(_ leg: ItineraryLeg) -> some View {
-        let mode = modeName(leg.mode)
-        let detail = leg.instruction.isEmpty ? mode : "\(mode) · \(leg.instruction)"
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: modeSymbol(leg.mode))
-                .font(.caption.weight(.semibold))
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            Text(detail)
-                .font(.caption.weight(.semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+    private var actionBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onAsk(plan)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                    Text(chinese ? zh("請 AI 修改這條路線…") : "Ask anything…")
+                        .lineLimit(1)
+                }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .frame(height: 48)
+                .background(Theme.brandGradient, in: Capsule())
+                .shadow(color: Theme.brand.opacity(0.35), radius: 10, y: 4)
+            }
+            .buttonStyle(XPress())
+            .accessibilityHint(chinese ? zh("在 AI 對話中繼續修改這條路線") : "Continues this route in the AI chat")
+            Spacer(minLength: 0)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if isSaved { onToggleShare(plan) } else { onSave(plan) }
+            } label: {
+                Label(saveTitle, systemImage: saveSymbol)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 16)
+                    .frame(height: 48)
+                    .background(Theme.surfaceElevated, in: Capsule())
+                    .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+                    .softShadow()
+            }
+            .buttonStyle(XPress())
         }
-        .foregroundStyle(Theme.brandText)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
-    private func stopName(_ stop: ItineraryStop) -> String {
-        let preferred = chinese ? stop.nameZh : stop.nameEn
-        if !preferred.isEmpty { return preferred }
-        let fallback = chinese ? stop.nameEn : stop.nameZh
-        return fallback.isEmpty ? stop.id : fallback
+    private var saveTitle: String {
+        if !isSaved { return chinese ? zh("儲存") : "Save" }
+        return isShared ? (chinese ? zh("已分享") : "Shared") : (chinese ? zh("分享到社群") : "Share")
     }
 
-    private func modeName(_ mode: String) -> String {
-        switch mode {
-        case "mtr": chinese ? "港鐵" : "MTR"
-        case "bus": chinese ? "巴士" : "Bus"
-        default: chinese ? "步行" : "Walk"
-        }
+    private var saveSymbol: String {
+        if !isSaved { return "bookmark" }
+        return isShared ? "checkmark" : "person.2"
     }
 
-    private func modeSymbol(_ mode: String) -> String {
-        switch mode {
-        case "mtr": "train.side.front.car"
-        case "bus": "bus"
-        default: "figure.walk"
-        }
+    private func focus(_ stop: ItineraryStop) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        focusedStop = stop.id
+        withAnimation(reduceMotion ? nil : Motion.spring) { detent = .peek }
+        mapState.show(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
+            span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
+        ), overRoute: true)
+        cameraToken = mapState.focusToken
     }
 
     private func circleButton(symbol: String, label: String, action: @escaping () -> Void) -> some View {
@@ -220,12 +405,48 @@ struct RouteMapScreen: View {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
-                .frame(width: 40, height: 40)
-                .background(Theme.surface.opacity(0.96), in: Circle())
+                .frame(width: 44, height: 44)
+                .background(Theme.surfaceElevated.opacity(0.96), in: Circle())
                 .softShadow()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+
+    // MARK: Times
+
+    /// Suggested clock times from the next quarter hour, so the stop boxes read like a day plan.
+    private var schedule: [(Date, Date)] {
+        var cursor = startTime
+        var result: [(Date, Date)] = []
+        for (index, stop) in plan.stops.enumerated() {
+            let leave = cursor.addingTimeInterval(Double(max(stop.dwellMin, 10)) * 60)
+            result.append((cursor, leave))
+            let travel = index < plan.legs.count ? plan.legs[index].minutes : 0
+            cursor = leave.addingTimeInterval(Double(travel) * 60)
+        }
+        return result
+    }
+
+    private var todayLine: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: chinese ? ChineseScript.dateLocaleIdentifier : "en_GB")
+        formatter.dateFormat = chinese ? zh("M月d日 EEEE · 今日") : "d MMM EEE · Today"
+        return formatter.string(from: Date())
+    }
+
+    private static let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    private static func nextQuarterHour(after date: Date) -> Date {
+        let calendar = Calendar.current
+        let minute = calendar.component(.minute, from: date)
+        let add = (15 - minute % 15) % 15
+        let rounded = calendar.date(byAdding: .minute, value: add == 0 ? 15 : add, to: date) ?? date
+        return calendar.date(bySetting: .second, value: 0, of: rounded) ?? rounded
     }
 
     private static func region(fitting coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
@@ -251,5 +472,14 @@ struct RouteMapScreen: View {
                 longitudeDelta: max(0.02, (maxLon - minLon) * 1.6)
             )
         )
+    }
+}
+
+private struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
     }
 }

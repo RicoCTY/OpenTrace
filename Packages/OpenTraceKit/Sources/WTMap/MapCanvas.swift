@@ -13,12 +13,15 @@ public final class MapState {
     public var visitedCells: Set<String> = []
     public var panelHeight: CGFloat = 220
     public var focusToken = 0
+    /// When a route is drawn the camera fits the whole line, unless this focus asked for a specific region.
+    public var regionOverridesRoute = false
     public init(region: MKCoordinateRegion = MapState.hongKong) {
         self.region = region
     }
 
-    public func show(_ region: MKCoordinateRegion) {
+    public func show(_ region: MKCoordinateRegion, overRoute: Bool = false) {
         self.region = region
+        regionOverridesRoute = overRoute
         focusToken += 1
     }
     public static let hongKong = MKCoordinateRegion(
@@ -125,10 +128,11 @@ public struct MapCanvas: UIViewRepresentable {
     }
 
     private func focus(_ map: MKMapView, animated: Bool) {
-        if route.count >= 2 {
+        if route.count >= 2, !state.regionOverridesRoute {
             var coordinates = route
             let line = MKPolyline(coordinates: &coordinates, count: coordinates.count)
-            let padding = UIEdgeInsets(top: 96, left: 36, bottom: bottomInset, right: 36)
+            // MKMapView already insets the fit by layoutMargins (the panel height), so this is only breathing room.
+            let padding = UIEdgeInsets(top: 24, left: 28, bottom: 48, right: 28)
             map.setVisibleMapRect(line.boundingMapRect, edgePadding: padding, animated: animated)
         } else {
             map.setRegion(state.region, animated: animated)
@@ -332,7 +336,7 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         if let area = overlay as? AreaOverlay { return AreaChoroplethRenderer(overlay: area) }
         if let line = overlay as? MKPolyline {
             let renderer = MKPolylineRenderer(polyline: line)
-            renderer.strokeColor = UIColor(red: 47.0 / 255, green: 111.0 / 255, blue: 237.0 / 255, alpha: 0.95)
+            renderer.strokeColor = UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 0.95)
             renderer.lineWidth = 5
             renderer.lineCap = .round
             renderer.lineJoin = .round
@@ -344,7 +348,7 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
 
 private enum MapMarkers {
     static func brand(_ traits: UITraitCollection) -> UIColor {
-        UIColor(red: 47.0 / 255, green: 111.0 / 255, blue: 237.0 / 255, alpha: 1).resolvedColor(with: traits)
+        UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 1).resolvedColor(with: traits)
     }
 
     static func pin(symbol: String, selected: Bool, traits: UITraitCollection) -> UIImage {

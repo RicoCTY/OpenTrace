@@ -228,6 +228,7 @@ enum CatalogCategory {
         case "nature": chinese ? zh("大自然") : "Nature"
         case "family": chinese ? zh("親子") : "Family"
         case "shopping": chinese ? zh("購物") : "Shopping"
+        case "restaurant": chinese ? zh("餐廳") : "Restaurants"
         default: chinese ? zh("地方") : "Place"
         }
     }
@@ -242,6 +243,7 @@ enum CatalogCategory {
         case "nature": "leaf"
         case "family": "figure.2.and.child.holdinghands"
         case "shopping": "bag"
+        case "restaurant": "fork.knife"
         default: "mappin"
         }
     }
@@ -256,6 +258,7 @@ enum CatalogCategory {
         case "nature": Color(hex: 0x2E9D6A)
         case "family": Color(hex: 0xD62976)
         case "shopping": Color(hex: 0xC2185B)
+        case "restaurant": Color(hex: 0xE8830C)
         default: Theme.textSecondary
         }
     }

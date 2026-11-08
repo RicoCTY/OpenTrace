@@ -41,6 +41,7 @@ public struct RootTabView: View {
     @State private var searchTask: Task<Void, Never>?
     @State private var searchGeneration = 0
     @State private var keyboardVisible = false
+    @State private var homeChrome = HomeChrome()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
@@ -71,6 +72,9 @@ public struct RootTabView: View {
         }
         .onAppear { appearanceMode.apply() }
         .onChange(of: appearance) { _, _ in appearanceMode.apply() }
+        .onChange(of: tab) { _, _ in
+            homeChrome.reveal(animated: false)
+        }
     }
 
     private var launchScreen: some View {
@@ -129,7 +133,15 @@ public struct RootTabView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         // The leftward swipe that closes the menu would otherwise also page the home tabs.
                         .allowsHitTesting(!menuOpen)
-                    if !keyboardVisible {
+                        // On Home the bar floats over the feed so sliding it away never resizes the page.
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if tab == .home, !keyboardVisible {
+                                HomeBottomBar(chrome: homeChrome, distance: 100) {
+                                    XTabBar(selected: tab, onSelect: selectTab)
+                                }
+                            }
+                        }
+                    if tab != .home, !keyboardVisible {
                         XTabBar(selected: tab, onSelect: selectTab)
                     }
                 }
@@ -192,7 +204,8 @@ public struct RootTabView: View {
                     onShowPlace: showPlace,
                     onShowEvent: showEvent,
                     onOpenGuide: { push(.guide($0)) },
-                    pagingEnabled: !menuOpen
+                    pagingEnabled: !menuOpen,
+                    chrome: homeChrome
                 )
             }
         case .map:
@@ -336,6 +349,7 @@ public struct RootTabView: View {
 
     private func selectTab(_ next: AppTab) {
         dismissKeyboard()
+        homeChrome.reveal()
         if next == tab {
             paths[next] = []
         } else {
@@ -350,6 +364,7 @@ public struct RootTabView: View {
 
     private func push(_ route: AppRoute) {
         dismissKeyboard()
+        homeChrome.reveal(animated: false)
         paths[tab, default: []].append(route)
     }
 

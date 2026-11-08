@@ -16,6 +16,8 @@ struct FeedScreen: View {
     var onOpenGuide: (UUID) -> Void
     /// Paging between the home tabs is switched off while the side menu is open.
     var pagingEnabled = true
+    /// The home header and the bottom bar slide away while a feed scrolls down.
+    let chrome: HomeChrome
 
     @Environment(\.locale) private var locale
     @Environment(ContentStore.self) private var content
@@ -27,37 +29,41 @@ struct FeedScreen: View {
     @State private var nearbyFilter: String?
     @State private var locator = OneShotLocation()
     @State private var whatsOn: [WhatsOnItem] = []
+    @State private var whatsOnFilter: String?
     @State private var whatsOnState = LoadState.loading
+    @State private var topBarHeight: CGFloat = 98
+    @State private var bottomInset: CGFloat = 0
 
     private enum LoadState { case loading, loaded, failed }
 
     private var chinese: Bool { locale.prefersChinese }
 
     var body: some View {
-        VStack(spacing: 0) {
-            XHeader {
-                AvatarButton(action: onOpenMenu)
-            } center: {
-                EmptyView()
-            } trailing: {
-                weatherBadge
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                forYou.containerRelativeFrame(.horizontal).id(0)
+                nearbyList.containerRelativeFrame(.horizontal).id(1)
+                whatsOnList.containerRelativeFrame(.horizontal).id(2)
             }
-            XTopTabs(
-                items: chinese ? [zh("為你推薦"), zh("附近"), zh("今日好去處")] : ["For you", "Nearby", "What's on"],
-                selection: $tab
-            )
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    forYou.containerRelativeFrame(.horizontal).id(0)
-                    nearbyList.containerRelativeFrame(.horizontal).id(1)
-                    whatsOnList.containerRelativeFrame(.horizontal).id(2)
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $page)
-            .scrollIndicators(.hidden)
-            .scrollDisabled(!pagingEnabled)
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $page)
+        .scrollIndicators(.hidden)
+        .scrollDisabled(!pagingEnabled)
+        // The lists run under the bottom bar so it can slide away without resizing them.
+        .ignoresSafeArea(.container, edges: .bottom)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
+        .overlay(alignment: .top) {
+            HomeTopBar(chrome: chrome, height: topBarHeight) { topChrome }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topBarHeight = $0 }
+        }
+        // Scroll views draw into the status bar area, so keep it solid once the header slides away.
+        .overlay(alignment: .top) {
+            Color.clear
+                .frame(height: 0)
+                .background(Theme.background.ignoresSafeArea(edges: .top))
+                .allowsHitTesting(false)
         }
         .background(Theme.background)
         .onChange(of: page) { _, new in
@@ -66,7 +72,11 @@ struct FeedScreen: View {
         }
         .onChange(of: tab) { _, index in
             if page != index { withAnimation(.smooth(duration: 0.28)) { page = index } }
+            chrome.reveal()
             if index == 1, nearbyState == .idle { Task { await loadNearby() } }
+        }
+        .onChange(of: pagingEnabled) { _, enabled in
+            if !enabled { chrome.reveal() }
         }
         .onChange(of: content.places.count) { old, _ in
             if old == 0, nearbyState != .idle { Task { await loadNearby() } }
@@ -79,10 +89,32 @@ struct FeedScreen: View {
         let items = await CityEvents.load()
         withAnimation(.easeOut(duration: 0.2)) {
             whatsOn = items
+            if let whatsOnFilter, !items.contains(where: { $0.categoryEn == whatsOnFilter }) {
+                self.whatsOnFilter = nil
+            }
             whatsOnState = items.isEmpty ? .failed : .loaded
         }
         PlacePhoto.prefetch(items.prefix(12).map { ($0.photoKey, $0.photoName, $0.latitude, $0.longitude, nil) })
     }
+
+    /// Header plus the For you / Nearby / What's on tabs, floating over the lists.
+    private var topChrome: some View {
+        VStack(spacing: 0) {
+            XHeader {
+                AvatarButton(action: onOpenMenu)
+            } center: {
+                EmptyView()
+            } trailing: {
+                weatherBadge
+            }
+            XTopTabs(
+                items: chinese ? [zh("為你推薦"), zh("附近"), zh("今日好去處")] : ["For you", "Nearby", "What's on"],
+                selection: $tab
+            )
+        }
+        .background(Theme.background)
+    }
+
 
     // MARK: Header
 
@@ -137,8 +169,11 @@ struct FeedScreen: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.visible, axes: .vertical)
+        .safeAreaPadding(.top, topBarHeight)
+        .safeAreaPadding(.bottom, bottomInset)
         .refreshable { await content.refreshAll() }
+        .tracksHomeChrome(chrome, active: tab == 0, distance: topBarHeight)
     }
 
     private var feedFailure: some View {
@@ -375,6 +410,10 @@ struct FeedScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 4)
+                if whatsOnState == .loaded, whatsOnCategories.count > 1 {
+                    whatsOnFilters
+                        .padding(.bottom, 4)
+                }
                 switch whatsOnState {
                 case .loading:
                     ForEach(0..<6, id: \.self) { _ in
@@ -392,7 +431,15 @@ struct FeedScreen: View {
                     }
                     .padding(16)
                 case .loaded:
-                    ForEach(whatsOn) { item in
+                    let events = filteredWhatsOn
+                    if events.isEmpty {
+                        Text(chinese ? zh("這個分類今日暫時沒有活動。") : "Nothing in this category today.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 28)
+                    }
+                    ForEach(events) { item in
                         whatsOnRow(item)
                         Hairline()
                     }
@@ -405,7 +452,42 @@ struct FeedScreen: View {
                 Color.clear.frame(height: 24)
             }
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.visible, axes: .vertical)
+        .safeAreaPadding(.top, topBarHeight)
+        .safeAreaPadding(.bottom, bottomInset)
+        .tracksHomeChrome(chrome, active: tab == 2, distance: topBarHeight)
+    }
+
+    private var whatsOnCategories: [(key: String, title: String, symbol: String)] {
+        whatsOn.reduce(into: []) { result, item in
+            guard !result.contains(where: { $0.key == item.categoryEn }) else { return }
+            result.append((item.categoryEn, item.category(chinese: chinese), item.symbol))
+        }
+    }
+
+    private var filteredWhatsOn: [WhatsOnItem] {
+        guard let whatsOnFilter else { return whatsOn }
+        return whatsOn.filter { $0.categoryEn == whatsOnFilter }
+    }
+
+    private var whatsOnFilters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                XChip(chinese ? zh("全部") : "All", selected: whatsOnFilter == nil) { selectWhatsOn(nil) }
+                ForEach(whatsOnCategories, id: \.key) { category in
+                    XChip(category.title, symbol: category.symbol, selected: whatsOnFilter == category.key) {
+                        selectWhatsOn(category.key)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func selectWhatsOn(_ value: String?) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.smooth(duration: 0.25)) { whatsOnFilter = value }
     }
 
     private var todayLine: String {
@@ -427,9 +509,16 @@ struct FeedScreen: View {
         Button { openEvent(item) } label: {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.category(chinese: chinese))
-                        .font(.footnote)
-                        .foregroundStyle(Theme.textSecondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: item.symbol)
+                        Text(item.category(chinese: chinese))
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Theme.fill, in: Capsule())
                     Text(item.title(chinese: chinese))
                         .font(.body.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
@@ -481,6 +570,7 @@ struct FeedScreen: View {
     private struct NearbyPlace: Identifiable {
         var place: CatalogPlace
         var meters: Double
+        var address: String?
         var id: String { place.id }
         var walkMinutes: Int { max(1, Int((meters * 1.3 / 75).rounded())) }
     }
@@ -491,9 +581,14 @@ struct FeedScreen: View {
     }
 
     private var nearbyCategories: [String] {
-        nearby.map(\.place.category).reduce(into: [String]()) { result, category in
-            if !result.contains(category) { result.append(category) }
+        var result: [String] = []
+        if nearby.contains(where: { $0.place.category == "restaurant" }) {
+            result.append("restaurant")
         }
+        for category in nearby.map(\.place.category) where category != "restaurant" && !result.contains(category) {
+            result.append(category)
+        }
+        return result
     }
 
     private var nearbyList: some View {
@@ -530,7 +625,10 @@ struct FeedScreen: View {
                 Color.clear.frame(height: 24)
             }
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.visible, axes: .vertical)
+        .safeAreaPadding(.top, topBarHeight)
+        .safeAreaPadding(.bottom, bottomInset)
+        .tracksHomeChrome(chrome, active: tab == 1, distance: topBarHeight)
         .task {
             if nearbyState == .idle { await loadNearby() }
         }
@@ -602,6 +700,9 @@ struct FeedScreen: View {
         var result: [ExplorePlace.Detail] = []
         if let walk = walkText(item) { result.append(.init(symbol: "figure.walk", text: walk)) }
         result.append(.init(symbol: "location", text: RouteText.distance(Int(item.meters), chinese: chinese)))
+        if let address = item.address, !address.isEmpty {
+            result.append(.init(symbol: "mappin.and.ellipse", text: address))
+        }
         return result
     }
 
@@ -729,6 +830,8 @@ struct FeedScreen: View {
         onShowPlace(item.place, details(item))
     }
 
+    private static let nearbyRadius: Double = 10_000
+
     private func loadNearby() async {
         nearbyState = .locating
         let location = await locator.locate()
@@ -739,7 +842,7 @@ struct FeedScreen: View {
             return fix
         }
         let origin = usable ?? central
-        nearby = catalog
+        let spots = catalog
             .map { place in
                 NearbyPlace(place: place, meters: GeoMath.distanceMeters(
                     fromLat: origin.coordinate.latitude,
@@ -748,13 +851,36 @@ struct FeedScreen: View {
                     toLon: place.longitude
                 ))
             }
+            .filter { $0.meters <= Self.nearbyRadius }
             .sorted { $0.meters < $1.meters }
             .prefix(24)
             .map { $0 }
+        nearby = spots
+        nearbyState = usable == nil ? .fallback : .located
+        let found = await content.nearby(
+            "restaurant",
+            latitude: origin.coordinate.latitude,
+            longitude: origin.coordinate.longitude,
+            radius: Self.nearbyRadius
+        )
+        let restaurants = found.filter { Double($0.distanceM) <= Self.nearbyRadius }.prefix(12).map { place in
+            NearbyPlace(
+                place: CatalogPlace(
+                    id: "restaurant-\(place.id.uuidString)",
+                    nameEn: place.nameEn,
+                    nameZh: place.nameZh,
+                    category: "restaurant",
+                    latitude: place.latitude,
+                    longitude: place.longitude
+                ),
+                meters: Double(place.distanceM),
+                address: place.address(chinese: chinese)
+            )
+        }
+        nearby = (spots + restaurants).sorted { $0.meters < $1.meters }
         if let nearbyFilter, !nearby.contains(where: { $0.place.category == nearbyFilter }) {
             self.nearbyFilter = nil
         }
-        nearbyState = usable == nil ? .fallback : .located
         PlacePhoto.prefetch(nearby.map { ($0.place.id, $0.place.nameEn, $0.place.latitude, $0.place.longitude, $0.place.photo) })
     }
 

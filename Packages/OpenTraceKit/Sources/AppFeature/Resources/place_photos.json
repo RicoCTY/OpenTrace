@@ -593,5 +593,26 @@
   "license": "CC BY-SA 4.0",
   "page": "https://commons.wikimedia.org/wiki/File:Tai_Po_Waterfront_Park_Aerial_view_201707.jpg",
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tai_Po_Waterfront_Park_Aerial_view_201707.jpg/500px-Tai_Po_Waterfront_Park_Aerial_view_201707.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-temple-street": {
+  "author": "Chius Oilwua Makrai",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/HK_YMT_%E6%B2%B9%E9%BA%BB%E5%9C%B0_Yau_Ma_Tei_%E5%BB%9F%E8%A1%97_Temple_Street_night_market_August_2021_SS2_04.jpg/960px-HK_YMT_%E6%B2%B9%E9%BA%BB%E5%9C%B0_Yau_Ma_Tei_%E5%BB%9F%E8%A1%97_Temple_Street_night_market_August_2021_SS2_04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_YMT_%E6%B2%B9%E9%BA%BB%E5%9C%B0_Yau_Ma_Tei_%E5%BB%9F%E8%A1%97_Temple_Street_night_market_August_2021_SS2_04.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/HK_YMT_%E6%B2%B9%E9%BA%BB%E5%9C%B0_Yau_Ma_Tei_%E5%BB%9F%E8%A1%97_Temple_Street_night_market_August_2021_SS2_04.jpg/500px-HK_YMT_%E6%B2%B9%E9%BA%BB%E5%9C%B0_Yau_Ma_Tei_%E5%BB%9F%E8%A1%97_Temple_Street_night_market_August_2021_SS2_04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ten-thousand-buddhas": {
+  "author": "Mitchan14",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Pagoda_view.jpg/960px-Pagoda_view.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Pagoda_view.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Pagoda_view.jpg/500px-Pagoda_view.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-times-square": {
+  "author": "Exploringlife",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Times_Square%2C_Hong_Kong.jpg/960px-Times_Square%2C_Hong_Kong.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Times_Square,_Hong_Kong.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Times_Square%2C_Hong_Kong.jpg/500px-Times_Square%2C_Hong_Kong.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
  }
 }

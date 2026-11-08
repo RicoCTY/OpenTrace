@@ -64,22 +64,6 @@ struct RoutePost: Identifiable, Sendable {
     func text(chinese: Bool) -> String { chinese ? textZh : textEn }
 }
 
-struct WhatsOn: Identifiable, Sendable {
-    var id: String
-    var titleEn: String
-    var titleZh: String
-    var whenEn: String
-    var whenZh: String
-    var areaEn: String
-    var areaZh: String
-    var placeID: String
-    var topic: CommunityTopic
-
-    func title(chinese: Bool) -> String { chinese ? titleZh : titleEn }
-    func when(chinese: Bool) -> String { chinese ? whenZh : whenEn }
-    func area(chinese: Bool) -> String { chinese ? areaZh : areaEn }
-}
-
 enum CommunityContent {
     static let guides: [Guide] = [
         Guide(id: "mandy", name: "Mandy Walks", handle: "mandywalks", tint: 0x1D9BF0,
@@ -141,33 +125,6 @@ enum CommunityContent {
                   textZh: zh("M+ 平台、故宮外牆，再到藝術公園草地欣賞天際線亮燈。"),
                   stopIDs: ["poi-mplus", "poi-palace-museum", "poi-jordan-road-ferry"],
                   likes: 2_276, saves: 1_302, remixes: 118),
-    ]
-
-    static let whatsOn: [WhatsOn] = [
-        WhatsOn(id: "symphony", titleEn: "A Symphony of Lights", titleZh: zh("幻彩詠香江"),
-                whenEn: "Nightly 8:00 pm", whenZh: zh("每晚 8:00"),
-                areaEn: "Tsim Sha Tsui", areaZh: zh("尖沙咀"),
-                placeID: "poi-symphony-of-lights", topic: .night),
-        WhatsOn(id: "temple", titleEn: "Temple Street Night Market", titleZh: zh("廟街夜市"),
-                whenEn: "Evenings until late", whenZh: zh("每晚營業至深夜"),
-                areaEn: "Jordan", areaZh: zh("佐敦"),
-                placeID: "poi-temple-street", topic: .food),
-        WhatsOn(id: "ladies", titleEn: "Ladies' Market stalls", titleZh: zh("女人街攤檔"),
-                whenEn: "Daily from midday", whenZh: zh("每日中午起"),
-                areaEn: "Mong Kok", areaZh: zh("旺角"),
-                placeID: "poi-ladies-market", topic: .food),
-        WhatsOn(id: "mplus", titleEn: "M+ galleries and harbour terrace", titleZh: zh("M+ 展覽與海港平台"),
-                whenEn: "Closed Mondays", whenZh: zh("逢星期一休館"),
-                areaEn: "West Kowloon", areaZh: zh("西九"),
-                placeID: "poi-mplus", topic: .photo),
-        WhatsOn(id: "stanley", titleEn: "Stanley Market by the sea", titleZh: zh("赤柱市集"),
-                whenEn: "Daily", whenZh: zh("每日"),
-                areaEn: "Stanley", areaZh: zh("赤柱"),
-                placeID: "poi-stanley-market", topic: .food),
-        WhatsOn(id: "taio", titleEn: "Tai O stilt houses", titleZh: zh("大澳棚屋"),
-                whenEn: "Best before noon", whenZh: zh("最好在中午前前往"),
-                areaEn: "Lantau", areaZh: zh("大嶼山"),
-                placeID: "poi-tai-o", topic: .islands),
     ]
 
     static func guide(_ id: String) -> Guide {

@@ -13,8 +13,8 @@ struct FeedScreen: View {
     var onOpenMenu: () -> Void
     var onOpenPlan: (Itinerary) -> Void
     var onSaveRoute: (Itinerary) -> Void
-    var onAsk: (String) -> Void
     var onShowPlace: (CatalogPlace, [ExplorePlace.Detail]) -> Void
+    var onShowEvent: (WhatsOnItem) -> Void
     var onOpenGuide: (String) -> Void
 
     @Environment(\.locale) private var locale
@@ -26,8 +26,10 @@ struct FeedScreen: View {
     @State private var nearbyState = NearbyState.idle
     @State private var nearbyFilter: String?
     @State private var locator = OneShotLocation()
-    @State private var whatsOn: [WhatsOnItem] = WhatsOnItem.highlights(catalog: PlaceCatalog.shared)
-    @State private var whatsOnLive = false
+    @State private var whatsOn: [WhatsOnItem] = []
+    @State private var whatsOnState = LoadState.loading
+
+    private enum LoadState { case loading, loaded, failed }
 
     private var chinese: Bool { locale.prefersChinese }
 
@@ -59,10 +61,13 @@ struct FeedScreen: View {
     }
 
     private func loadWhatsOn() async {
-        let live = await CityEvents.today()
-        guard !live.isEmpty else { return }
-        whatsOn = live
-        whatsOnLive = true
+        whatsOnState = .loading
+        let items = await CityEvents.load()
+        withAnimation(.easeOut(duration: 0.2)) {
+            whatsOn = items
+            whatsOnState = items.isEmpty ? .failed : .loaded
+        }
+        PlacePhoto.prefetch(items.prefix(12).map { ($0.photoKey, $0.photoName, $0.latitude, $0.longitude, nil) })
     }
 
     // MARK: Header
@@ -142,8 +147,12 @@ struct FeedScreen: View {
             )
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(whatsOn.prefix(8)) { item in
-                        whatsOnCard(item)
+                    if whatsOnState == .loading {
+                        ForEach(0..<3, id: \.self) { _ in whatsOnCardSkeleton }
+                    } else {
+                        ForEach(whatsOn.prefix(10)) { item in
+                            whatsOnCard(item)
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -159,9 +168,9 @@ struct FeedScreen: View {
 
     private func whatsOnCard(_ item: WhatsOnItem) -> some View {
         let shape = RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous)
-        return Button { askAbout(item) } label: {
+        return Button { openEvent(item) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                PlacePhoto(id: item.id, name: item.photoName, latitude: item.latitude, longitude: item.longitude, symbol: item.symbol)
+                PlacePhoto(key: item.photoKey, name: item.photoName, latitude: item.latitude, longitude: item.longitude)
                     .frame(height: 140)
                     .frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 4) {
@@ -188,7 +197,25 @@ struct FeedScreen: View {
         }
         .buttonStyle(XPress())
         .accessibilityElement(children: .combine)
-        .accessibilityHint(chinese ? zh("請 AI 規劃一條包括此處的路線") : "Asks the AI for a route that includes this")
+        .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
+    }
+
+    private var whatsOnCardSkeleton: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Skeleton(cornerRadius: 0).frame(height: 140)
+            VStack(alignment: .leading, spacing: 8) {
+                SkeletonLine(width: 70, height: 10)
+                SkeletonLine(height: 14)
+                SkeletonLine(width: 150, height: 14)
+                SkeletonLine(width: 120, height: 10)
+                SkeletonLine(width: 90, height: 10)
+            }
+            .padding(12)
+        }
+        .frame(width: 248)
+        .background(Theme.surfaceElevated)
+        .clipShape(RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous))
+        .homeCardShadow()
     }
 
     /// Venue and time on their own lines, each with an icon, so no separators are needed.
@@ -305,14 +332,28 @@ struct FeedScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 4)
-                ForEach(whatsOn) { item in
-                    whatsOnRow(item)
-                    Hairline()
-                }
-                if whatsOnLive {
-                    Text(chinese
-                         ? zh("節目資料來自康樂及文化事務署「文化節目」開放數據（資料一線通）。")
-                         : "Programmes from the LCSD Cultural Programmes open data on DATA.GOV.HK.")
+                switch whatsOnState {
+                case .loading:
+                    ForEach(0..<6, id: \.self) { _ in
+                        whatsOnRowSkeleton
+                        Hairline()
+                    }
+                case .failed:
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(chinese ? zh("暫時未能載入今日活動，請檢查網絡後再試。") : "Couldn't load today's events. Check your connection and try again.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                        OutlineButton(chinese ? zh("再試一次") : "Try again", symbol: "arrow.clockwise") {
+                            Task { await loadWhatsOn() }
+                        }
+                    }
+                    .padding(16)
+                case .loaded:
+                    ForEach(whatsOn) { item in
+                        whatsOnRow(item)
+                        Hairline()
+                    }
+                    Text(sourceLine)
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 16)
@@ -331,9 +372,16 @@ struct FeedScreen: View {
         return formatter.string(from: Date())
     }
 
+    private var sourceLine: String {
+        let names = whatsOn.map { $0.source(chinese: chinese) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return chinese
+            ? zh("活動資料來自政府開放數據：\(names.joined(separator: "、"))。")
+            : "Events from Hong Kong government open data: \(names.joined(separator: ", "))."
+    }
+
     /// X "What's happening" style: small category line, bold title, where and when, venue photo on the right.
     private func whatsOnRow(_ item: WhatsOnItem) -> some View {
-        Button { askAbout(item) } label: {
+        Button { openEvent(item) } label: {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.category(chinese: chinese))
@@ -343,13 +391,13 @@ struct FeedScreen: View {
                         .font(.body.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(3)
                     whereAndWhen(item)
                         .font(.footnote)
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 8)
-                PlacePhoto(id: item.id, name: item.photoName, latitude: item.latitude, longitude: item.longitude, symbol: item.symbol, showsCredit: false)
+                PlacePhoto(key: item.photoKey, name: item.photoName, latitude: item.latitude, longitude: item.longitude, showsCredit: false)
                     .frame(width: 76, height: 76)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.separator, lineWidth: 1))
@@ -360,14 +408,27 @@ struct FeedScreen: View {
         }
         .buttonStyle(XPress())
         .accessibilityElement(children: .combine)
-        .accessibilityHint(chinese ? zh("請 AI 規劃一條包括此處的路線") : "Asks the AI for a route that includes this")
+        .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
     }
 
-    private func askAbout(_ item: WhatsOnItem) {
+    private var whatsOnRowSkeleton: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                SkeletonLine(width: 70, height: 10)
+                SkeletonLine(height: 16)
+                SkeletonLine(width: 160, height: 10)
+                SkeletonLine(width: 110, height: 10)
+            }
+            Spacer(minLength: 8)
+            Skeleton(cornerRadius: 12).frame(width: 76, height: 76)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private func openEvent(_ item: WhatsOnItem) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        onAsk(chinese
-            ? zh("我想去\(item.venue(chinese: true))看「\(item.title(chinese: true))」（\(item.when(chinese: true))），請幫我規劃一條順路的路線。")
-            : "I want to catch “\(item.title(chinese: false))” at \(item.venue(chinese: false)) (\(item.when(chinese: false))). Plan a route around it.")
+        onShowEvent(item)
     }
 
     // MARK: Nearby
@@ -401,6 +462,9 @@ struct FeedScreen: View {
                         .padding(.bottom, 14)
                 }
                 let places = filteredNearby
+                if places.isEmpty, nearbyState == .idle || nearbyState == .locating {
+                    nearbySkeleton
+                }
                 if let first = places.first {
                     nearbyHero(first)
                         .padding(.horizontal, 16)
@@ -512,7 +576,8 @@ struct FeedScreen: View {
     private func nearbyHero(_ item: NearbyPlace) -> some View {
         Button { showOnMap(item) } label: {
             VStack(alignment: .leading, spacing: 10) {
-                PlacePhoto(id: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude, symbol: CatalogCategory.symbol(item.place.category))
+                PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
+                           known: PlacePhotoIndex.shared[item.place.id], large: true)
                     .frame(height: 210)
                     .frame(maxWidth: .infinity)
                     .clipShape(photoFrame(radius: 16))
@@ -548,7 +613,8 @@ struct FeedScreen: View {
     private func nearbyTile(_ item: NearbyPlace) -> some View {
         Button { showOnMap(item) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                PlacePhoto(id: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude, symbol: CatalogCategory.symbol(item.place.category))
+                PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
+                           known: PlacePhotoIndex.shared[item.place.id])
                     .frame(height: 124)
                     .frame(maxWidth: .infinity)
                     .clipShape(photoFrame(radius: 14))
@@ -557,12 +623,12 @@ struct FeedScreen: View {
                     Text(placeName(item))
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(2)
+                        .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
                     Text(CatalogCategory.title(item.place.category, chinese: chinese))
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
                     detailRow(item)
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
@@ -574,6 +640,33 @@ struct FeedScreen: View {
         .buttonStyle(XPress())
         .accessibilityElement(children: .combine)
         .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
+    }
+
+    private var nearbySkeleton: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                Skeleton(cornerRadius: 16).frame(height: 210)
+                SkeletonLine(width: 90, height: 10)
+                SkeletonLine(width: 200, height: 18)
+                SkeletonLine(width: 160, height: 10)
+            }
+            .padding(.horizontal, 16)
+            SkeletonLine(width: 130, height: 18)
+                .padding(.horizontal, 16)
+                .padding(.top, 24)
+                .padding(.bottom, 10)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
+                ForEach(0..<4, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Skeleton(cornerRadius: 14).frame(height: 124)
+                        SkeletonLine(height: 12)
+                        SkeletonLine(width: 70, height: 10)
+                        SkeletonLine(width: 100, height: 10)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
     }
 
     private func showOnMap(_ item: NearbyPlace) {
@@ -607,6 +700,7 @@ struct FeedScreen: View {
             self.nearbyFilter = nil
         }
         nearbyState = usable == nil ? .fallback : .located
+        PlacePhoto.prefetch(nearby.map { ($0.place.id, $0.place.nameEn, $0.place.latitude, $0.place.longitude, PlacePhotoIndex.shared[$0.place.id]) })
     }
 
     private func toggle(_ set: inout Set<String>, _ id: String) {

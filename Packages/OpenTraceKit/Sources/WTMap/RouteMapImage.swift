@@ -4,7 +4,7 @@ import UIKit
 import WTCore
 import WTDesignSystem
 
-/// A real map picture with the route and numbered stops drawn on it. Falls back to the sketch while loading.
+/// A real map picture with the route and numbered stops drawn on it, with a skeleton while it renders.
 public struct RouteMapImage: View {
     let id: String
     let points: [Coordinate]
@@ -22,7 +22,7 @@ public struct RouteMapImage: View {
     public var body: some View {
         GeometryReader { geo in
             ZStack {
-                RouteSketch(points: points)
+                if image == nil { Skeleton(cornerRadius: 0) }
                 if let image {
                     Image(uiImage: image)
                         .resizable()

@@ -64,11 +64,14 @@ public struct RootTabView: View {
                 VStack(spacing: 0) {
                     page
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // The leftward swipe that closes the menu would otherwise also page the home tabs.
+                        .allowsHitTesting(!menuOpen)
                     if !keyboardVisible {
                         XTabBar(selected: tab, onSelect: selectTab)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
+                .geometryGroup()
                 .overlay { revealedFrost }
             }
             .offset(x: menuOffset(drawerWidth: drawerWidth))
@@ -120,8 +123,8 @@ public struct RootTabView: View {
                     onOpenMenu: openMenu,
                     onOpenPlan: openPlan,
                     onSaveRoute: toggleSaveRoute,
-                    onAsk: ask,
                     onShowPlace: showPlace,
+                    onShowEvent: showEvent,
                     onOpenGuide: { push(.guide($0)) }
                 )
             }
@@ -651,6 +654,8 @@ public struct RootTabView: View {
             symbol: CatalogCategory.symbol(place.category),
             details: details,
             photoName: place.nameEn,
+            photoKey: place.id,
+            photo: PlacePhotoIndex.shared[place.id],
             latitude: place.latitude,
             longitude: place.longitude
         )
@@ -659,6 +664,42 @@ public struct RootTabView: View {
         mapState.show(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
             span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+        ))
+    }
+
+    private func showEvent(_ item: WhatsOnItem) {
+        let title = item.title(chinese: chinese)
+        clearShortcut()
+        searchTask?.cancel()
+        searchGeneration += 1
+        mapPins = [WTMap.MapPin(
+            id: "event-\(item.id)",
+            latitude: item.latitude,
+            longitude: item.longitude,
+            title: item.venue(chinese: chinese),
+            symbol: item.symbol,
+            selected: true
+        )]
+        mapPlace = ExplorePlace(
+            id: item.id,
+            title: title,
+            category: item.category(chinese: chinese),
+            symbol: item.symbol,
+            details: [
+                .init(symbol: "mappin.and.ellipse", text: item.venue(chinese: chinese)),
+                .init(symbol: "clock", text: item.when(chinese: chinese)),
+            ],
+            photoName: item.photoName,
+            photoKey: item.photoKey,
+            link: item.link,
+            latitude: item.latitude,
+            longitude: item.longitude
+        )
+        areaLabel = title
+        switchTo(.map)
+        mapState.show(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: item.latitude, longitude: item.longitude),
+            span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
         ))
     }
 

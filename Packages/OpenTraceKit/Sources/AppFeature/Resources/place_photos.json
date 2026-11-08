@@ -1,0 +1,597 @@
+{
+ "poi-aberdeen-typhoon": {
+  "author": "Minghong",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Ap_Lei_Chau_1.jpg/960px-Ap_Lei_Chau_1.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ap_Lei_Chau_1.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Ap_Lei_Chau_1.jpg/500px-Ap_Lei_Chau_1.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-airport-skydeck": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Hong_Kong_International_Airport_Terminal_1_alighting_stop_09-02-2026%281%29.jpg/960px-Hong_Kong_International_Airport_Terminal_1_alighting_stop_09-02-2026%281%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Hong_Kong_International_Airport_Terminal_1_alighting_stop_09-02-2026(1).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Hong_Kong_International_Airport_Terminal_1_alighting_stop_09-02-2026%281%29.jpg/500px-Hong_Kong_International_Airport_Terminal_1_alighting_stop_09-02-2026%281%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ap-lei-chau-waterfront": {
+  "author": "Tombus20032000",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Ap_Lei_Chau_Bridge_Road_Playground_2025.jpg/960px-Ap_Lei_Chau_Bridge_Road_Playground_2025.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ap_Lei_Chau_Bridge_Road_Playground_2025.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Ap_Lei_Chau_Bridge_Road_Playground_2025.jpg/500px-Ap_Lei_Chau_Bridge_Road_Playground_2025.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-apliu-street": {
+  "author": "Keun PAgosau LVHSOVH",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E6%B1%9D%E5%B7%9E%E8%A1%97_Yu_Chau_Street_March_2021_SS2_94.jpg/960px-HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E6%B1%9D%E5%B7%9E%E8%A1%97_Yu_Chau_Street_March_2021_SS2_94.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E6%B1%9D%E5%B7%9E%E8%A1%97_Yu_Chau_Street_March_2021_SS2_94.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E6%B1%9D%E5%B7%9E%E8%A1%97_Yu_Chau_Street_March_2021_SS2_94.jpg/500px-HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E6%B1%9D%E5%B7%9E%E8%A1%97_Yu_Chau_Street_March_2021_SS2_94.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-art-museum": {
+  "author": "93MAINGMaisee Hungom",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/HK_TST_Tsim_Sha_Tsui_%E9%A6%99%E6%B8%AF%E8%97%9D%E8%A1%93%E9%A4%A8_Hong_Kong_Museum_of_Art_%E9%9D%9C%E8%A7%80%E6%A8%93%E8%97%8F%E5%93%81%E9%A4%A8_JingGuanLou_Gallery_%E9%A6%99%E6%B8%AF%E6%94%B6%E8%97%8F%E5%AE%B6_HK_Pride_September_2025_R12S_655.jpg/960px-HK_TST_Tsim_Sha_Tsui_%E9%A6%99%E6%B8%AF%E8%97%9D%E8%A1%93%E9%A4%A8_Hong_Kong_Museum_of_Art_%E9%9D%9C%E8%A7%80%E6%A8%93%E8%97%8F%E5%93%81%E9%A4%A8_JingGuanLou_Gallery_%E9%A6%99%E6%B8%AF%E6%94%B6%E8%97%8F%E5%AE%B6_HK_Pride_September_2025_R12S_655.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_TST_Tsim_Sha_Tsui_%E9%A6%99%E6%B8%AF%E8%97%9D%E8%A1%93%E9%A4%A8_Hong_Kong_Museum_of_Art_%E9%9D%9C%E8%A7%80%E6%A8%93%E8%97%8F%E5%93%81%E9%A4%A8_JingGuanLou_Gallery_%E9%A6%99%E6%B8%AF%E6%94%B6%E8%97%8F%E5%AE%B6_HK_Pride_September_2025_R12S_655.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/HK_TST_Tsim_Sha_Tsui_%E9%A6%99%E6%B8%AF%E8%97%9D%E8%A1%93%E9%A4%A8_Hong_Kong_Museum_of_Art_%E9%9D%9C%E8%A7%80%E6%A8%93%E8%97%8F%E5%93%81%E9%A4%A8_JingGuanLou_Gallery_%E9%A6%99%E6%B8%AF%E6%94%B6%E8%97%8F%E5%AE%B6_HK_Pride_September_2025_R12S_655.jpg/500px-HK_TST_Tsim_Sha_Tsui_%E9%A6%99%E6%B8%AF%E8%97%9D%E8%A1%93%E9%A4%A8_Hong_Kong_Museum_of_Art_%E9%9D%9C%E8%A7%80%E6%A8%93%E8%97%8F%E5%93%81%E9%A4%A8_JingGuanLou_Gallery_%E9%A6%99%E6%B8%AF%E6%94%B6%E8%97%8F%E5%AE%B6_HK_Pride_September_2025_R12S_655.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-avenue-of-stars": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Avenue_of_Stars_201901.jpg/960px-Avenue_of_Stars_201901.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Avenue_of_Stars_201901.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Avenue_of_Stars_201901.jpg/500px-Avenue_of_Stars_201901.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-big-buddha": {
+  "author": "Muduchaorj HARIMO",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/HK_%E9%A6%99%E6%B8%AF_%E9%9B%A2%E5%B3%B6_Islands_District_%E5%A4%A7%E5%B6%BC%E5%B1%B1_Lantau_Island_%E6%98%82%E5%9D%AA_Ngong_Ping_%E5%A4%A7%E8%8C%85%E8%93%AC_Tai_Mao_Pun_%E5%AF%B6%E8%93%AE%E7%A6%AA%E5%AF%BA_Po_Lin_Monastery_%E5%A4%A9%E5%A3%87%E5%A4%A7%E4%BD%9B_Tian_Tan_Buddha_Statues_Offering_of_the_Six_Devas_April_2023_Px3_08.jpg/960px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_%E9%A6%99%E6%B8%AF_%E9%9B%A2%E5%B3%B6_Islands_District_%E5%A4%A7%E5%B6%BC%E5%B1%B1_Lantau_Island_%E6%98%82%E5%9D%AA_Ngong_Ping_%E5%A4%A7%E8%8C%85%E8%93%AC_Tai_Mao_Pun_%E5%AF%B6%E8%93%AE%E7%A6%AA%E5%AF%BA_Po_Lin_Monastery_%E5%A4%A9%E5%A3%87%E5%A4%A7%E4%BD%9B_Tian_Tan_Buddha_Statues_Offering_of_the_Six_Devas_April_2023_Px3_08.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/HK_%E9%A6%99%E6%B8%AF_%E9%9B%A2%E5%B3%B6_Islands_District_%E5%A4%A7%E5%B6%BC%E5%B1%B1_Lantau_Island_%E6%98%82%E5%9D%AA_Ngong_Ping_%E5%A4%A7%E8%8C%85%E8%93%AC_Tai_Mao_Pun_%E5%AF%B6%E8%93%AE%E7%A6%AA%E5%AF%BA_Po_Lin_Monastery_%E5%A4%A9%E5%A3%87%E5%A4%A7%E4%BD%9B_Tian_Tan_Buddha_Statues_Offering_of_the_Six_Devas_April_2023_Px3_08.jpg/500px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-bird-garden": {
+  "author": "Wing1990hk",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Yuen_Po_Street_Bird_Garden_Entrance_2012.jpg/960px-Yuen_Po_Street_Bird_Garden_Entrance_2012.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Yuen_Po_Street_Bird_Garden_Entrance_2012.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Yuen_Po_Street_Bird_Garden_Entrance_2012.jpg/500px-Yuen_Po_Street_Bird_Garden_Entrance_2012.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-bowen-road": {
+  "author": "tsechanwah",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Hopewell_building_as_seen_from_Bowen_Road_-_panoramio.jpg/960px-Hopewell_building_as_seen_from_Bowen_Road_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Hopewell_building_as_seen_from_Bowen_Road_-_panoramio.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Hopewell_building_as_seen_from_Bowen_Road_-_panoramio.jpg/500px-Hopewell_building_as_seen_from_Bowen_Road_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-bride-pool": {
+  "author": "Minghong",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Lions_Pavilion%2C_Bride%27s_Pool_1.jpg/960px-Lions_Pavilion%2C_Bride%27s_Pool_1.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Lions_Pavilion,_Bride%27s_Pool_1.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Lions_Pavilion%2C_Bride%27s_Pool_1.jpg/500px-Lions_Pavilion%2C_Bride%27s_Pool_1.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-cattle-depot": {
+  "author": "WiNG",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Cattle_Depot_Artists_Village_Enterance.jpg/960px-Cattle_Depot_Artists_Village_Enterance.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Cattle_Depot_Artists_Village_Enterance.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Cattle_Depot_Artists_Village_Enterance.jpg/500px-Cattle_Depot_Artists_Village_Enterance.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-central-market": {
+  "author": "Wing1990hk",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Central_Market_201506.jpg/960px-Central_Market_201506.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Central_Market_201506.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Central_Market_201506.jpg/500px-Central_Market_201506.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-cheung-chau": {
+  "author": "Jonashtand",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/202601_Cheung_Chau_01.jpg/960px-202601_Cheung_Chau_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:202601_Cheung_Chau_01.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/202601_Cheung_Chau_01.jpg/500px-202601_Cheung_Chau_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-chi-lin": {
+  "author": "Rob Young from United Kingdom",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Chi_Lin_Nunnery_%282037672635%29.jpg/960px-Chi_Lin_Nunnery_%282037672635%29.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Chi_Lin_Nunnery_(2037672635).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Chi_Lin_Nunnery_%282037672635%29.jpg/500px-Chi_Lin_Nunnery_%282037672635%29.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-citygate": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Citygate_Outlet_201603.jpg/960px-Citygate_Outlet_201603.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Citygate_Outlet_201603.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Citygate_Outlet_201603.jpg/500px-Citygate_Outlet_201603.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-clear-water-bay": {
+  "author": "Earth100",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Clear_Water_Bay_1st_Beach.jpg/960px-Clear_Water_Bay_1st_Beach.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Clear_Water_Bay_1st_Beach.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Clear_Water_Bay_1st_Beach.jpg/500px-Clear_Water_Bay_1st_Beach.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-clock-tower": {
+  "author": "Asatsuyu2022",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Former_Kowloon-Canton_Railway_Clock_Tower_202406.jpg/960px-Former_Kowloon-Canton_Railway_Clock_Tower_202406.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Former_Kowloon-Canton_Railway_Clock_Tower_202406.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Former_Kowloon-Canton_Railway_Clock_Tower_202406.jpg/500px-Former_Kowloon-Canton_Railway_Clock_Tower_202406.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-devils-peak": {
+  "author": "Nhk9",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/%E6%9F%8F%E6%9E%B6%E5%B1%B1%E5%B1%B1%E9%A0%82%E6%99%AF%E8%89%B2.jpg/960px-%E6%9F%8F%E6%9E%B6%E5%B1%B1%E5%B1%B1%E9%A0%82%E6%99%AF%E8%89%B2.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:%E6%9F%8F%E6%9E%B6%E5%B1%B1%E5%B1%B1%E9%A0%82%E6%99%AF%E8%89%B2.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/%E6%9F%8F%E6%9E%B6%E5%B1%B1%E5%B1%B1%E9%A0%82%E6%99%AF%E8%89%B2.jpg/500px-%E6%9F%8F%E6%9E%B6%E5%B1%B1%E5%B1%B1%E9%A0%82%E6%99%AF%E8%89%B2.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-discovery-bay": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Discovery_Bay_Plaza_Feather_%26_Bone_19-01-2026.jpg/960px-Discovery_Bay_Plaza_Feather_%26_Bone_19-01-2026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Discovery_Bay_Plaza_Feather_%26_Bone_19-01-2026.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Discovery_Bay_Plaza_Feather_%26_Bone_19-01-2026.jpg/500px-Discovery_Bay_Plaza_Feather_%26_Bone_19-01-2026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-disneyland": {
+  "author": "Gary Todd from Xinzheng, China",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Hong_Kong_Disneyland_%2810098158964%29.jpg/960px-Hong_Kong_Disneyland_%2810098158964%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:Hong_Kong_Disneyland_(10098158964).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Hong_Kong_Disneyland_%2810098158964%29.jpg/500px-Hong_Kong_Disneyland_%2810098158964%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-dragon-back": {
+  "author": "rheins",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/%E9%BE%99%E8%84%8A%E5%BE%84%E8%B5%B7%E7%82%B9_-_Starting_Point_of_Dragon%27s_Back_Trail_-_2015.01_-_panoramio.jpg/960px-%E9%BE%99%E8%84%8A%E5%BE%84%E8%B5%B7%E7%82%B9_-_Starting_Point_of_Dragon%27s_Back_Trail_-_2015.01_-_panoramio.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:%E9%BE%99%E8%84%8A%E5%BE%84%E8%B5%B7%E7%82%B9_-_Starting_Point_of_Dragon%27s_Back_Trail_-_2015.01_-_panoramio.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/%E9%BE%99%E8%84%8A%E5%BE%84%E8%B5%B7%E7%82%B9_-_Starting_Point_of_Dragon%27s_Back_Trail_-_2015.01_-_panoramio.jpg/500px-%E9%BE%99%E8%84%8A%E5%BE%84%E8%B5%B7%E7%82%B9_-_Starting_Point_of_Dragon%27s_Back_Trail_-_2015.01_-_panoramio.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-east-coast-park": {
+  "author": "Man Sunny Wai 2022",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/HK_NP_%E5%8C%97%E8%A7%92_North_Point_%E5%A4%A9%E5%90%8E%E5%BB%9F%E9%81%93_190_Tin_Hau_Temple_Road_%E5%9F%B9%E5%83%91%E4%B8%AD%E5%AD%B8_Pui_Kiu_Middle_School_December_2022_Px3_14.jpg/960px-HK_NP_%E5%8C%97%E8%A7%92_North_Point_%E5%A4%A9%E5%90%8E%E5%BB%9F%E9%81%93_190_Tin_Hau_Temple_Road_%E5%9F%B9%E5%83%91%E4%B8%AD%E5%AD%B8_Pui_Kiu_Middle_School_December_2022_Px3_14.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_NP_%E5%8C%97%E8%A7%92_North_Point_%E5%A4%A9%E5%90%8E%E5%BB%9F%E9%81%93_190_Tin_Hau_Temple_Road_%E5%9F%B9%E5%83%91%E4%B8%AD%E5%AD%B8_Pui_Kiu_Middle_School_December_2022_Px3_14.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/HK_NP_%E5%8C%97%E8%A7%92_North_Point_%E5%A4%A9%E5%90%8E%E5%BB%9F%E9%81%93_190_Tin_Hau_Temple_Road_%E5%9F%B9%E5%83%91%E4%B8%AD%E5%AD%B8_Pui_Kiu_Middle_School_December_2022_Px3_14.jpg/500px-HK_NP_%E5%8C%97%E8%A7%92_North_Point_%E5%A4%A9%E5%90%8E%E5%BB%9F%E9%81%93_190_Tin_Hau_Temple_Road_%E5%9F%B9%E5%83%91%E4%B8%AD%E5%AD%B8_Pui_Kiu_Middle_School_December_2022_Px3_14.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-fanling-wai": {
+  "author": "K.C. Tang",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Fanling_Wai_2005.jpg/960px-Fanling_Wai_2005.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Fanling_Wai_2005.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Fanling_Wai_2005.jpg/500px-Fanling_Wai_2005.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-festival-walk": {
+  "author": "WiNG",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/HK_Festival_Walk_2009.jpg/960px-HK_Festival_Walk_2009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_Festival_Walk_2009.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/HK_Festival_Walk_2009.jpg/500px-HK_Festival_Walk_2009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-flower-market": {
+  "author": "FAIUOKAMEI NgaU",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_614.jpg/960px-HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_614.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_614.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_614.jpg/500px-HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_614.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-garden-hill": {
+  "author": "Samsui300",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Garden_hill_2017.jpg/960px-Garden_hill_2017.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Garden_hill_2017.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Garden_hill_2017.jpg/500px-Garden_hill_2017.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-goldfish-market": {
+  "author": "FAIUOKAMEI NgaU",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_797.jpg/960px-HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_797.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_797.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_797.jpg/500px-HK_MK_%E6%97%BA%E8%A7%92_Mongkok_%E8%8A%B1%E5%A2%9F%E9%81%93_Flower_Market_Road_March_2021_SS2_797.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-graham-street": {
+  "author": "Shio Piemnd Wosmvi",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/HK_%E4%B8%AD%E7%92%B0_Central_%E7%B5%90%E5%BF%97%E8%A1%97_Gage_Street_%E5%98%89%E5%92%B8%E8%A1%97_Graham_Street_%E8%A1%97%E5%B8%82_market_February_2021_SS2_44.jpg/960px-HK_%E4%B8%AD%E7%92%B0_Central_%E7%B5%90%E5%BF%97%E8%A1%97_Gage_Street_%E5%98%89%E5%92%B8%E8%A1%97_Graham_Street_%E8%A1%97%E5%B8%82_market_February_2021_SS2_44.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_%E4%B8%AD%E7%92%B0_Central_%E7%B5%90%E5%BF%97%E8%A1%97_Gage_Street_%E5%98%89%E5%92%B8%E8%A1%97_Graham_Street_%E8%A1%97%E5%B8%82_market_February_2021_SS2_44.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/HK_%E4%B8%AD%E7%92%B0_Central_%E7%B5%90%E5%BF%97%E8%A1%97_Gage_Street_%E5%98%89%E5%92%B8%E8%A1%97_Graham_Street_%E8%A1%97%E5%B8%82_market_February_2021_SS2_44.jpg/500px-HK_%E4%B8%AD%E7%92%B0_Central_%E7%B5%90%E5%BF%97%E8%A1%97_Gage_Street_%E5%98%89%E5%92%B8%E8%A1%97_Graham_Street_%E8%A1%97%E5%B8%82_market_February_2021_SS2_44.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-happy-valley-racecourse": {
+  "author": "Minghong",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Happy_Valley_Racecourse_1.jpg/960px-Happy_Valley_Racecourse_1.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Happy_Valley_Racecourse_1.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Happy_Valley_Racecourse_1.jpg/500px-Happy_Valley_Racecourse_1.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-harbour-city": {
+  "author": "WiNG",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Harbour_City_Overview_2011.jpg/960px-Harbour_City_Overview_2011.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Harbour_City_Overview_2011.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Harbour_City_Overview_2011.jpg/500px-Harbour_City_Overview_2011.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-high-island": {
+  "author": "Minghong",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Monument%2C_East_Dam%2C_High_Island_Reservoir_1.jpg/960px-Monument%2C_East_Dam%2C_High_Island_Reservoir_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Monument,_East_Dam,_High_Island_Reservoir_1.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Monument%2C_East_Dam%2C_High_Island_Reservoir_1.jpg/500px-Monument%2C_East_Dam%2C_High_Island_Reservoir_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-hollywood-clock": {
+  "author": "SAKAM GUIPMO Losv",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/HK_CityBus_788_tour_view_%E9%8A%85%E9%91%BC%E7%81%A3_Causeway_Bay_%E5%91%8A%E5%A3%AB%E6%89%93%E9%81%93_Gloucester_Road_evening_July_2020_SS2_08.jpg/960px-HK_CityBus_788_tour_view_%E9%8A%85%E9%91%BC%E7%81%A3_Causeway_Bay_%E5%91%8A%E5%A3%AB%E6%89%93%E9%81%93_Gloucester_Road_evening_July_2020_SS2_08.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_CityBus_788_tour_view_%E9%8A%85%E9%91%BC%E7%81%A3_Causeway_Bay_%E5%91%8A%E5%A3%AB%E6%89%93%E9%81%93_Gloucester_Road_evening_July_2020_SS2_08.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/HK_CityBus_788_tour_view_%E9%8A%85%E9%91%BC%E7%81%A3_Causeway_Bay_%E5%91%8A%E5%A3%AB%E6%89%93%E9%81%93_Gloucester_Road_evening_July_2020_SS2_08.jpg/500px-HK_CityBus_788_tour_view_%E9%8A%85%E9%91%BC%E7%81%A3_Causeway_Bay_%E5%91%8A%E5%A3%AB%E6%89%93%E9%81%93_Gloucester_Road_evening_July_2020_SS2_08.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-hong-kong-wetland": {
+  "author": "Николай Максимович",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Hong_Kong_Wetland_Park_-_panoramio_%283%29.jpg/960px-Hong_Kong_Wetland_Park_-_panoramio_%283%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Hong_Kong_Wetland_Park_-_panoramio_(3).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Hong_Kong_Wetland_Park_-_panoramio_%283%29.jpg/500px-Hong_Kong_Wetland_Park_-_panoramio_%283%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-hopewell": {
+  "author": "APCAAM",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/HK_Wan_Chai_Queen%27s_Road_East_Restaurant_shop_sign_in_Chinese_Aug-2011.jpg/960px-HK_Wan_Chai_Queen%27s_Road_East_Restaurant_shop_sign_in_Chinese_Aug-2011.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_Wan_Chai_Queen%27s_Road_East_Restaurant_shop_sign_in_Chinese_Aug-2011.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/HK_Wan_Chai_Queen%27s_Road_East_Restaurant_shop_sign_in_Chinese_Aug-2011.jpg/500px-HK_Wan_Chai_Queen%27s_Road_East_Restaurant_shop_sign_in_Chinese_Aug-2011.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-hsq": {
+  "author": "TAMYAMMIA SHA",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/HKHM_%E6%B2%99%E7%94%B0_Shatin_%E9%A6%99%E6%B8%AF%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_HK_Heritage_Museum_%E5%B1%95%E8%A6%BD_exhibition_%E5%A4%A9%E5%A4%A9%E5%90%91%E4%B8%8A_Yung_Ning_Tsun_Danny_%E6%A6%AE%E5%BF%B5%E6%9B%BE_June_2022_Px3_08.jpg/960px-HKHM_%E6%B2%99%E7%94%B0_Shatin_%E9%A6%99%E6%B8%AF%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_HK_Heritage_Museum_%E5%B1%95%E8%A6%BD_exhibition_%E5%A4%A9%E5%A4%A9%E5%90%91%E4%B8%8A_Yung_Ning_Tsun_Danny_%E6%A6%AE%E5%BF%B5%E6%9B%BE_June_2022_Px3_08.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HKHM_%E6%B2%99%E7%94%B0_Shatin_%E9%A6%99%E6%B8%AF%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_HK_Heritage_Museum_%E5%B1%95%E8%A6%BD_exhibition_%E5%A4%A9%E5%A4%A9%E5%90%91%E4%B8%8A_Yung_Ning_Tsun_Danny_%E6%A6%AE%E5%BF%B5%E6%9B%BE_June_2022_Px3_08.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/HKHM_%E6%B2%99%E7%94%B0_Shatin_%E9%A6%99%E6%B8%AF%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_HK_Heritage_Museum_%E5%B1%95%E8%A6%BD_exhibition_%E5%A4%A9%E5%A4%A9%E5%90%91%E4%B8%8A_Yung_Ning_Tsun_Danny_%E6%A6%AE%E5%BF%B5%E6%9B%BE_June_2022_Px3_08.jpg/500px-HKHM_%E6%B2%99%E7%94%B0_Shatin_%E9%A6%99%E6%B8%AF%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_HK_Heritage_Museum_%E5%B1%95%E8%A6%BD_exhibition_%E5%A4%A9%E5%A4%A9%E5%90%91%E4%B8%8A_Yung_Ning_Tsun_Danny_%E6%A6%AE%E5%BF%B5%E6%9B%BE_June_2022_Px3_08.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ifc-roof": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Ifc_mall_Atrium_202008.jpg/960px-Ifc_mall_Atrium_202008.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ifc_mall_Atrium_202008.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Ifc_mall_Atrium_202008.jpg/500px-Ifc_mall_Atrium_202008.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-jordan-road-ferry": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/West_Kowloon_Cultural_District_Art_Park_77M_minibus_stop_03-01-2023.jpg/960px-West_Kowloon_Cultural_District_Art_Park_77M_minibus_stop_03-01-2023.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:West_Kowloon_Cultural_District_Art_Park_77M_minibus_stop_03-01-2023.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/West_Kowloon_Cultural_District_Art_Park_77M_minibus_stop_03-01-2023.jpg/500px-West_Kowloon_Cultural_District_Art_Park_77M_minibus_stop_03-01-2023.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-jordan-valley-park": {
+  "author": "YaucheeHoo Luk Kiu",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/HK_Citybus_619_view_%E8%A7%80%E5%A1%98_Kwun_Tong_%E6%8C%AF%E8%8F%AF%E9%81%93_Chun_Wah_Road_near_%E4%BD%90%E6%95%A6%E8%B0%B7%E9%81%8A%E6%A8%82%E5%A0%B4_Jordan_Valley_Playground_%E7%89%9B%E9%A0%AD%E8%A7%92%E9%82%A8_Ngau_Tau_Kok_Estate_%E5%B7%B4%E5%A3%AB%E7%B8%BD%E7%AB%99_Bus_Terminus_June_2020_SS2_06.jpg/960px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_Citybus_619_view_%E8%A7%80%E5%A1%98_Kwun_Tong_%E6%8C%AF%E8%8F%AF%E9%81%93_Chun_Wah_Road_near_%E4%BD%90%E6%95%A6%E8%B0%B7%E9%81%8A%E6%A8%82%E5%A0%B4_Jordan_Valley_Playground_%E7%89%9B%E9%A0%AD%E8%A7%92%E9%82%A8_Ngau_Tau_Kok_Estate_%E5%B7%B4%E5%A3%AB%E7%B8%BD%E7%AB%99_Bus_Terminus_June_2020_SS2_06.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/HK_Citybus_619_view_%E8%A7%80%E5%A1%98_Kwun_Tong_%E6%8C%AF%E8%8F%AF%E9%81%93_Chun_Wah_Road_near_%E4%BD%90%E6%95%A6%E8%B0%B7%E9%81%8A%E6%A8%82%E5%A0%B4_Jordan_Valley_Playground_%E7%89%9B%E9%A0%AD%E8%A7%92%E9%82%A8_Ngau_Tau_Kok_Estate_%E5%B7%B4%E5%A3%AB%E7%B8%BD%E7%AB%99_Bus_Terminus_June_2020_SS2_06.jpg/500px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-kai-tak-runway": {
+  "author": "Mk2010",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/Tung_Wah_Charity_Carnival_at_Former_Kai_Tak_Airport_Runway_%28Hong_Kong%29.jpg/960px-Tung_Wah_Charity_Carnival_at_Former_Kai_Tak_Airport_Runway_%28Hong_Kong%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Tung_Wah_Charity_Carnival_at_Former_Kai_Tak_Airport_Runway_(Hong_Kong).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/Tung_Wah_Charity_Carnival_at_Former_Kai_Tak_Airport_Runway_%28Hong_Kong%29.jpg/500px-Tung_Wah_Charity_Carnival_at_Former_Kai_Tak_Airport_Runway_%28Hong_Kong%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-kowloon-walled-city-park": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Kowloon_Walled_City_Park_Overview_201807.jpg/960px-Kowloon_Walled_City_Park_Overview_201807.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Kowloon_Walled_City_Park_Overview_201807.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Kowloon_Walled_City_Park_Overview_201807.jpg/500px-Kowloon_Walled_City_Park_Overview_201807.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ladies-market": {
+  "author": "Raita Futo from Tokyo, Japan",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/Hong_Kong_market_%2851062883487%29.jpg/960px-Hong_Kong_market_%2851062883487%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Hong_Kong_market_(51062883487).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/Hong_Kong_market_%2851062883487%29.jpg/500px-Hong_Kong_market_%2851062883487%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-lam-tsuen": {
+  "author": "Chong Fat",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/HK_LamTsuenWishingtree_2008.JPG/960px-HK_LamTsuenWishingtree_2008.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "Public domain",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_LamTsuenWishingtree_2008.JPG",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/HK_LamTsuenWishingtree_2008.JPG/500px-HK_LamTsuenWishingtree_2008.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-lamma-yung-shui": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/Lamma_Island%28Yung_Shue_Wan%29_Ferry_Pier_20-09-2024%283%29.jpg/960px-Lamma_Island%28Yung_Shue_Wan%29_Ferry_Pier_20-09-2024%283%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Lamma_Island(Yung_Shue_Wan)_Ferry_Pier_20-09-2024(3).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/Lamma_Island%28Yung_Shue_Wan%29_Ferry_Pier_20-09-2024%283%29.jpg/500px-Lamma_Island%28Yung_Shue_Wan%29_Ferry_Pier_20-09-2024%283%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-lau-fau-shan": {
+  "author": "See-ming Lee from Hong Kong SAR, China",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Lau_Fau_Shan_201311.jpg/960px-Lau_Fau_Shan_201311.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Lau_Fau_Shan_201311.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Lau_Fau_Shan_201311.jpg/500px-Lau_Fau_Shan_201311.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-lei-yue-mun": {
+  "author": "HPPWOidoieE 8883 seemd",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/HK_KTD_YT_%E6%B2%B9%E5%A1%98_Yau_Tong_%E9%AF%89%E9%AD%9A%E9%96%80_Lei_Yue_Mun_%E6%B5%B7%E5%82%8D%E9%81%93%E6%9D%B1_LYM_Praya_Road_East_1025am_tourism_village_December_2025_N13P_20.jpg/960px-HK_KTD_YT_%E6%B2%B9%E5%A1%98_Yau_Tong_%E9%AF%89%E9%AD%9A%E9%96%80_Lei_Yue_Mun_%E6%B5%B7%E5%82%8D%E9%81%93%E6%9D%B1_LYM_Praya_Road_East_1025am_tourism_village_December_2025_N13P_20.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_KTD_YT_%E6%B2%B9%E5%A1%98_Yau_Tong_%E9%AF%89%E9%AD%9A%E9%96%80_Lei_Yue_Mun_%E6%B5%B7%E5%82%8D%E9%81%93%E6%9D%B1_LYM_Praya_Road_East_1025am_tourism_village_December_2025_N13P_20.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/HK_KTD_YT_%E6%B2%B9%E5%A1%98_Yau_Tong_%E9%AF%89%E9%AD%9A%E9%96%80_Lei_Yue_Mun_%E6%B5%B7%E5%82%8D%E9%81%93%E6%9D%B1_LYM_Praya_Road_East_1025am_tourism_village_December_2025_N13P_20.jpg/500px-HK_KTD_YT_%E6%B2%B9%E5%A1%98_Yau_Tong_%E9%AF%89%E9%AD%9A%E9%96%80_Lei_Yue_Mun_%E6%B5%B7%E5%82%8D%E9%81%93%E6%9D%B1_LYM_Praya_Road_East_1025am_tourism_village_December_2025_N13P_20.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-lion-rock": {
+  "author": "Minghong",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Lion_Rock_5.jpg/960px-Lion_Rock_5.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Lion_Rock_5.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Lion_Rock_5.jpg/500px-Lion_Rock_5.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-lohas-park-promenade": {
+  "author": "OMSISAOTP Tzeto8",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/HK_%E5%B0%87%E8%BB%8D%E6%BE%B3_TKO_Montara_LOHAS_Park_%E6%97%A5%E5%87%BA%E5%BA%B7%E5%9F%8E%E5%95%86%E5%A0%B4_The_Lohas_Shopping_Mall_clothing_shop_New_Balance_NB_flowers_January_2022_Px3.jpg/960px-HK_%E5%B0%87%E8%BB%8D%E6%BE%B3_TKO_Montara_LOHAS_Park_%E6%97%A5%E5%87%BA%E5%BA%B7%E5%9F%8E%E5%95%86%E5%A0%B4_The_Lohas_Shopping_Mall_clothing_shop_New_Balance_NB_flowers_January_2022_Px3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_%E5%B0%87%E8%BB%8D%E6%BE%B3_TKO_Montara_LOHAS_Park_%E6%97%A5%E5%87%BA%E5%BA%B7%E5%9F%8E%E5%95%86%E5%A0%B4_The_Lohas_Shopping_Mall_clothing_shop_New_Balance_NB_flowers_January_2022_Px3.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/HK_%E5%B0%87%E8%BB%8D%E6%BE%B3_TKO_Montara_LOHAS_Park_%E6%97%A5%E5%87%BA%E5%BA%B7%E5%9F%8E%E5%95%86%E5%A0%B4_The_Lohas_Shopping_Mall_clothing_shop_New_Balance_NB_flowers_January_2022_Px3.jpg/500px-HK_%E5%B0%87%E8%BB%8D%E6%BE%B3_TKO_Montara_LOHAS_Park_%E6%97%A5%E5%87%BA%E5%BA%B7%E5%9F%8E%E5%95%86%E5%A0%B4_The_Lohas_Shopping_Mall_clothing_shop_New_Balance_NB_flowers_January_2022_Px3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-lok-ma-chau-lookout": {
+  "author": "AHYUENG OLam",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/HK_%E5%85%83%E6%9C%97_Yuen_Long_%E8%90%BD%E9%A6%AC%E6%B4%B2%E8%B7%AF_Lok_Ma_Chau_Road_view_from_KMB_B1_February_2024_AcePro360_06.jpg/960px-HK_%E5%85%83%E6%9C%97_Yuen_Long_%E8%90%BD%E9%A6%AC%E6%B4%B2%E8%B7%AF_Lok_Ma_Chau_Road_view_from_KMB_B1_February_2024_AcePro360_06.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_%E5%85%83%E6%9C%97_Yuen_Long_%E8%90%BD%E9%A6%AC%E6%B4%B2%E8%B7%AF_Lok_Ma_Chau_Road_view_from_KMB_B1_February_2024_AcePro360_06.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/HK_%E5%85%83%E6%9C%97_Yuen_Long_%E8%90%BD%E9%A6%AC%E6%B4%B2%E8%B7%AF_Lok_Ma_Chau_Road_view_from_KMB_B1_February_2024_AcePro360_06.jpg/500px-HK_%E5%85%83%E6%9C%97_Yuen_Long_%E8%90%BD%E9%A6%AC%E6%B4%B2%E8%B7%AF_Lok_Ma_Chau_Road_view_from_KMB_B1_February_2024_AcePro360_06.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ma-on-shan-promenade": {
+  "author": "WiNG",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Ma_On_Shan_Waterfront_Promenade_Overview1_201009.jpg/960px-Ma_On_Shan_Waterfront_Promenade_Overview1_201009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ma_On_Shan_Waterfront_Promenade_Overview1_201009.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Ma_On_Shan_Waterfront_Promenade_Overview1_201009.jpg/500px-Ma_On_Shan_Waterfront_Promenade_Overview1_201009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-maclehose-stage1": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Pak_Tam_Chung_17-12-2022.jpg/960px-Pak_Tam_Chung_17-12-2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Pak_Tam_Chung_17-12-2022.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Pak_Tam_Chung_17-12-2022.jpg/500px-Pak_Tam_Chung_17-12-2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-man-mo-temple": {
+  "author": "Richard Mortel from Riyadh, Saudi Arabia",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Man_Mo_Temple%2C_1847-62%2C_Sheung_Wan%2C_Hong_Kong_%2817%29_%2832748033042%29.jpg/960px-Man_Mo_Temple%2C_1847-62%2C_Sheung_Wan%2C_Hong_Kong_%2817%29_%2832748033042%29.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Man_Mo_Temple,_1847-62,_Sheung_Wan,_Hong_Kong_(17)_(32748033042).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Man_Mo_Temple%2C_1847-62%2C_Sheung_Wan%2C_Hong_Kong_%2817%29_%2832748033042%29.jpg/500px-Man_Mo_Temple%2C_1847-62%2C_Sheung_Wan%2C_Hong_Kong_%2817%29_%2832748033042%29.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-mei-ho-house": {
+  "author": "ken93110",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Shek_Kip_Mei%2C_Hong_Kong_-_panoramio_%2812%29.jpg/960px-Shek_Kip_Mei%2C_Hong_Kong_-_panoramio_%2812%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Shek_Kip_Mei,_Hong_Kong_-_panoramio_(12).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Shek_Kip_Mei%2C_Hong_Kong_-_panoramio_%2812%29.jpg/500px-Shek_Kip_Mei%2C_Hong_Kong_-_panoramio_%2812%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-mid-levels-escalator": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Central-Mid-Levels_Escalator_and_Walkway_System_2017.jpg/960px-Central-Mid-Levels_Escalator_and_Walkway_System_2017.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Central-Mid-Levels_Escalator_and_Walkway_System_2017.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Central-Mid-Levels_Escalator_and_Walkway_System_2017.jpg/500px-Central-Mid-Levels_Escalator_and_Walkway_System_2017.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-mplus": {
+  "author": "Mainichi Newpaper, Japan",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Battle_of_HK_03.jpg/960px-Battle_of_HK_03.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "Public domain",
+  "page": "https://commons.wikimedia.org/wiki/File:Battle_of_HK_03.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Battle_of_HK_03.jpg/500px-Battle_of_HK_03.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-muni-wo": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Mui_Wo_Ferry_Pier_Sun_Ferry_entry_gate_12-06-2023.jpg/960px-Mui_Wo_Ferry_Pier_Sun_Ferry_entry_gate_12-06-2023.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Mui_Wo_Ferry_Pier_Sun_Ferry_entry_gate_12-06-2023.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Mui_Wo_Ferry_Pier_Sun_Ferry_entry_gate_12-06-2023.jpg/500px-Mui_Wo_Ferry_Pier_Sun_Ferry_entry_gate_12-06-2023.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-museum-of-history": {
+  "author": "Dakee Lum Wings 260",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/HK_YTMD_%E5%B0%96%E6%B2%99%E5%92%80%E6%9D%B1_TST_East_HKMH_%E9%A6%99%E6%B8%AF%E6%AD%B7%E5%8F%B2%E5%8D%9A%E7%89%A9%E9%A4%A8_Hong_Kong_Museum_of_History_exhibition_%E8%8A%B3%E5%9C%92_Fong_Yuan_%E9%81%94%E5%BE%B7%E5%AD%B8%E9%99%A2_Tat_Tak_Institute_history_exhibition_October_2026_N13P_453.jpg/960px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_YTMD_%E5%B0%96%E6%B2%99%E5%92%80%E6%9D%B1_TST_East_HKMH_%E9%A6%99%E6%B8%AF%E6%AD%B7%E5%8F%B2%E5%8D%9A%E7%89%A9%E9%A4%A8_Hong_Kong_Museum_of_History_exhibition_%E8%8A%B3%E5%9C%92_Fong_Yuan_%E9%81%94%E5%BE%B7%E5%AD%B8%E9%99%A2_Tat_Tak_Institute_history_exhibition_October_2026_N13P_453.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/HK_YTMD_%E5%B0%96%E6%B2%99%E5%92%80%E6%9D%B1_TST_East_HKMH_%E9%A6%99%E6%B8%AF%E6%AD%B7%E5%8F%B2%E5%8D%9A%E7%89%A9%E9%A4%A8_Hong_Kong_Museum_of_History_exhibition_%E8%8A%B3%E5%9C%92_Fong_Yuan_%E9%81%94%E5%BE%B7%E5%AD%B8%E9%99%A2_Tat_Tak_Institute_history_exhibition_October_2026_N13P_453.jpg/500px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-nan-lian": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Nan_Lian_Garden_Overview_201807.jpg/960px-Nan_Lian_Garden_Overview_201807.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Nan_Lian_Garden_Overview_201807.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Nan_Lian_Garden_Overview_201807.jpg/500px-Nan_Lian_Garden_Overview_201807.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ngong-ping-360": {
+  "author": "Fitri Agung aka fitri.agung on Flickr.",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Ngong_Ping_2009.jpg/960px-Ngong_Ping_2009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ngong_Ping_2009.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Ngong_Ping_2009.jpg/500px-Ngong_Ping_2009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-noon-day-gun": {
+  "author": "Chong Fat",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/HK_TheJardineNoondayGun_Fired.JPG/960px-HK_TheJardineNoondayGun_Fired.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_TheJardineNoondayGun_Fired.JPG",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/HK_TheJardineNoondayGun_Fired.JPG/500px-HK_TheJardineNoondayGun_Fired.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ocean-park": {
+  "author": "Exploringlife",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Ocean_Park_Hong_Kong.jpg/960px-Ocean_Park_Hong_Kong.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ocean_Park_Hong_Kong.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Ocean_Park_Hong_Kong.jpg/500px-Ocean_Park_Hong_Kong.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-pacific-place": {
+  "author": "WiNG",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/HK_Pacific_Place_201207.jpg/960px-HK_Pacific_Place_201207.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_Pacific_Place_201207.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/HK_Pacific_Place_201207.jpg/500px-HK_Pacific_Place_201207.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-palace-museum": {
+  "author": "Bkemaoe HOMA",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/HK_YTM_%E8%A5%BF%E4%B9%9D%E9%BE%8D%E6%96%87%E5%8C%96%E5%8D%80_West_Kowloon_Cultural_District_%E5%8D%9A%E7%89%A9%E9%A4%A8%E9%81%93_Museum_Drive_HKPM_%E9%A6%99%E6%B8%AF%E6%95%85%E5%AE%AE%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_Hong_Kong_Palace_Museum_indoor_carpark_July_2022_Px3_08.jpg/960px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_YTM_%E8%A5%BF%E4%B9%9D%E9%BE%8D%E6%96%87%E5%8C%96%E5%8D%80_West_Kowloon_Cultural_District_%E5%8D%9A%E7%89%A9%E9%A4%A8%E9%81%93_Museum_Drive_HKPM_%E9%A6%99%E6%B8%AF%E6%95%85%E5%AE%AE%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_Hong_Kong_Palace_Museum_indoor_carpark_July_2022_Px3_08.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/HK_YTM_%E8%A5%BF%E4%B9%9D%E9%BE%8D%E6%96%87%E5%8C%96%E5%8D%80_West_Kowloon_Cultural_District_%E5%8D%9A%E7%89%A9%E9%A4%A8%E9%81%93_Museum_Drive_HKPM_%E9%A6%99%E6%B8%AF%E6%95%85%E5%AE%AE%E6%96%87%E5%8C%96%E5%8D%9A%E7%89%A9%E9%A4%A8_Hong_Kong_Palace_Museum_indoor_carpark_July_2022_Px3_08.jpg/500px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-peak-circle-walk": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Pok_Fu_Lam_Tree_Walk_03-03-2023%2876%29.jpg/960px-Pok_Fu_Lam_Tree_Walk_03-03-2023%2876%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Pok_Fu_Lam_Tree_Walk_03-03-2023(76).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Pok_Fu_Lam_Tree_Walk_03-03-2023%2876%29.jpg/500px-Pok_Fu_Lam_Tree_Walk_03-03-2023%2876%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-penfold-park": {
+  "author": "WiNG",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Penfold_Park_Overview_2009.jpg/960px-Penfold_Park_Overview_2009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Penfold_Park_Overview_2009.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Penfold_Park_Overview_2009.jpg/500px-Penfold_Park_Overview_2009.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-ping-shan": {
+  "author": "Quality of life HK",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ec/Ping_Shan_Tang_Clan_Gallery_12.JPG/960px-Ping_Shan_Tang_Clan_Gallery_12.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ping_Shan_Tang_Clan_Gallery_12.JPG",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ec/Ping_Shan_Tang_Clan_Gallery_12.JPG/500px-Ping_Shan_Tang_Clan_Gallery_12.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-pmq": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/PMQ_Overview_201510.jpg/960px-PMQ_Overview_201510.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:PMQ_Overview_201510.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/PMQ_Overview_201510.jpg/500px-PMQ_Overview_201510.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-quarry-bay-park": {
+  "author": "HK Arun",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Quarry_Bay_Park_1.JPG/960px-Quarry_Bay_Park_1.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Quarry_Bay_Park_1.JPG",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Quarry_Bay_Park_1.JPG/500px-Quarry_Bay_Park_1.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-repulse-bay": {
+  "author": "Fanghong",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/RepulseBay.jpg/960px-RepulseBay.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:RepulseBay.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/RepulseBay.jpg/500px-RepulseBay.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-sai-kung-waterfront": {
+  "author": "Sushma Taoutom 6638",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/HK_SKD_%E8%A5%BF%E8%B2%A2_Sai_Kung_Town_%E6%B5%B7%E5%82%8D%E8%A1%97_Hoi_Pong_Street_%E6%B5%B7%E6%BF%B1%E9%95%B7%E5%BB%8A_Waterfront_Promenade_%E6%96%B0%E5%85%AC%E7%9C%BE%E7%A2%BC%E9%A0%AD_New_Public_Piers_April_2024_R12S_102.jpg/960px-HK_SKD_%E8%A5%BF%E8%B2%A2_Sai_Kung_Town_%E6%B5%B7%E5%82%8D%E8%A1%97_Hoi_Pong_Street_%E6%B5%B7%E6%BF%B1%E9%95%B7%E5%BB%8A_Waterfront_Promenade_%E6%96%B0%E5%85%AC%E7%9C%BE%E7%A2%BC%E9%A0%AD_New_Public_Piers_April_2024_R12S_102.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_SKD_%E8%A5%BF%E8%B2%A2_Sai_Kung_Town_%E6%B5%B7%E5%82%8D%E8%A1%97_Hoi_Pong_Street_%E6%B5%B7%E6%BF%B1%E9%95%B7%E5%BB%8A_Waterfront_Promenade_%E6%96%B0%E5%85%AC%E7%9C%BE%E7%A2%BC%E9%A0%AD_New_Public_Piers_April_2024_R12S_102.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/HK_SKD_%E8%A5%BF%E8%B2%A2_Sai_Kung_Town_%E6%B5%B7%E5%82%8D%E8%A1%97_Hoi_Pong_Street_%E6%B5%B7%E6%BF%B1%E9%95%B7%E5%BB%8A_Waterfront_Promenade_%E6%96%B0%E5%85%AC%E7%9C%BE%E7%A2%BC%E9%A0%AD_New_Public_Piers_April_2024_R12S_102.jpg/500px-HK_SKD_%E8%A5%BF%E8%B2%A2_Sai_Kung_Town_%E6%B5%B7%E5%82%8D%E8%A1%97_Hoi_Pong_Street_%E6%B5%B7%E6%BF%B1%E9%95%B7%E5%BB%8A_Waterfront_Promenade_%E6%96%B0%E5%85%AC%E7%9C%BE%E7%A2%BC%E9%A0%AD_New_Public_Piers_April_2024_R12S_102.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-sam-tung-uk": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Sam_Tung_Uk_Museum_202007.jpg/960px-Sam_Tung_Uk_Museum_202007.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Sam_Tung_Uk_Museum_202007.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Sam_Tung_Uk_Museum_202007.jpg/500px-Sam_Tung_Uk_Museum_202007.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-science-museum": {
+  "author": "FOOOTNAMPARK SCHRRPLOAE",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%BC%86%E5%92%B8%E9%81%93%E5%8D%97_Chatham_Road_South_Hong_Kong_Museum_of_Science_square_August_2022_Px3_01.jpg/960px-HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%BC%86%E5%92%B8%E9%81%93%E5%8D%97_Chatham_Road_South_Hong_Kong_Museum_of_Science_square_August_2022_Px3_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%BC%86%E5%92%B8%E9%81%93%E5%8D%97_Chatham_Road_South_Hong_Kong_Museum_of_Science_square_August_2022_Px3_01.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%BC%86%E5%92%B8%E9%81%93%E5%8D%97_Chatham_Road_South_Hong_Kong_Museum_of_Science_square_August_2022_Px3_01.jpg/500px-HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%BC%86%E5%92%B8%E9%81%93%E5%8D%97_Chatham_Road_South_Hong_Kong_Museum_of_Science_square_August_2022_Px3_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-science-park": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Hong_Kong_Science_Park_07-08-2026%286%29.jpg/960px-Hong_Kong_Science_Park_07-08-2026%286%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Hong_Kong_Science_Park_07-08-2026(6).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Hong_Kong_Science_Park_07-08-2026%286%29.jpg/500px-Hong_Kong_Science_Park_07-08-2026%286%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-sha-tin-park": {
+  "author": "Ceeseven",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Lek_Yuen_Bridge_viewed_from_Sha_Tin_Park.jpg/960px-Lek_Yuen_Bridge_viewed_from_Sha_Tin_Park.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Lek_Yuen_Bridge_viewed_from_Sha_Tin_Park.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Lek_Yuen_Bridge_viewed_from_Sha_Tin_Park.jpg/500px-Lek_Yuen_Bridge_viewed_from_Sha_Tin_Park.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-sham-shui-po-fabric": {
+  "author": "Sunglajsp Kunggong",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E9%B4%A8%E5%AF%AE%E8%A1%97_Apliu_Street_shop_lamps_July_2023_Px3.jpg/960px-HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E9%B4%A8%E5%AF%AE%E8%A1%97_Apliu_Street_shop_lamps_July_2023_Px3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E9%B4%A8%E5%AF%AE%E8%A1%97_Apliu_Street_shop_lamps_July_2023_Px3.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E9%B4%A8%E5%AF%AE%E8%A1%97_Apliu_Street_shop_lamps_July_2023_Px3.jpg/500px-HK_SSP_%E6%B7%B1%E6%B0%B4%E5%9F%97_Sham_Shui_Po_%E9%B4%A8%E5%AF%AE%E8%A1%97_Apliu_Street_shop_lamps_July_2023_Px3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-sik-sik-yuen": {
+  "author": "Fraxaer SI38F8",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/HK_WTS_%E9%BB%83%E5%A4%A7%E4%BB%99_Wong_Tai_Sin_%E9%BB%83%E5%A4%A7%E4%BB%99%E7%A5%A0_Temple_%E5%97%87%E8%89%B2%E5%9C%92_Sik_Sik_Yuen_tour_September_2021_SS2_026.jpg/960px-HK_WTS_%E9%BB%83%E5%A4%A7%E4%BB%99_Wong_Tai_Sin_%E9%BB%83%E5%A4%A7%E4%BB%99%E7%A5%A0_Temple_%E5%97%87%E8%89%B2%E5%9C%92_Sik_Sik_Yuen_tour_September_2021_SS2_026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_WTS_%E9%BB%83%E5%A4%A7%E4%BB%99_Wong_Tai_Sin_%E9%BB%83%E5%A4%A7%E4%BB%99%E7%A5%A0_Temple_%E5%97%87%E8%89%B2%E5%9C%92_Sik_Sik_Yuen_tour_September_2021_SS2_026.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/HK_WTS_%E9%BB%83%E5%A4%A7%E4%BB%99_Wong_Tai_Sin_%E9%BB%83%E5%A4%A7%E4%BB%99%E7%A5%A0_Temple_%E5%97%87%E8%89%B2%E5%9C%92_Sik_Sik_Yuen_tour_September_2021_SS2_026.jpg/500px-HK_WTS_%E9%BB%83%E5%A4%A7%E4%BB%99_Wong_Tai_Sin_%E9%BB%83%E5%A4%A7%E4%BB%99%E7%A5%A0_Temple_%E5%97%87%E8%89%B2%E5%9C%92_Sik_Sik_Yuen_tour_September_2021_SS2_026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-space-museum": {
+  "author": "JaWings 2001",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%A2%B3%E5%A3%AB%E5%B7%B4%E5%88%A9%E9%81%93_Salisbury_Road_Garden_%E9%A6%99%E6%B8%AF%E5%A4%AA%E7%A9%BA%E9%A4%A8_Hong_Kong_Space_Museum_July_2021_SS2_04.jpg/960px-HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%A2%B3%E5%A3%AB%E5%B7%B4%E5%88%A9%E9%81%93_Salisbury_Road_Garden_%E9%A6%99%E6%B8%AF%E5%A4%AA%E7%A9%BA%E9%A4%A8_Hong_Kong_Space_Museum_July_2021_SS2_04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%A2%B3%E5%A3%AB%E5%B7%B4%E5%88%A9%E9%81%93_Salisbury_Road_Garden_%E9%A6%99%E6%B8%AF%E5%A4%AA%E7%A9%BA%E9%A4%A8_Hong_Kong_Space_Museum_July_2021_SS2_04.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%A2%B3%E5%A3%AB%E5%B7%B4%E5%88%A9%E9%81%93_Salisbury_Road_Garden_%E9%A6%99%E6%B8%AF%E5%A4%AA%E7%A9%BA%E9%A4%A8_Hong_Kong_Space_Museum_July_2021_SS2_04.jpg/500px-HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E6%A2%B3%E5%A3%AB%E5%B7%B4%E5%88%A9%E9%81%93_Salisbury_Road_Garden_%E9%A6%99%E6%B8%AF%E5%A4%AA%E7%A9%BA%E9%A4%A8_Hong_Kong_Space_Museum_July_2021_SS2_04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-stanley-market": {
+  "author": "WiNG",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Stanley_Market_View1_201007.jpg/960px-Stanley_Market_View1_201007.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Stanley_Market_View1_201007.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Stanley_Market_View1_201007.jpg/500px-Stanley_Market_View1_201007.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-stanley-promenade": {
+  "author": "wanghongliu",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/%E8%B5%A4%E6%9F%B1%E5%B9%BF%E5%9C%BA_Stanley_Plaza_-_panoramio.jpg/960px-%E8%B5%A4%E6%9F%B1%E5%B9%BF%E5%9C%BA_Stanley_Plaza_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:%E8%B5%A4%E6%9F%B1%E5%B9%BF%E5%9C%BA_Stanley_Plaza_-_panoramio.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/%E8%B5%A4%E6%9F%B1%E5%B9%BF%E5%9C%BA_Stanley_Plaza_-_panoramio.jpg/500px-%E8%B5%A4%E6%9F%B1%E5%B9%BF%E5%9C%BA_Stanley_Plaza_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-star-ferry": {
+  "author": "Keun PAgosau LVHSOVH",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/HK_WCN_%E7%81%A3%E4%BB%94_Wan_Chai_North_Piers_Star_Ferry_interior_March_2021_SS2_109.jpg/960px-HK_WCN_%E7%81%A3%E4%BB%94_Wan_Chai_North_Piers_Star_Ferry_interior_March_2021_SS2_109.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_WCN_%E7%81%A3%E4%BB%94_Wan_Chai_North_Piers_Star_Ferry_interior_March_2021_SS2_109.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/HK_WCN_%E7%81%A3%E4%BB%94_Wan_Chai_North_Piers_Star_Ferry_interior_March_2021_SS2_109.jpg/500px-HK_WCN_%E7%81%A3%E4%BB%94_Wan_Chai_North_Piers_Star_Ferry_interior_March_2021_SS2_109.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-star-ferry-central": {
+  "author": "LN9267",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Central_Ferry_Pier_6_Sun_Ferry_waiting_place_02-03-2025.jpg/960px-Central_Ferry_Pier_6_Sun_Ferry_waiting_place_02-03-2025.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Central_Ferry_Pier_6_Sun_Ferry_waiting_place_02-03-2025.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Central_Ferry_Pier_6_Sun_Ferry_waiting_place_02-03-2025.jpg/500px-Central_Ferry_Pier_6_Sun_Ferry_waiting_place_02-03-2025.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-symphony": {
+  "author": "Diego Delso",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/Vista_del_Puerto_de_Victoria_desde_Sky100%2C_Hong_Kong%2C_2013-08-09%2C_DD_10.JPG/960px-Vista_del_Puerto_de_Victoria_desde_Sky100%2C_Hong_Kong%2C_2013-08-09%2C_DD_10.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Vista_del_Puerto_de_Victoria_desde_Sky100,_Hong_Kong,_2013-08-09,_DD_10.JPG",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/Vista_del_Puerto_de_Victoria_desde_Sky100%2C_Hong_Kong%2C_2013-08-09%2C_DD_10.JPG/500px-Vista_del_Puerto_de_Victoria_desde_Sky100%2C_Hong_Kong%2C_2013-08-09%2C_DD_10.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-symphony-of-lights": {
+  "author": "YPSLEIAHEE",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/HK_%E5%B0%96%E6%B2%99%E5%92%80_TST_%E4%BA%BA%E6%96%87%E8%97%9D%E8%A1%93%E8%B3%BC%E7%89%A9%E9%A4%A8_K11_MUSEA_mall_Art_House_Cinemas_December_2022_Px3_07.jpg/960px-HK_%E5%B0%96%E6%B2%99%E5%92%80_TST_%E4%BA%BA%E6%96%87%E8%97%9D%E8%A1%93%E8%B3%BC%E7%89%A9%E9%A4%A8_K11_MUSEA_mall_Art_House_Cinemas_December_2022_Px3_07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_%E5%B0%96%E6%B2%99%E5%92%80_TST_%E4%BA%BA%E6%96%87%E8%97%9D%E8%A1%93%E8%B3%BC%E7%89%A9%E9%A4%A8_K11_MUSEA_mall_Art_House_Cinemas_December_2022_Px3_07.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/HK_%E5%B0%96%E6%B2%99%E5%92%80_TST_%E4%BA%BA%E6%96%87%E8%97%9D%E8%A1%93%E8%B3%BC%E7%89%A9%E9%A4%A8_K11_MUSEA_mall_Art_House_Cinemas_December_2022_Px3_07.jpg/500px-HK_%E5%B0%96%E6%B2%99%E5%92%80_TST_%E4%BA%BA%E6%96%87%E8%97%9D%E8%A1%93%E8%B3%BC%E7%89%A9%E9%A4%A8_K11_MUSEA_mall_Art_House_Cinemas_December_2022_Px3_07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-tai-kwun": {
+  "author": "JiayouMei XueAm",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/HK_%E4%B8%AD%E7%92%B0_Central_%E5%A4%A7%E9%A4%A8_Tai_Kwun_September_2024_R12S_23.jpg/960px-HK_%E4%B8%AD%E7%92%B0_Central_%E5%A4%A7%E9%A4%A8_Tai_Kwun_September_2024_R12S_23.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:HK_%E4%B8%AD%E7%92%B0_Central_%E5%A4%A7%E9%A4%A8_Tai_Kwun_September_2024_R12S_23.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/HK_%E4%B8%AD%E7%92%B0_Central_%E5%A4%A7%E9%A4%A8_Tai_Kwun_September_2024_R12S_23.jpg/500px-HK_%E4%B8%AD%E7%92%B0_Central_%E5%A4%A7%E9%A4%A8_Tai_Kwun_September_2024_R12S_23.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-tai-o": {
+  "author": "Michal Osmenda from Brussels, Belgium",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Food_stalls_Tai_O_village%2C_Hong_Kong_%286993855213%29.jpg/960px-Food_stalls_Tai_O_village%2C_Hong_Kong_%286993855213%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Food_stalls_Tai_O_village,_Hong_Kong_(6993855213).jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Food_stalls_Tai_O_village%2C_Hong_Kong_%286993855213%29.jpg/500px-Food_stalls_Tai_O_village%2C_Hong_Kong_%286993855213%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ },
+ "poi-tai-po-waterfront": {
+  "author": "Wpcpey",
+  "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tai_Po_Waterfront_Park_Aerial_view_201707.jpg/960px-Tai_Po_Waterfront_Park_Aerial_view_201707.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Tai_Po_Waterfront_Park_Aerial_view_201707.jpg",
+  "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tai_Po_Waterfront_Park_Aerial_view_201707.jpg/500px-Tai_Po_Waterfront_Park_Aerial_view_201707.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+ }
+}

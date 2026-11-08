@@ -43,16 +43,23 @@ public struct ExplorePlace: Identifiable, Equatable, Sendable {
     public var details: [Detail]
     /// English name used to find a photo of the place.
     public var photoName: String
+    /// Photo cache key; events at one venue share it.
+    public var photoKey: String
+    public var photo: PhotoRef?
+    public var link: URL?
     public var latitude: Double
     public var longitude: Double
 
-    public init(id: String, title: String, category: String, symbol: String, details: [Detail] = [], photoName: String, latitude: Double, longitude: Double) {
+    public init(id: String, title: String, category: String, symbol: String, details: [Detail] = [], photoName: String, photoKey: String, photo: PhotoRef? = nil, link: URL? = nil, latitude: Double, longitude: Double) {
         self.id = id
         self.title = title
         self.category = category
         self.symbol = symbol
         self.details = details
         self.photoName = photoName
+        self.photoKey = photoKey
+        self.photo = photo
+        self.link = link
         self.latitude = latitude
         self.longitude = longitude
     }
@@ -94,6 +101,7 @@ public struct ExploreView: View {
     @State private var shareImage: UIImage?
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
 
     public init(
         mapState: Binding<MapState>,
@@ -452,8 +460,8 @@ public struct ExploreView: View {
 
     private func placeDetail(_ place: ExplorePlace) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            PlacePhoto(id: place.id, name: place.photoName, latitude: place.latitude, longitude: place.longitude, symbol: place.symbol)
-                .frame(height: 132)
+            PlacePhoto(key: place.photoKey, name: place.photoName, latitude: place.latitude, longitude: place.longitude, known: place.photo, large: true)
+                .frame(height: 124)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(alignment: .topTrailing) {
@@ -479,9 +487,10 @@ public struct ExploreView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 if !place.details.isEmpty {
-                    HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
                         ForEach(place.details, id: \.self) { detail in
                             Label(detail.text, systemImage: detail.symbol)
+                                .lineLimit(2)
                         }
                     }
                     .font(.subheadline)
@@ -490,13 +499,25 @@ public struct ExploreView: View {
                 }
             }
             HStack(spacing: 10) {
-                InkButton(asksInChinese ? zh("規劃路線") : "Plan a walk", symbol: "sparkles", size: .compact) {
-                    onPlanPlace(place)
-                }
-                OutlineButton(asksInChinese ? zh("導航") : "Directions", symbol: "arrow.triangle.turn.up.right.diamond", fullWidth: true) {
+                InkButton(asksInChinese ? zh("導航") : "Directions", symbol: "arrow.triangle.turn.up.right.diamond", size: .compact) {
                     openDirections(place)
                 }
+                if let link = place.link {
+                    OutlineButton(asksInChinese ? zh("活動詳情") : "Details", symbol: "safari", fullWidth: true) {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        openURL(link)
+                    }
+                }
             }
+            Button {
+                onPlanPlace(place)
+            } label: {
+                Label(asksInChinese ? zh("用 AI 規劃順路路線") : "Plan a walk with AI", systemImage: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.brandText)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
         }
         .padding(.bottom, 8)
     }

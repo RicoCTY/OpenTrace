@@ -306,18 +306,33 @@ struct AboutScreen: View {
 
     private var sources: some View {
         VStack(alignment: .leading, spacing: 0) {
-            source(
-                chinese ? zh("今日好去處") : "What's on",
-                chinese
-                    ? zh("節目資料來自康樂及文化事務署「文化節目」開放數據，經資料一線通（DATA.GOV.HK）提供，每日更新。")
-                    : "Programmes come from the Leisure and Cultural Services Department's Cultural Programmes open data on DATA.GOV.HK, updated daily.",
-                link: (chinese ? zh("查看資料集") : "View the dataset", "https://data.gov.hk/en-data/dataset/hk-lcsd-event-event-cultural")
-            )
+            VStack(alignment: .leading, spacing: 6) {
+                Text(chinese ? zh("今日好去處") : "What's on")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(chinese ? zh("活動每日由以下香港政府開放數據更新：") : "Events are refreshed daily from Hong Kong government open data:")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                ForEach(CityEvents.sources, id: \.url) { item in
+                    if let url = URL(string: item.url) {
+                        Link(chinese ? item.zh : item.en, destination: url)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.brandText)
+                    }
+                }
+                Text(chinese ? zh("沒有座標的場地以 Apple 地圖搜尋定位。") : "Venues without coordinates are located with Apple Maps search.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .overlay(alignment: .bottom) { Hairline() }
             source(
                 chinese ? zh("地點相片") : "Place photos",
                 chinese
-                    ? zh("地點及場地相片來自維基共享資源（Wikimedia Commons），只採用自由授權的相片，並在相片上註明作者及授權。如找不到，則使用 Apple 地圖「四處看看」的街景。")
-                    : "Photos of places and venues come from Wikimedia Commons. Only freely licensed photos are used, and each shows its author and licence. Where there is none, the street view comes from Apple Maps Look Around.",
+                    ? zh("相片來自維基共享資源（Wikimedia Commons），只採用 CC BY、CC BY-SA、CC0 或公有領域等自由授權的相片，並在相片上註明作者及授權。如附近沒有合適相片，則使用 Apple 地圖「四處看看」的街景。")
+                    : "Photos come from Wikimedia Commons. Only freely licensed photos (CC BY, CC BY-SA, CC0 or public domain) are used, and each shows its author and licence. Where there is none nearby, the street view comes from Apple Maps Look Around.",
                 link: (chinese ? zh("關於維基共享資源授權") : "About Wikimedia Commons licences", "https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia")
             )
         }

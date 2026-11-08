@@ -4,238 +4,376 @@ import UIKit
 import WTCore
 import WTDesignSystem
 
-/// A real photo of a place: its Wikimedia Commons picture (credited to the author and licence),
-/// otherwise Apple's Look Around street view. Never an aerial or satellite view.
-public struct PlacePhoto: View {
-    let id: String
-    let name: String
-    let latitude: Double
-    let longitude: Double
-    let symbol: String
-    var showsCredit: Bool
+/// A freely licensed Wikimedia Commons photo and who to credit for it.
+public struct PhotoRef: Codable, Sendable, Hashable {
+    public var small: URL
+    public var large: URL
+    public var author: String
+    public var license: String
 
-    @Environment(\.locale) private var locale
-    @State private var photo: PlacePhotoStore.Photo?
-
-    public init(id: String, name: String, latitude: Double, longitude: Double, symbol: String, showsCredit: Bool = true) {
-        self.id = id
-        self.name = name
-        self.latitude = latitude
-        self.longitude = longitude
-        self.symbol = symbol
-        self.showsCredit = showsCredit
-        _photo = State(initialValue: PlacePhotoStore.shared.cached(id))
+    public init(small: URL, large: URL, author: String, license: String) {
+        self.small = small
+        self.large = large
+        self.author = author
+        self.license = license
     }
 
-    public var body: some View {
-        Theme.fill
-            .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: 30, weight: .regular))
-                    .foregroundStyle(Theme.textSecondary.opacity(0.4))
-            }
-            .overlay {
-                if let image = photo?.image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .transition(.opacity)
-                }
-            }
-            .clipped()
-            .overlay(alignment: .bottomTrailing) {
-                if showsCredit, let credit = photo?.credit {
-                    Text(credit.line(chinese: locale.language.languageCode == .chinese))
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(5)
-                }
-            }
-            .accessibilityHidden(true)
-            .task(id: id) {
-                guard photo == nil else { return }
-                let loaded = await PlacePhotoStore.shared.photo(
-                    id: id,
-                    name: name,
-                    coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-                )
-                withAnimation(.easeOut(duration: 0.25)) { photo = loaded }
-            }
-    }
-}
-
-struct PhotoCredit: Sendable, Equatable {
-    var author: String
-    var license: String
-
-    func line(chinese: Bool) -> String {
+    func credit(chinese: Bool) -> String {
         let label = chinese ? zh("相片") : "Photo"
         return license.isEmpty ? "\(label) \(author)" : "\(label) \(author), \(license)"
     }
 }
 
-private struct WikiSearch: Decodable {
+/// A real photo of a place. Uses the known photo when given, otherwise the place's Wikidata main image,
+/// then Apple's Look Around street view, then a freely licensed Commons photo taken nearby.
+/// Shows a skeleton while loading.
+public struct PlacePhoto: View {
+    let key: String
+    let name: String
+    let latitude: Double
+    let longitude: Double
+    var known: PhotoRef?
+    var large: Bool
+    var showsCredit: Bool
+
+    @Environment(\.locale) private var locale
+    @State private var photo: PlacePhotoStore.Photo?
+    @State private var finished = false
+
+    public init(key: String, name: String, latitude: Double, longitude: Double, known: PhotoRef? = nil, large: Bool = false, showsCredit: Bool = true) {
+        self.key = key
+        self.name = name
+        self.latitude = latitude
+        self.longitude = longitude
+        self.known = known
+        self.large = large
+        self.showsCredit = showsCredit
+        let cached = PlacePhotoStore.shared.cached(key, large: large)
+        _photo = State(initialValue: cached)
+        _finished = State(initialValue: cached != nil)
+    }
+
+    /// Starts loading photos before their views appear, so scrolling shows them straight away.
+    @MainActor
+    public static func prefetch(_ places: [(key: String, name: String, latitude: Double, longitude: Double, known: PhotoRef?)]) {
+        for place in places {
+            Task {
+                _ = await PlacePhotoStore.shared.photo(
+                    key: place.key,
+                    name: place.name,
+                    coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                    known: place.known,
+                    large: false
+                )
+            }
+        }
+    }
+
+    public var body: some View {
+        ZStack {
+            if let image = photo?.image {
+                Color.clear
+                    .overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .transition(.opacity)
+            } else if finished {
+                Theme.fill.overlay {
+                    Image(systemName: "photo")
+                        .font(.system(size: 22))
+                        .foregroundStyle(Theme.textSecondary.opacity(0.5))
+                }
+            } else {
+                Skeleton(cornerRadius: 0)
+            }
+        }
+        .clipped()
+        .overlay(alignment: .bottomTrailing) {
+            if showsCredit, let credit = photo?.ref?.credit(chinese: locale.language.languageCode == .chinese) {
+                Text(credit)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .padding(5)
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: key) {
+            guard photo == nil else { return }
+            let loaded = await PlacePhotoStore.shared.photo(
+                key: key,
+                name: name,
+                coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+                known: known,
+                large: large
+            )
+            withAnimation(.easeOut(duration: 0.2)) {
+                photo = loaded
+                finished = true
+            }
+        }
+    }
+}
+
+private struct CommonsResult: Decodable {
     struct Query: Decodable { var pages: [Page]? }
     struct Page: Decodable {
-        struct Thumbnail: Decodable { var source: String }
-        struct Point: Decodable { var lat: Double; var lon: Double }
+        struct Info: Decodable {
+            struct Field: Decodable { var value: String }
+            var thumburl: String?
+            var url: String?
+            var mime: String?
+            var extmetadata: [String: Field]?
+        }
+        struct Point: Decodable { var dist: Double? }
         var title: String
-        var index: Int?
-        var pageimage: String?
-        var thumbnail: Thumbnail?
+        var imageinfo: [Info]?
         var coordinates: [Point]?
     }
     var query: Query?
 }
 
-private struct WikiFile: Decodable {
-    struct Query: Decodable { var pages: [Page]? }
-    struct Page: Decodable {
-        struct Info: Decodable {
-            struct Field: Decodable { var value: String }
-            var extmetadata: [String: Field]?
+private struct WikidataSearch: Decodable {
+    struct Hit: Decodable { var id: String }
+    var search: [Hit]
+}
+
+private struct WikidataEntities: Decodable {
+    struct Entity: Decodable {
+        struct Label: Decodable { var value: String }
+        struct Claim: Decodable {
+            struct Snak: Decodable {
+                struct DataValue: Decodable {
+                    struct Point: Decodable { var latitude: Double; var longitude: Double }
+                    enum Value: Decodable {
+                        case text(String), point(Point), other
+                        init(from decoder: Decoder) throws {
+                            let container = try decoder.singleValueContainer()
+                            if let text = try? container.decode(String.self) { self = .text(text) }
+                            else if let point = try? container.decode(Point.self) { self = .point(point) }
+                            else { self = .other }
+                        }
+                        var text: String? { if case .text(let value) = self { value } else { nil } }
+                        var point: Point? { if case .point(let value) = self { value } else { nil } }
+                    }
+                    var value: Value
+                }
+                var datavalue: DataValue?
+            }
+            var mainsnak: Snak
         }
-        var imageinfo: [Info]?
+        var labels: [String: Label]?
+        var claims: [String: [Claim]]?
     }
-    var query: Query?
+    var entities: [String: Entity]
+}
+
+/// Limits how many Wikimedia API lookups run at once; image downloads themselves are not limited.
+private actor LookupGate {
+    private var running = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private let limit: Int
+
+    init(limit: Int) { self.limit = limit }
+
+    func enter() async {
+        if running < limit {
+            running += 1
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func leave() {
+        if waiting.isEmpty {
+            running -= 1
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
 }
 
 @MainActor
 final class PlacePhotoStore {
-    struct Photo { var image: UIImage; var credit: PhotoCredit? }
+    struct Photo {
+        var image: UIImage
+        var ref: PhotoRef?
+    }
 
     static let shared = PlacePhotoStore()
 
     nonisolated private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
-        configuration.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 100 << 20)
+        configuration.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 150 << 20)
         configuration.requestCachePolicy = .returnCacheDataElseLoad
-        configuration.httpMaximumConnectionsPerHost = 4
+        configuration.httpMaximumConnectionsPerHost = 6
         configuration.httpAdditionalHeaders = ["User-Agent": "OpenTrace/1.0 (iOS; Hong Kong walking routes)"]
         return URLSession(configuration: configuration)
     }()
+    nonisolated private static let gate = LookupGate(limit: 2)
+    private static let refsKey = "opentrace.photoRefs.v2"
+    private static let missesKey = "opentrace.photoMisses.v2"
 
     private var photos: [String: Photo] = [:]
-    private var misses: Set<String> = []
     private var inFlight: [String: Task<Photo?, Never>] = [:]
-    /// Wikipedia rate-limits bursts, so lookups run one at a time with a short gap.
-    private var wikiTail: Task<Void, Never>?
-    private let lookAroundSize = CGSize(width: 600, height: 400)
+    private var refs: [String: PhotoRef]
+    /// Venues with no matching Wikidata photo, so the lookup isn't repeated every launch.
+    private var misses: [String: Date]
 
-    func cached(_ id: String) -> Photo? { photos[id] }
+    private init() {
+        let data = UserDefaults.standard.data(forKey: Self.refsKey)
+        refs = data.flatMap { try? JSONDecoder().decode([String: PhotoRef].self, from: $0) } ?? [:]
+        misses = (UserDefaults.standard.dictionary(forKey: Self.missesKey) as? [String: Date] ?? [:])
+            .filter { $0.value.timeIntervalSinceNow > -7 * 86_400 }
+    }
 
-    func photo(id: String, name: String, coordinate: CLLocationCoordinate2D) async -> Photo? {
-        if let photo = photos[id] { return photo }
-        if misses.contains(id) { return nil }
-        if let task = inFlight[id] { return await task.value }
-        let size = lookAroundSize
+    func cached(_ key: String, large: Bool) -> Photo? { photos[cacheKey(key, large)] }
+
+    private func cacheKey(_ key: String, _ large: Bool) -> String { large ? key + "#large" : key }
+
+    func photo(key: String, name: String, coordinate: CLLocationCoordinate2D, known: PhotoRef?, large: Bool) async -> Photo? {
+        let slot = cacheKey(key, large)
+        if let photo = photos[slot] { return photo }
+        if let task = inFlight[slot] { return await task.value }
+        let saved = known ?? refs[key]
+        let missed = misses[key] != nil
         let task = Task { () -> Photo? in
-            if let (data, credit) = await self.queuedWikimedia(name: name, coordinate: coordinate),
-               let image = UIImage(data: data) {
-                return Photo(image: image, credit: credit)
+            var ref = saved
+            if ref == nil, !missed {
+                ref = await Self.wikidata(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude)
+                if let ref { self.remember(ref, for: key) } else { self.rememberMiss(key) }
             }
-            if let street = await Self.lookAround(coordinate, size: size) {
-                return Photo(image: street, credit: nil)
+            if let ref, let image = await Self.image(ref, large: large) {
+                return Photo(image: image, ref: ref)
+            }
+            if let street = await Self.lookAround(coordinate) {
+                return Photo(image: street, ref: nil)
+            }
+            let nearby = await Self.commonsNearby(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude)
+            if let fallback = nearby.match ?? nearby.nearest, let image = await Self.image(fallback, large: large) {
+                return Photo(image: image, ref: fallback)
             }
             return nil
         }
-        inFlight[id] = task
+        inFlight[slot] = task
         let photo = await task.value
-        inFlight[id] = nil
-        if let photo { photos[id] = photo } else { misses.insert(id) }
+        inFlight[slot] = nil
+        if let photo { photos[slot] = photo }
         return photo
+    }
+
+    private func rememberMiss(_ key: String) {
+        misses[key] = Date()
+        UserDefaults.standard.set(misses, forKey: Self.missesKey)
+    }
+
+    private func remember(_ ref: PhotoRef, for key: String) {
+        refs[key] = ref
+        if let data = try? JSONEncoder().encode(refs) {
+            UserDefaults.standard.set(data, forKey: Self.refsKey)
+        }
+    }
+
+    nonisolated private static func image(_ ref: PhotoRef, large: Bool) async -> UIImage? {
+        if large, let image = await download(ref.large) { return image }
+        return await download(ref.small)
+    }
+
+    nonisolated private static func download(_ url: URL) async -> UIImage? {
+        guard let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let image = UIImage(data: data) else { return nil }
+        return await image.byPreparingForDisplay() ?? image
     }
 
     // MARK: Wikimedia Commons
 
-    private func queuedWikimedia(name: String, coordinate: CLLocationCoordinate2D) async -> (Data, PhotoCredit?)? {
-        let previous = wikiTail
-        let latitude = coordinate.latitude
-        let longitude = coordinate.longitude
-        let work = Task { () -> (Data, PhotoCredit?)? in
-            await previous?.value
-            let result = await Self.wikimedia(name: name, latitude: latitude, longitude: longitude)
-            try? await Task.sleep(for: .milliseconds(250))
-            return result
-        }
-        wikiTail = Task { _ = await work.value }
-        return await work.value
-    }
-
-    /// Searches English Wikipedia for the place and takes the article's free-licence lead photo,
-    /// accepting the article only when it sits within 3 km and its title shares most of the place's name.
-    nonisolated private static func wikimedia(name: String, latitude: Double, longitude: Double) async -> (Data, PhotoCredit?)? {
-        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return nil }
-        var components = URLComponents(string: "https://en.wikipedia.org/w/api.php")!
-        components.queryItems = [
-            .init(name: "action", value: "query"),
-            .init(name: "format", value: "json"),
-            .init(name: "formatversion", value: "2"),
-            .init(name: "generator", value: "search"),
-            .init(name: "gsrsearch", value: "\(cleaned) Hong Kong"),
-            .init(name: "gsrlimit", value: "4"),
-            .init(name: "prop", value: "pageimages|coordinates"),
-            .init(name: "piprop", value: "thumbnail|name"),
-            .init(name: "pithumbsize", value: "800"),
-            .init(name: "pilicense", value: "free"),
-        ]
-        guard let url = components.url,
-              let (data, _) = try? await session.data(from: url),
-              let result = try? JSONDecoder().decode(WikiSearch.self, from: data),
-              let pages = result.query?.pages else { return nil }
-        let wanted = keywords(cleaned)
-        let match = pages
-            .sorted { ($0.index ?? 0) < ($1.index ?? 0) }
-            .first { page in
-                guard page.thumbnail != nil, isPhoto(page.pageimage), let point = page.coordinates?.first,
-                      GeoMath.distanceMeters(fromLat: latitude, fromLon: longitude, toLat: point.lat, toLon: point.lon) < 3_000 else { return false }
-                guard !wanted.isEmpty else { return true }
-                let found = keywords(page.title)
-                return Double(wanted.intersection(found).count) / Double(wanted.count) >= 0.75
+    nonisolated private static func request<T: Decodable>(_ host: String, _ items: [String: String], as type: T.Type) async -> T? {
+        var components = URLComponents(string: "https://\(host)/w/api.php")!
+        components.queryItems = (items.merging(["format": "json", "formatversion": "2"]) { a, _ in a })
+            .map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = components.url else { return nil }
+        await gate.enter()
+        var data: Data?
+        for attempt in 0..<3 {
+            if let (body, response) = try? await session.data(from: url) {
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if status == 200 { data = body; break }
+                if status != 429 { break }
             }
-        guard let match, let source = match.thumbnail?.source, let imageURL = URL(string: source),
-              let (imageData, response) = try? await session.data(from: imageURL),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        let credit = await fileCredit(match.pageimage)
-        return (imageData, credit)
+            try? await Task.sleep(for: .seconds(Double(attempt + 1)))
+        }
+        await gate.leave()
+        return data.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
-    /// Flags, logos and maps are usually SVG or PNG; real photos are JPEG.
-    nonisolated private static func isPhoto(_ file: String?) -> Bool {
-        guard let ext = file?.split(separator: ".").last?.lowercased() else { return false }
-        return ["jpg", "jpeg", "webp"].contains(ext)
+    nonisolated private static func wikidata(name: String, latitude: Double, longitude: Double) async -> PhotoRef? {
+        guard let search = await request("www.wikidata.org", [
+            "action": "wbsearchentities", "search": name, "language": "en", "type": "item", "limit": "7",
+        ], as: WikidataSearch.self), !search.search.isEmpty else { return nil }
+        let ids = search.search.map(\.id)
+        guard let entities = await request("www.wikidata.org", [
+            "action": "wbgetentities", "ids": ids.joined(separator: "|"), "props": "claims|labels", "languages": "en",
+        ], as: WikidataEntities.self) else { return nil }
+        let wanted = keywords(name)
+        for id in ids {
+            guard let entity = entities.entities[id],
+                  let file = entity.claims?["P18"]?.first?.mainsnak.datavalue?.value.text,
+                  let point = entity.claims?["P625"]?.first?.mainsnak.datavalue?.value.point,
+                  GeoMath.distanceMeters(fromLat: latitude, fromLon: longitude, toLat: point.latitude, toLon: point.longitude) < 3_000 else { continue }
+            let label = entity.labels?["en"]?.value ?? ""
+            if !wanted.isEmpty, Double(wanted.intersection(keywords(label)).count) / Double(wanted.count) < 0.75 { continue }
+            guard let result = await request("commons.wikimedia.org", [
+                "action": "query", "titles": "File:\(file)", "prop": "imageinfo", "iiprop": "url|mime|extmetadata",
+                "iiurlwidth": "500", "iiextmetadatafilter": "Artist|LicenseShortName|NonFree",
+            ], as: CommonsResult.self) else { return nil }
+            return result.query?.pages?.compactMap { ref(from: $0.imageinfo?.first) }.first
+        }
+        return nil
+    }
+
+    nonisolated private static func commonsNearby(name: String, latitude: Double, longitude: Double) async -> (match: PhotoRef?, nearest: PhotoRef?) {
+        guard let result = await request("commons.wikimedia.org", [
+            "action": "query", "generator": "geosearch", "ggscoord": "\(latitude)|\(longitude)", "ggsradius": "500",
+            "ggslimit": "20", "ggsnamespace": "6", "prop": "imageinfo|coordinates",
+            "codistancefrompoint": "\(latitude)|\(longitude)", "iiprop": "url|mime|extmetadata", "iiurlwidth": "500",
+            "iiextmetadatafilter": "Artist|LicenseShortName|NonFree",
+        ], as: CommonsResult.self), let pages = result.query?.pages else { return (nil, nil) }
+        let wanted = keywords(name)
+        let candidates = pages.compactMap { page -> (PhotoRef, Int, Double)? in
+            guard let ref = ref(from: page.imageinfo?.first) else { return nil }
+            return (ref, wanted.intersection(keywords(page.title)).count, page.coordinates?.first?.dist ?? 9_999)
+        }
+        let named = candidates.filter { $0.1 > 0 }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2 }.first?.0
+        let nearest = candidates.min { $0.2 < $1.2 }?.0
+        return (named, named == nil ? nearest : nil)
+    }
+
+    /// Keeps only freely licensed JPEG photos.
+    nonisolated private static func ref(from info: CommonsResult.Page.Info?) -> PhotoRef? {
+        guard let info, info.mime == "image/jpeg", let meta = info.extmetadata, meta["NonFree"] == nil,
+              let thumb = info.thumburl.flatMap(URL.init(string:)) else { return nil }
+        let license = plain(meta["LicenseShortName"]?.value ?? "")
+        guard isFree(license) else { return nil }
+        let author = plain(meta["Artist"]?.value ?? "")
+        let large = URL(string: thumb.absoluteString.replacingOccurrences(of: "/500px-", with: "/960px-")) ?? thumb
+        return PhotoRef(small: thumb, large: large, author: author.isEmpty ? "Wikimedia Commons" : author, license: license)
+    }
+
+    nonisolated private static func isFree(_ license: String) -> Bool {
+        let lower = license.lowercased()
+        return lower.hasPrefix("cc by") || lower.hasPrefix("cc-by") || lower.hasPrefix("cc0") || lower.hasPrefix("public domain")
     }
 
     nonisolated private static func keywords(_ text: String) -> Set<String> {
-        let ignored: Set<String> = ["hong", "kong", "the", "of", "and", "a", "an", "in", "at"]
+        let ignored: Set<String> = ["hong", "kong", "the", "of", "and", "a", "an", "in", "at", "file", "jpg", "jpeg"]
         let words = text.lowercased().components(separatedBy: CharacterSet.letters.inverted)
         return Set(words.filter { $0.count > 1 && !ignored.contains($0) }.map { $0.count > 3 && $0.hasSuffix("s") ? String($0.dropLast()) : $0 })
-    }
-
-    nonisolated private static func fileCredit(_ file: String?) async -> PhotoCredit? {
-        guard let file else { return nil }
-        var components = URLComponents(string: "https://en.wikipedia.org/w/api.php")!
-        components.queryItems = [
-            .init(name: "action", value: "query"),
-            .init(name: "format", value: "json"),
-            .init(name: "formatversion", value: "2"),
-            .init(name: "titles", value: "File:\(file)"),
-            .init(name: "prop", value: "imageinfo"),
-            .init(name: "iiprop", value: "extmetadata"),
-            .init(name: "iiextmetadatafilter", value: "Artist|LicenseShortName"),
-        ]
-        guard let url = components.url,
-              let (data, _) = try? await session.data(from: url),
-              let result = try? JSONDecoder().decode(WikiFile.self, from: data),
-              let metadata = result.query?.pages?.first?.imageinfo?.first?.extmetadata else { return nil }
-        let author = plain(metadata["Artist"]?.value ?? "")
-        let license = plain(metadata["LicenseShortName"]?.value ?? "")
-        return PhotoCredit(author: author.isEmpty ? "Wikimedia Commons" : author, license: license)
     }
 
     nonisolated private static func plain(_ html: String) -> String {
@@ -248,10 +386,10 @@ final class PlacePhotoStore {
 
     // MARK: Look Around
 
-    private static func lookAround(_ coordinate: CLLocationCoordinate2D, size: CGSize) async -> UIImage? {
+    private static func lookAround(_ coordinate: CLLocationCoordinate2D) async -> UIImage? {
         guard let scene = try? await MKLookAroundSceneRequest(coordinate: coordinate).scene else { return nil }
         let options = MKLookAroundSnapshotter.Options()
-        options.size = size
+        options.size = CGSize(width: 600, height: 400)
         return try? await MKLookAroundSnapshotter(scene: scene, options: options).snapshot.image
     }
 }

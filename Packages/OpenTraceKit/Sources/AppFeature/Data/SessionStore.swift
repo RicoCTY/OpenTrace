@@ -78,7 +78,14 @@ final class SessionStore {
             case .session(let session):
                 apply(session)
                 return false
-            case .user:
+            case .user(let user):
+                // An existing email comes back with no identity, and no code is sent.
+                if user.identities?.isEmpty == true {
+                    throw AuthMessage(
+                        english: "There's already an account with this email. Sign in instead.",
+                        chinese: zh("此電郵已有帳戶，請直接登入。")
+                    )
+                }
                 return true
             }
         } catch {
@@ -145,7 +152,16 @@ struct AuthMessage: LocalizedError {
     let english: String
     let chinese: String
 
+    init(english: String, chinese: String) {
+        self.english = english
+        self.chinese = chinese
+    }
+
     init(_ error: Error) {
+        if let message = error as? AuthMessage {
+            self = message
+            return
+        }
         if let auth = error as? AuthError {
             switch auth.errorCode {
             case .invalidCredentials:
@@ -163,9 +179,18 @@ struct AuthMessage: LocalizedError {
             case .otpExpired:
                 english = "That code is wrong or has expired. Ask for a new one."
                 chinese = zh("驗證碼不正確或已過期，請重新索取。")
-            case .overEmailSendRateLimit, .overRequestRateLimit:
+            case .overEmailSendRateLimit:
+                english = "Too many emails were sent just now. Wait a little and try again."
+                chinese = zh("電郵寄出次數已達上限，請稍後再試。")
+            case .overRequestRateLimit:
                 english = "Too many tries. Wait a minute and try again."
                 chinese = zh("嘗試次數太多，請稍候一分鐘再試。")
+            case .signupDisabled:
+                english = "New accounts are turned off right now."
+                chinese = zh("目前暫停建立新帳戶。")
+            case .emailAddressNotAuthorized:
+                english = "That email can't be used to sign up yet."
+                chinese = zh("這個電郵暫時不能用來註冊。")
             case .samePassword:
                 english = "Choose a password you haven't used before."
                 chinese = zh("請使用一個新的密碼。")

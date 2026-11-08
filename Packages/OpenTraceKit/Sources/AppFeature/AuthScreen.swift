@@ -11,11 +11,11 @@ struct AuthScreen: View {
         case signIn, signUp, verify(email: String), forgot, reset(email: String)
     }
 
-    private enum Field: Hashable { case name, email, password, code, newPassword }
+    private enum Field: Hashable { case email, password, code, newPassword }
 
     @Environment(\.locale) private var locale
+    @State private var showsEmail = false
     @State private var step = Step.signIn
-    @State private var name = ""
     @State private var email = ""
     @State private var password = ""
     @State private var code = ""
@@ -30,54 +30,202 @@ struct AuthScreen: View {
     private var chinese: Bool { locale.prefersChinese }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                AppLogoMark(size: 44)
-                    .padding(.top, 24)
-                Text(title)
-                    .font(.system(size: 31, weight: .heavy))
-                    .foregroundStyle(Theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, 28)
-                Text(subtitle)
-                    .font(.body)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
-                VStack(spacing: 14) { fields }
-                    .padding(.top, 28)
-                if let message {
-                    Label(message, systemImage: "exclamationmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 14)
-                        .accessibilityAddTraits(.updatesFrequently)
-                }
-                if let notice {
-                    Label(notice, systemImage: "checkmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.success)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 14)
-                }
-                InkButton(primaryTitle, isLoading: busy, action: submit)
-                    .disabled(!canSubmit)
-                    .opacity(canSubmit || busy ? 1 : 0.4)
-                    .padding(.top, 24)
-                footer
-                    .padding(.top, 18)
+        ZStack(alignment: .bottom) {
+            if showsEmail {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture { focus = nil }
             }
-            .padding(.horizontal, 28)
-            .padding(.bottom, 32)
+            welcome
+            if showsEmail {
+                sheet
+                    .transition(.move(edge: .bottom))
+            }
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background.ignoresSafeArea())
-        .animation(.easeOut(duration: 0.2), value: step)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            Color(hex: 0x7ECBFA)
+            Image("AuthHero", bundle: .main)
+                .resizable()
+                .scaledToFill()
+                .ignoresSafeArea()
+            if !showsEmail {
+                heroReadabilityWash
+            }
+        }
+        .animation(.spring(duration: 0.38, bounce: 0.12), value: showsEmail)
         .onChange(of: step) { _, _ in
             message = nil
             focus = nil
+        }
+    }
+
+    /// Softens the lower edge of the hero so the title sits on white, the way the onboarding reference does.
+    private var heroReadabilityWash: some View {
+        GeometryReader { proxy in
+            let band = proxy.size.height * 0.52
+            ZStack(alignment: .bottom) {
+                Image("AuthHero", bundle: .main)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .blur(radius: 22)
+                    .mask(alignment: .bottom) {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: .black.opacity(0.35), location: 0.28),
+                                .init(color: .black, location: 0.55),
+                                .init(color: .black, location: 1),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: band)
+                    }
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(0), location: 0),
+                        .init(color: .white.opacity(0.45), location: 0.32),
+                        .init(color: .white.opacity(0.9), location: 0.58),
+                        .init(color: .white, location: 0.78),
+                        .init(color: .white, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: band)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
+    private var welcome: some View {
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                AppLogoMark(size: 84)
+                    .padding(.top, proxy.size.height * 0.22)
+                    .animation(nil, value: showsEmail)
+                    .allowsHitTesting(!showsEmail)
+                if showsEmail {
+                    Spacer(minLength: 16)
+                        .allowsHitTesting(false)
+                } else {
+                    Spacer(minLength: 16)
+                    welcomeTitle
+                    continueButton
+                        .padding(.top, 28)
+                        .padding(.bottom, 16)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(!showsEmail)
+    }
+
+    private var welcomeTitle: some View {
+        Text(chinese ? zh("歡迎使用\nOpenTrace") : "Welcome to\nOpenTrace")
+            .font(.system(size: 40, weight: .bold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(Color(hex: 0x0F1419))
+    }
+
+    private var continueButton: some View {
+        Button {
+            showsEmail = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "envelope")
+                Text(chinese ? zh("用電郵繼續") : "Continue with email")
+            }
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(Color(hex: 0x0F1419), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.system(size: 22, weight: .heavy))
+                .foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if showsSubtitle {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+            }
+            VStack(spacing: 12) { fields }
+                .padding(.top, 16)
+            if let message {
+                Label(message, systemImage: "exclamationmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+            if let notice {
+                Label(notice, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.success)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+            }
+            InkButton(primaryTitle, isLoading: busy, action: submit)
+                .disabled(!canSubmit)
+                .opacity(canSubmit || busy ? 1 : 0.4)
+                .padding(.top, 16)
+            footer
+            sheetSwitch
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 22)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity)
+        .fixedSize(horizontal: false, vertical: true)
+        .background {
+            UnevenRoundedRectangle(
+                topLeadingRadius: 28,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 28,
+                style: .continuous
+            )
+            .fill(Color.white)
+            .ignoresSafeArea(edges: .bottom)
+        }
+        .preferredColorScheme(.light)
+        .animation(.easeOut(duration: 0.2), value: step)
+    }
+
+    private var showsSubtitle: Bool {
+        switch step {
+        case .signIn, .signUp: false
+        case .verify, .forgot, .reset: true
+        }
+    }
+
+    @ViewBuilder
+    private var sheetSwitch: some View {
+        switch step {
+        case .signIn:
+            switchLink(chinese ? zh("未有帳戶？") : "Don't have an account?", action: chinese ? zh("註冊") : "Sign up") { step = .signUp }
+        case .signUp:
+            switchLink(chinese ? zh("已有帳戶？") : "Have an account already?", action: chinese ? zh("登入") : "Sign in") { step = .signIn }
+        default:
+            EmptyView()
         }
     }
 
@@ -126,12 +274,6 @@ struct AuthScreen: View {
                 .foregroundStyle(Theme.brandText)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
         case .signUp:
-            box(label: chinese ? zh("名稱") : "Name", field: .name) {
-                TextField(chinese ? zh("其他人會看到的名稱") : "What people see", text: $name)
-                    .textContentType(.name)
-                    .submitLabel(.next)
-                    .onSubmit { focus = .email }
-            }
             emailField
             passwordField(text: $password, field: .password, content: .newPassword)
             Text(chinese ? zh("密碼至少 8 個字元。") : "At least 8 characters.")
@@ -225,10 +367,8 @@ struct AuthScreen: View {
     @ViewBuilder
     private var footer: some View {
         switch step {
-        case .signIn:
-            switchLink(chinese ? zh("未有帳戶？") : "Don't have an account?", action: chinese ? zh("註冊") : "Sign up") { step = .signUp }
-        case .signUp:
-            switchLink(chinese ? zh("已有帳戶？") : "Have an account already?", action: chinese ? zh("登入") : "Sign in") { step = .signIn }
+        case .signIn, .signUp:
+            EmptyView()
         case .verify(let email):
             VStack(alignment: .leading, spacing: 4) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -298,7 +438,7 @@ struct AuthScreen: View {
                 case .signIn:
                     try await session.signIn(email: email, password: password)
                 case .signUp:
-                    if try await session.signUp(email: email, password: password, name: name) {
+                    if try await session.signUp(email: email, password: password, name: "") {
                         resendAvailableAt = Date().addingTimeInterval(60)
                         step = .verify(email: email.trimmingCharacters(in: .whitespaces).lowercased())
                     }

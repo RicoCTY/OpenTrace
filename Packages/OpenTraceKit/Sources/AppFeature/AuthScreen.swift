@@ -1,7 +1,79 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 import WTCore
 import WTDesignSystem
+
+/// The illustration behind both auth steps. It takes no inputs, so typing never re-evaluates it,
+/// and its soft lower edge is a blur baked once rather than a live filter redrawn every frame.
+private struct AuthHeroBackdrop: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let band = size.height * 0.52
+            ZStack(alignment: .bottom) {
+                Color(hex: 0x7ECBFA)
+                fill(Self.sharp, size)
+                fill(Self.blurred, size)
+                    .mask(alignment: .bottom) {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: .black.opacity(0.35), location: 0.28),
+                                .init(color: .black, location: 0.55),
+                                .init(color: .black, location: 1),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: band)
+                    }
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(0), location: 0),
+                        .init(color: .white.opacity(0.45), location: 0.32),
+                        .init(color: .white.opacity(0.9), location: 0.58),
+                        .init(color: .white, location: 0.78),
+                        .init(color: .white, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: band)
+            }
+            .frame(width: size.width, height: size.height)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func fill(_ image: UIImage?, _ size: CGSize) -> some View {
+        if let image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .clipped()
+        }
+    }
+
+    @MainActor private static let sharp = UIImage(named: "AuthHero", in: .main, with: nil)
+    @MainActor private static let blurred: UIImage? = sharp.flatMap { blur($0) }
+
+    private nonisolated static func blur(_ image: UIImage) -> UIImage? {
+        guard let input = CIImage(image: image) else { return nil }
+        let filter = CIFilter.gaussianBlur()
+        filter.inputImage = input.clampedToExtent()
+        // Pixels in the asset, roughly matching a 22 pt blur once the image is scaled to fill the screen.
+        filter.radius = 32
+        guard let output = filter.outputImage?.cropped(to: input.extent),
+              let cgImage = CIContext(options: [.cacheIntermediates: false]).createCGImage(output, from: input.extent)
+        else { return nil }
+        return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+    }
+}
 
 /// Email sign-in, registration with a 6-digit email code, and password reset.
 struct AuthScreen: View {
@@ -34,10 +106,11 @@ struct AuthScreen: View {
             if showsEmail {
                 Color.clear
                     .contentShape(Rectangle())
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(.container)
                     .onTapGesture { focus = nil }
             }
             welcome
+                .ignoresSafeArea(.keyboard)
             if showsEmail {
                 sheet
                     .transition(.move(edge: .bottom))
@@ -45,62 +118,13 @@ struct AuthScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            Color(hex: 0x7ECBFA)
-            Image("AuthHero", bundle: .main)
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-            if !showsEmail {
-                heroReadabilityWash
-            }
+            AuthHeroBackdrop()
         }
-        .animation(.spring(duration: 0.38, bounce: 0.12), value: showsEmail)
+        .environment(\.colorScheme, .light)
         .onChange(of: step) { _, _ in
             message = nil
             focus = nil
         }
-    }
-
-    /// Softens the lower edge of the hero so the title sits on white, the way the onboarding reference does.
-    private var heroReadabilityWash: some View {
-        GeometryReader { proxy in
-            let band = proxy.size.height * 0.52
-            ZStack(alignment: .bottom) {
-                Image("AuthHero", bundle: .main)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .blur(radius: 22)
-                    .mask(alignment: .bottom) {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0),
-                                .init(color: .black.opacity(0.35), location: 0.28),
-                                .init(color: .black, location: 0.55),
-                                .init(color: .black, location: 1),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: band)
-                    }
-                LinearGradient(
-                    stops: [
-                        .init(color: .white.opacity(0), location: 0),
-                        .init(color: .white.opacity(0.45), location: 0.32),
-                        .init(color: .white.opacity(0.9), location: 0.58),
-                        .init(color: .white, location: 0.78),
-                        .init(color: .white, location: 1),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: band)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
     }
 
     private var welcome: some View {
@@ -126,6 +150,7 @@ struct AuthScreen: View {
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(!showsEmail)
+        .animation(nil, value: showsEmail)
     }
 
     private var welcomeTitle: some View {
@@ -137,7 +162,9 @@ struct AuthScreen: View {
 
     private var continueButton: some View {
         Button {
-            showsEmail = true
+            withAnimation(.smooth(duration: 0.28)) {
+                showsEmail = true
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "envelope")
@@ -204,9 +231,8 @@ struct AuthScreen: View {
                 style: .continuous
             )
             .fill(Color.white)
-            .ignoresSafeArea(edges: .bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
         }
-        .preferredColorScheme(.light)
         .animation(.easeOut(duration: 0.2), value: step)
     }
 
@@ -342,7 +368,7 @@ struct AuthScreen: View {
                     if digits.count == 6, case .verify = step { submit() }
                 }
         }
-        .onAppear { focus = .code }
+        .task { focus = .code }
     }
 
     private func box<Content: View>(label: String, field: Field, @ViewBuilder content: () -> Content) -> some View {

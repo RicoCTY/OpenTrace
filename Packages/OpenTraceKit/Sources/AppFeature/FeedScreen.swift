@@ -9,19 +9,19 @@ import WTMap
 struct FeedScreen: View {
     var weatherText: String
     var warning: WeatherWarning?
-    var savedRouteIDs: Set<UUID>
     var onOpenMenu: () -> Void
     var onOpenPlan: (Itinerary) -> Void
-    var onSaveRoute: (Itinerary) -> Void
     var onShowPlace: (CatalogPlace, [ExplorePlace.Detail]) -> Void
     var onShowEvent: (WhatsOnItem) -> Void
-    var onOpenGuide: (String) -> Void
+    var onOpenGuide: (UUID) -> Void
+    /// Paging between the home tabs is switched off while the side menu is open.
+    var pagingEnabled = true
 
     @Environment(\.locale) private var locale
+    @Environment(ContentStore.self) private var content
     @State private var tab = 0
-    private let catalog = PlaceCatalog.shared
-    @State private var liked: Set<String> = []
-    @AppStorage(FollowedGuides.key) private var followingRaw = ""
+    @State private var page: Int? = 0
+    private var catalog: [CatalogPlace] { content.places }
     @State private var nearby: [NearbyPlace] = []
     @State private var nearbyState = NearbyState.idle
     @State private var nearbyFilter: String?
@@ -46,16 +46,30 @@ struct FeedScreen: View {
                 items: chinese ? [zh("為你推薦"), zh("附近"), zh("今日好去處")] : ["For you", "Nearby", "What's on"],
                 selection: $tab
             )
-            TabView(selection: $tab) {
-                forYou.tag(0)
-                nearbyList.tag(1)
-                whatsOnList.tag(2)
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    forYou.containerRelativeFrame(.horizontal).id(0)
+                    nearbyList.containerRelativeFrame(.horizontal).id(1)
+                    whatsOnList.containerRelativeFrame(.horizontal).id(2)
+                }
+                .scrollTargetLayout()
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $page)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(!pagingEnabled)
         }
         .background(Theme.background)
+        .onChange(of: page) { _, new in
+            guard let new, new != tab else { return }
+            if pagingEnabled { tab = new } else { page = tab }
+        }
         .onChange(of: tab) { _, index in
+            if page != index { withAnimation(.smooth(duration: 0.28)) { page = index } }
             if index == 1, nearbyState == .idle { Task { await loadNearby() } }
+        }
+        .onChange(of: content.places.count) { old, _ in
+            if old == 0, nearbyState != .idle { Task { await loadNearby() } }
         }
         .task { await loadWhatsOn() }
     }
@@ -101,10 +115,22 @@ struct FeedScreen: View {
                 if let warning {
                     warningBanner(warning)
                 }
-                ForEach(Array(CommunityContent.posts.enumerated()), id: \.element.id) { index, post in
-                    postCard(post)
+                if content.feed.isEmpty, content.feedPhase != .failed {
+                    ForEach(0..<3, id: \.self) { index in
+                        RouteCardSkeleton()
+                        if index == 1 { whatsOnModule }
+                    }
+                } else if content.feed.isEmpty {
+                    feedFailure
+                    whatsOnModule
+                }
+                ForEach(Array(content.feed.enumerated()), id: \.element.id) { index, route in
+                    postCard(route)
+                        .onAppear {
+                            if index == content.feed.count - 1 { Task { await content.loadMoreFeed() } }
+                        }
                     if index == 1 { whatsOnModule }
-                    if index == 3 { guidesModule }
+                    if index == 3 || (index == content.feed.count - 1 && content.feed.count <= 3) { guidesModule }
                 }
                 Color.clear.frame(height: 24)
             }
@@ -112,30 +138,40 @@ struct FeedScreen: View {
             .padding(.top, 12)
         }
         .scrollIndicators(.hidden)
+        .refreshable { await content.refreshAll() }
     }
 
-    @ViewBuilder
-    private func postCard(_ post: RoutePost) -> some View {
-        if let base = CommunityContent.itinerary(for: post, catalog: catalog) {
-            let plan = CommunityContent.localized(base, post: post, chinese: chinese)
-            let guide = CommunityContent.guide(post.guideID)
-            RouteCard(
-                author: guide.name,
-                tint: Color(hex: guide.tint),
-                time: chinese ? zh("\(post.hoursAgo)小時前") : "\(post.hoursAgo)h ago",
-                topic: post.topic,
-                text: post.text(chinese: chinese),
-                plan: plan,
-                chinese: chinese,
-                likes: post.likes,
-                saves: post.saves,
-                liked: liked.contains(post.id),
-                saved: savedRouteIDs.contains(plan.id),
-                onOpen: { onOpenPlan(plan) },
-                onLike: { toggle(&liked, post.id) },
-                onSave: { onSaveRoute(plan) }
-            )
+    private var feedFailure: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(chinese ? zh("暫時未能載入路線，請檢查網絡後再試。") : "Couldn't load routes. Check your connection and try again.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+            OutlineButton(chinese ? zh("再試一次") : "Try again", symbol: "arrow.clockwise") {
+                Task { await content.refreshFeed() }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+    }
+
+    private func postCard(_ route: RemoteRoute) -> some View {
+        let plan = route.plan(chinese: chinese)
+        return RouteCard(
+            author: route.author.displayName,
+            tint: route.author.tint,
+            time: RelativeTime.short(route.publishedAt ?? Date(), chinese: chinese),
+            topic: route.topic,
+            text: route.text(chinese: chinese),
+            plan: plan,
+            chinese: chinese,
+            likes: route.likeCount,
+            saves: route.saveCount,
+            liked: route.liked,
+            saved: route.saved,
+            onOpen: { onOpenPlan(plan) },
+            onLike: { Task { await content.toggleLike(route.id) } },
+            onSave: { Task { await content.toggleSave(route.id) } }
+        )
     }
 
     private var whatsOnModule: some View {
@@ -229,14 +265,21 @@ struct FeedScreen: View {
         .lineLimit(1)
     }
 
+    @ViewBuilder
     private var guidesModule: some View {
+        if !content.guides.isEmpty {
+            guidesCarousel
+        }
+    }
+
+    private var guidesCarousel: some View {
         VStack(alignment: .leading, spacing: 6) {
             HomeSectionHeader(
                 title: chinese ? zh("值得追蹤的導賞員") : "Guides to follow"
             )
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(CommunityContent.guides) { guide in
+                    ForEach(content.guides) { guide in
                         guideCard(guide)
                     }
                 }
@@ -249,19 +292,19 @@ struct FeedScreen: View {
         .padding(.vertical, 4)
     }
 
-    private func guideCard(_ guide: Guide) -> some View {
-        let follows = FollowedGuides.contains(followingRaw, guide.id)
-        let tint = Color(hex: guide.tint)
+    private func guideCard(_ guide: GuideProfile) -> some View {
+        let follows = guide.following
+        let tint = guide.tint ?? Theme.brand
         return VStack(spacing: 6) {
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onOpenGuide(guide.id)
             } label: {
                 VStack(spacing: 6) {
-                    XAvatar(size: 60, initial: guide.name, tint: tint)
+                    XAvatar(size: 60, initial: guide.displayName, tint: tint)
                         .padding(4)
                         .background(tint.opacity(0.16), in: Circle())
-                    Text(guide.name)
+                    Text(guide.displayName)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
@@ -279,7 +322,7 @@ struct FeedScreen: View {
             .accessibilityHint(chinese ? zh("打開導賞員的個人檔案") : "Opens the guide's profile")
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(Motion.spring) { followingRaw = FollowedGuides.toggled(followingRaw, guide.id) }
+                Task { await content.toggleFollow(guide.id) }
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: follows ? "checkmark" : "plus").font(.caption.weight(.heavy))
@@ -397,7 +440,7 @@ struct FeedScreen: View {
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 8)
-                PlacePhoto(key: item.photoKey, name: item.photoName, latitude: item.latitude, longitude: item.longitude, showsCredit: false)
+                PlacePhoto(key: item.photoKey, name: item.photoName, latitude: item.latitude, longitude: item.longitude)
                     .frame(width: 76, height: 76)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.separator, lineWidth: 1))
@@ -577,7 +620,7 @@ struct FeedScreen: View {
         Button { showOnMap(item) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
-                           known: PlacePhotoIndex.shared[item.place.id], large: true)
+                           known: item.place.photo, large: true)
                     .frame(height: 210)
                     .frame(maxWidth: .infinity)
                     .clipShape(photoFrame(radius: 16))
@@ -614,7 +657,7 @@ struct FeedScreen: View {
         Button { showOnMap(item) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
-                           known: PlacePhotoIndex.shared[item.place.id])
+                           known: item.place.photo)
                     .frame(height: 124)
                     .frame(maxWidth: .infinity)
                     .clipShape(photoFrame(radius: 14))
@@ -700,10 +743,7 @@ struct FeedScreen: View {
             self.nearbyFilter = nil
         }
         nearbyState = usable == nil ? .fallback : .located
-        PlacePhoto.prefetch(nearby.map { ($0.place.id, $0.place.nameEn, $0.place.latitude, $0.place.longitude, PlacePhotoIndex.shared[$0.place.id]) })
+        PlacePhoto.prefetch(nearby.map { ($0.place.id, $0.place.nameEn, $0.place.latitude, $0.place.longitude, $0.place.photo) })
     }
 
-    private func toggle(_ set: inout Set<String>, _ id: String) {
-        if set.contains(id) { set.remove(id) } else { set.insert(id) }
-    }
 }

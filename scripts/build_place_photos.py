@@ -5,7 +5,7 @@ Tries, in order: the lead photo of the place's English Wikipedia article, the pl
 (both need the same name and to be within 3 km), then a Wikimedia Commons photo taken within 500 m,
 preferring files named after the place. Only JPEG photos under CC BY, CC BY-SA, CC0 or public domain are accepted.
 
-Writes Packages/OpenTraceKit/Sources/AppFeature/Resources/place_photos.json.
+Writes supabase/seed/data/place_photos.json; scripts/build_seed.py loads it into the database.
 Run again whenever places.json changes:  python3 scripts/build_place_photos.py
 Re-resolve places that only have a nearby Commons photo:  python3 scripts/build_place_photos.py --refresh
 """
@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RESOURCES = ROOT / "Packages/OpenTraceKit/Sources/AppFeature/Resources"
+RESOURCES = ROOT / "supabase/seed/data"
 USER_AGENT = "OpenTrace/1.0 (iOS app; place photo index)"
 IGNORED = {"hong", "kong", "the", "of", "and", "a", "an", "in", "at"}
 FREE = re.compile(r"^(cc[ -]by(-sa)?( \d\.\d)?|cc0|public domain|pd\b)", re.I)

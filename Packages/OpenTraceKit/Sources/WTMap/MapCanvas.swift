@@ -104,6 +104,7 @@ public struct MapCanvas: UIViewRepresentable {
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 200, maxCenterCoordinateDistance: 80_000)
         map.setRegion(state.region, animated: false)
         map.layoutMargins = UIEdgeInsets(top: 128, left: 12, bottom: bottomInset, right: 12)
+        context.coordinator.startHeading(on: map)
         return map
     }
 
@@ -182,7 +183,6 @@ public struct MapCanvas: UIViewRepresentable {
 final class PinAnnotation: NSObject, MKAnnotation {
     let pinID: String
     let titleText: String
-    @objc var title: String? { titleText }
     let symbol: String
     var selected: Bool
     dynamic var coordinate: CLLocationCoordinate2D
@@ -195,8 +195,11 @@ final class PinAnnotation: NSObject, MKAnnotation {
     }
 }
 
-public final class MapCoordinator: NSObject, MKMapViewDelegate {
+public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManagerDelegate {
     var state: MapState
+    private let headingManager = CLLocationManager()
+    private var heading: CLLocationDirection?
+    private weak var headingMap: MKMapView?
     var onSelect: (String?) -> Void
     var onBackgroundTap: @MainActor () -> Void
     var appliedFocus: Int
@@ -216,6 +219,30 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         self.onBackgroundTap = onBackgroundTap
         appliedFocus = focusToken
         appliedLocate = locateToken
+    }
+
+    func startHeading(on map: MKMapView) {
+        headingMap = map
+        guard CLLocationManager.headingAvailable() else { return }
+        headingManager.delegate = self
+        headingManager.headingFilter = 2
+        headingManager.startUpdatingHeading()
+    }
+
+    nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        let degrees = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        MainActor.assumeIsolated {
+            heading = degrees
+            updateHeadingView()
+        }
+    }
+
+    nonisolated public func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { false }
+
+    /// Points the arrow the way the phone faces, relative to how far the map itself is rotated.
+    private func updateHeadingView() {
+        guard let map = headingMap, let view = map.view(for: map.userLocation) as? UserHeadingView else { return }
+        view.setHeading(heading.map { $0 - map.camera.heading })
     }
 
     func syncFog(on map: MKMapView, shows: Bool, visited: Set<String>, revision: Int) {
@@ -289,6 +316,7 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         return true
     }
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        updateHeadingView()
         regionWork?.cancel()
         let region = mapView.region
         let work = DispatchWorkItem { [weak self] in self?.state.region = region }
@@ -297,11 +325,11 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
     }
     public func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
         if annotation is MKUserLocation {
-            let view = mapView.dequeueReusableAnnotationView(withIdentifier: "user") ?? MKAnnotationView(annotation: annotation, reuseIdentifier: "user")
+            let view = mapView.dequeueReusableAnnotationView(withIdentifier: "user") as? UserHeadingView
+                ?? UserHeadingView(annotation: annotation, reuseIdentifier: "user")
             view.annotation = annotation
             view.canShowCallout = false
-            view.image = MapMarkers.userLocation(traits: mapView.traitCollection)
-            view.centerOffset = .zero
+            view.setHeading(heading.map { $0 - mapView.camera.heading })
             return view
         }
         if annotation is MKClusterAnnotation {
@@ -315,8 +343,9 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate {
         guard let pin = annotation as? PinAnnotation else { return nil }
         let view = mapView.dequeueReusableAnnotationView(withIdentifier: "pin") ?? MKAnnotationView(annotation: pin, reuseIdentifier: "pin")
         view.annotation = pin
-        view.clusteringIdentifier = nil
-        view.canShowCallout = true
+        // Many restaurants share one building; group them into a numbered bubble until the map zooms in.
+        view.clusteringIdentifier = pin.pinID.hasPrefix("restaurant-") ? "restaurants" : nil
+        view.canShowCallout = false
         view.accessibilityLabel = pin.titleText
         view.subviews.forEach { $0.removeFromSuperview() }
         view.image = MapMarkers.pin(symbol: pin.symbol, selected: pin.selected, traits: mapView.traitCollection)
@@ -356,25 +385,6 @@ private enum MapMarkers {
         let fill = selected ? brand : UIColor.white.resolvedColor(with: traits)
         let glyph = selected ? UIColor.white : brand
         return circle(diameter: 36, fill: fill, glyph: glyph, symbol: symbol, traits: traits)
-    }
-
-    static func userLocation(traits: UITraitCollection) -> UIImage {
-        let brand = brand(traits)
-        let diameter: CGFloat = 28
-        let padding: CGFloat = 8
-        let size = CGSize(width: diameter + padding * 2, height: diameter + padding * 2)
-        let format = UIGraphicsImageRendererFormat(for: traits)
-        format.opaque = false
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            let outer = CGRect(x: padding, y: padding, width: diameter, height: diameter)
-            brand.withAlphaComponent(0.22).setFill()
-            UIBezierPath(ovalIn: outer).fill()
-            let inner = outer.insetBy(dx: 7, dy: 7)
-            UIColor.white.setFill()
-            UIBezierPath(ovalIn: inner.insetBy(dx: -1.5, dy: -1.5)).fill()
-            brand.setFill()
-            UIBezierPath(ovalIn: inner).fill()
-        }
     }
 
     private static func circle(diameter: CGFloat, fill: UIColor, glyph: UIColor, symbol: String, traits: UITraitCollection) -> UIImage {
@@ -469,5 +479,92 @@ final class AreaChoroplethRenderer: MKOverlayRenderer {
             context.addPath(path)
             context.fillPath()
         }
+    }
+}
+
+/// The blue location dot with a direction arrow and a soft beam, turned by the compass heading.
+final class UserHeadingView: MKAnnotationView {
+    private let beam = CAGradientLayer()
+    private let beamMask = CAShapeLayer()
+    private let rotator = CALayer()
+    private let halo = CAShapeLayer()
+    private let ring = CAShapeLayer()
+    private let dot = CAShapeLayer()
+    private let arrow = CAShapeLayer()
+    private static let side: CGFloat = 92
+
+    override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        frame = CGRect(x: 0, y: 0, width: Self.side, height: Self.side)
+        centerOffset = .zero
+        displayPriority = .required
+        backgroundColor = .clear
+        build()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private var brand: UIColor { UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 1) }
+
+    private func build() {
+        let center = CGPoint(x: Self.side / 2, y: Self.side / 2)
+        rotator.frame = bounds
+        layer.addSublayer(rotator)
+
+        let radius = Self.side / 2
+        let wedge = UIBezierPath()
+        wedge.move(to: center)
+        wedge.addArc(withCenter: center, radius: radius, startAngle: -.pi / 2 - .pi / 5, endAngle: -.pi / 2 + .pi / 5, clockwise: true)
+        wedge.close()
+        beamMask.path = wedge.cgPath
+        beam.frame = bounds
+        beam.type = .radial
+        beam.startPoint = CGPoint(x: 0.5, y: 0.5)
+        beam.endPoint = CGPoint(x: 1, y: 1)
+        beam.colors = [brand.withAlphaComponent(0.45).cgColor, brand.withAlphaComponent(0).cgColor]
+        beam.mask = beamMask
+        rotator.addSublayer(beam)
+
+        halo.path = UIBezierPath(arcCenter: center, radius: 16, startAngle: 0, endAngle: .pi * 2, clockwise: true).cgPath
+        halo.fillColor = brand.withAlphaComponent(0.16).cgColor
+        layer.insertSublayer(halo, below: rotator)
+
+        let tip = UIBezierPath()
+        tip.move(to: CGPoint(x: center.x, y: center.y - 17))
+        tip.addLine(to: CGPoint(x: center.x - 6, y: center.y - 9))
+        tip.addLine(to: CGPoint(x: center.x + 6, y: center.y - 9))
+        tip.close()
+        arrow.path = tip.cgPath
+        arrow.fillColor = brand.cgColor
+        arrow.strokeColor = UIColor.white.cgColor
+        arrow.lineWidth = 1.5
+        arrow.lineJoin = .round
+        rotator.addSublayer(arrow)
+
+        ring.path = UIBezierPath(arcCenter: center, radius: 9.5, startAngle: 0, endAngle: .pi * 2, clockwise: true).cgPath
+        ring.fillColor = UIColor.white.cgColor
+        ring.shadowColor = UIColor.black.cgColor
+        ring.shadowOpacity = 0.25
+        ring.shadowRadius = 3
+        ring.shadowOffset = CGSize(width: 0, height: 1)
+        layer.addSublayer(ring)
+
+        dot.path = UIBezierPath(arcCenter: center, radius: 7, startAngle: 0, endAngle: .pi * 2, clockwise: true).cgPath
+        dot.fillColor = brand.cgColor
+        layer.addSublayer(dot)
+        setHeading(nil)
+    }
+
+    /// Degrees clockwise from the top of the screen; nil hides the beam and arrow.
+    func setHeading(_ degrees: CLLocationDirection?) {
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.2)
+        rotator.opacity = degrees == nil ? 0 : 1
+        if let degrees {
+            rotator.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(degrees) * .pi / 180))
+        }
+        CATransaction.commit()
+        accessibilityLabel = "Your location"
     }
 }

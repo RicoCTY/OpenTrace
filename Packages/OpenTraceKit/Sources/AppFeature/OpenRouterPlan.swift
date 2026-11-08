@@ -1,17 +1,18 @@
 import Foundation
+import Synchronization
 import WTCore
 
+/// The place catalog from the database. `ContentStore` fills it from the local cache at launch
+/// and refreshes it from Supabase; any thread may read it.
 enum PlaceCatalog {
-    /// Decoded once; feed rows read it while rendering, so it must be ready on the first frame.
-    static let shared: [CatalogPlace] = load()
+    private static let storage = Mutex<[CatalogPlace]>([])
 
-    static func load(bundle: Bundle = .module) -> [CatalogPlace] {
-        guard let url = bundle.url(forResource: "places", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let places = try? JSONDecoder().decode([CatalogPlace].self, from: data) else {
-            return []
-        }
-        return places
+    static var shared: [CatalogPlace] { storage.withLock { $0 } }
+
+    static func load() -> [CatalogPlace] { shared }
+
+    static func replace(_ places: [CatalogPlace]) {
+        storage.withLock { $0 = places }
     }
 }
 

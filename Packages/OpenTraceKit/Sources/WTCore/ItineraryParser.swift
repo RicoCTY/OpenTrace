@@ -1,5 +1,22 @@
 import Foundation
 
+/// A freely licensed Wikimedia Commons photo and who to credit for it.
+public struct PhotoRef: Codable, Sendable, Hashable {
+    public var small: URL
+    public var large: URL
+    public var author: String
+    public var license: String
+    public var page: URL?
+
+    public init(small: URL, large: URL, author: String, license: String, page: URL? = nil) {
+        self.small = small
+        self.large = large
+        self.author = author
+        self.license = license
+        self.page = page
+    }
+}
+
 public struct CatalogPlace: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var nameEn: String
@@ -7,14 +24,16 @@ public struct CatalogPlace: Codable, Sendable, Equatable, Identifiable {
     public var category: String
     public var latitude: Double
     public var longitude: Double
+    public var photo: PhotoRef?
 
-    public init(id: String, nameEn: String, nameZh: String, category: String, latitude: Double, longitude: Double) {
+    public init(id: String, nameEn: String, nameZh: String, category: String, latitude: Double, longitude: Double, photo: PhotoRef? = nil) {
         self.id = id
         self.nameEn = nameEn
         self.nameZh = nameZh
         self.category = category
         self.latitude = latitude
         self.longitude = longitude
+        self.photo = photo
     }
 }
 

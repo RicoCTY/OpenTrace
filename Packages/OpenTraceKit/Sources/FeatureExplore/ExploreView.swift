@@ -7,24 +7,6 @@ import WTCore
 import WTDesignSystem
 import WTMap
 
-public enum ExploreLayer: Hashable, Sendable {
-    case saved, routes
-}
-
-public struct ExploreRoute: Identifiable, Equatable, Sendable {
-    public var id: UUID
-    public var title: String
-    public var subtitle: String
-    public var points: [Coordinate]
-
-    public init(id: UUID, title: String, subtitle: String, points: [Coordinate]) {
-        self.id = id
-        self.title = title
-        self.subtitle = subtitle
-        self.points = points
-    }
-}
-
 /// A single place opened from Home, shown with a photo and actions in the bottom panel.
 public struct ExplorePlace: Identifiable, Equatable, Sendable {
     public struct Detail: Hashable, Sendable {
@@ -83,15 +65,13 @@ public struct ExploreView: View {
     var onSearch: (String) -> Void
     var topInset: CGFloat
     var exploredFraction: Double
-    var layer: ExploreLayer?
-    var onLayer: (ExploreLayer) -> Void
-    var routes: [ExploreRoute]
-    var selectedRouteID: UUID?
-    var onSelectRoute: (ExploreRoute) -> Void
     var footprintRequest: Int
     var place: ExplorePlace?
     var onPlanPlace: (ExplorePlace) -> Void
     var onClosePlace: () -> Void
+    var onOpenMenu: () -> Void
+    var onShowRestaurants: () -> Void
+    var restaurantsActive: Bool
     @State private var detent = PanelDetent.peek
     @State private var footprint = false
     @State private var planningMTR = false
@@ -121,15 +101,13 @@ public struct ExploreView: View {
         activeShortcut: AmenityKind? = nil,
         topInset: CGFloat = 0,
         exploredFraction: Double = 0,
-        layer: ExploreLayer? = nil,
-        onLayer: @escaping (ExploreLayer) -> Void = { _ in },
-        routes: [ExploreRoute] = [],
-        selectedRouteID: UUID? = nil,
-        onSelectRoute: @escaping (ExploreRoute) -> Void = { _ in },
         footprintRequest: Int = 0,
         place: ExplorePlace? = nil,
         onPlanPlace: @escaping (ExplorePlace) -> Void = { _ in },
-        onClosePlace: @escaping () -> Void = {}
+        onClosePlace: @escaping () -> Void = {},
+        onOpenMenu: @escaping () -> Void = {},
+        onShowRestaurants: @escaping () -> Void = {},
+        restaurantsActive: Bool = false
     ) {
         _mapState = mapState
         self.weatherText = weatherText
@@ -148,15 +126,13 @@ public struct ExploreView: View {
         self.activeShortcut = activeShortcut
         self.topInset = topInset
         self.exploredFraction = exploredFraction
-        self.layer = layer
-        self.onLayer = onLayer
-        self.routes = routes
-        self.selectedRouteID = selectedRouteID
-        self.onSelectRoute = onSelectRoute
         self.footprintRequest = footprintRequest
         self.place = place
         self.onPlanPlace = onPlanPlace
         self.onClosePlace = onClosePlace
+        self.onOpenMenu = onOpenMenu
+        self.onShowRestaurants = onShowRestaurants
+        self.restaurantsActive = restaurantsActive
     }
 
     public var body: some View {
@@ -175,7 +151,6 @@ public struct ExploreView: View {
                 }
             )
             .ignoresSafeArea()
-            .overlay(alignment: .top) { topBlur }
             if keyboardUp {
                 Color.clear
                     .contentShape(Rectangle())
@@ -184,24 +159,30 @@ public struct ExploreView: View {
                     .accessibilityLabel(asksInChinese ? zh("關閉鍵盤") : "Dismiss keyboard")
                     .accessibilityAddTraits(.isButton)
             }
-            VStack {
-                HStack {
-                    modeSwitch
-                    Spacer()
-                    if !weatherText.isEmpty {
-                        Text(weatherText)
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(Theme.surfaceElevated, in: Capsule())
-                            .foregroundStyle(Theme.textPrimary)
-                            .softShadow()
-                            .accessibilityLabel(weatherText)
+            VStack(spacing: 0) {
+                statusBarBlur
+                ZStack {
+                    HStack {
+                        Button(action: onOpenMenu) {
+                            XAvatar(size: 34)
+                                .padding(3)
+                                .background(Theme.surfaceElevated, in: Circle())
+                                .softShadow()
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(ExplorePress())
+                        .accessibilityLabel(asksInChinese ? zh("打開選單") : "Open menu")
+                        Spacer()
+                        if !weatherText.isEmpty {
+                            WeatherPill(weatherText, warning: warning != nil, floating: true)
+                        }
                     }
+                    modeSwitch
                 }
-                .frame(height: 40)
-                .padding(.top, topInset + 6)
-                .padding(.leading, 64)
-                .padding(.trailing, 16)
+                .frame(height: 44)
+                .padding(.top, topInset + 4)
+                .padding(.horizontal, 12)
                 if let warning {
                     Text(warning.name).font(.subheadline.bold())
                         .frame(maxWidth: .infinity)
@@ -229,7 +210,7 @@ public struct ExploreView: View {
                 .padding(.bottom, height + 16)
         }
         .onAppear {
-            if layer != nil || !pins.isEmpty { detent = .half }
+            if !pins.isEmpty || place != nil { detent = .half }
             mapState.panelHeight = height
         }
         .onChange(of: height) { _, new in
@@ -238,8 +219,8 @@ public struct ExploreView: View {
         .onChange(of: activeShortcut) { _, kind in
             if kind != nil { planningMTR = false }
         }
-        .onChange(of: layer) { _, new in
-            guard new != nil else { return }
+        .onChange(of: restaurantsActive) { _, active in
+            guard active else { return }
             planningMTR = false
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
         }
@@ -355,31 +336,7 @@ public struct ExploreView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.danger)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    exploreChip(asksInChinese ? zh("廁所") : "Toilet", symbol: "toilet", selected: activeShortcut == .toilet) { dismissKeyboard(); onShortcut(.toilet) }
-                    exploreChip(asksInChinese ? zh("空調") : "Air-con", symbol: "snowflake", selected: activeShortcut == .airConditioned) { dismissKeyboard(); onShortcut(.airConditioned) }
-                    exploreChip(asksInChinese ? zh("座位") : "Seats", symbol: "chair.lounge", selected: activeShortcut == .seating) { dismissKeyboard(); onShortcut(.seating) }
-                    exploreChip(asksInChinese ? zh("港鐵") : "MTR", symbol: "tram.fill", selected: planningMTR) {
-                        dismissKeyboard()
-                        if planningMTR {
-                            planningMTR = false
-                        } else {
-                            onClearShortcut()
-                            planningMTR = true
-                            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
-                        }
-                    }
-                    Rectangle()
-                        .fill(Theme.separator)
-                        .frame(width: 1, height: 22)
-                        .accessibilityHidden(true)
-                    exploreChip(asksInChinese ? zh("收藏") : "Saved", symbol: "bookmark", selected: layer == .saved) { dismissKeyboard(); onLayer(.saved) }
-                    exploreChip(asksInChinese ? zh("我的路線") : "My routes", symbol: "point.topleft.down.to.point.bottomright.curvepath", selected: layer == .routes) { dismissKeyboard(); onLayer(.routes) }
-                }
-                .padding(.vertical, 1)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+            quickActions
             if let place, !planningMTR {
                 ScrollView {
                     placeDetail(place)
@@ -387,13 +344,12 @@ public struct ExploreView: View {
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
             } else if planningMTR {
-                MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
-            } else if layer == .routes {
-                routeList
-            } else if layer == .saved && pins.isEmpty {
-                layerNote(asksInChinese
-                    ? zh("在「收藏」貼上 IG、小紅書或 YouTube 連結，AI 找到的地點會標示在這裡。")
-                    : "Paste an IG, RedNote or YouTube link in Saves. Places the AI finds are pinned here.")
+                ScrollView {
+                    MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
+                        .padding(.bottom, 12)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
             } else if !pins.isEmpty {
                 ScrollView {
                     VStack(spacing: 8) {
@@ -409,53 +365,63 @@ public struct ExploreView: View {
         }
     }
 
-    @ViewBuilder
-    private var routeList: some View {
-        if routes.isEmpty {
-            layerNote(asksInChinese
-                ? zh("與 AI 規劃或在主頁儲存的路線，會在這裡顯示於地圖上。")
-                : "Routes you plan with the AI or save from Home are drawn on the map from here.")
-        } else {
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(routes) { route in
-                        let selected = route.id == selectedRouteID
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            onSelectRoute(route)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(Theme.brand)
-                                    .frame(width: 24)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(route.title)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Theme.textPrimary)
-                                        .lineLimit(1)
-                                    Text(route.subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.textSecondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 8)
-                                if selected {
-                                    Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.brand)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(selected ? Theme.brandSubtle : Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
+    /// Round, colour-coded shortcuts for what people look for on foot.
+    private var quickActions: some View {
+        HStack(alignment: .top, spacing: 0) {
+            quickAction(asksInChinese ? zh("餐廳") : "Food", symbol: "fork.knife", tint: Color(hex: 0xE8830C), selected: restaurantsActive) {
+                dismissKeyboard()
+                planningMTR = false
+                onShowRestaurants()
+            }
+            quickAction(asksInChinese ? zh("廁所") : "Toilets", symbol: "toilet.fill", tint: Color(hex: 0x1D9BF0), selected: activeShortcut == .toilet) {
+                dismissKeyboard()
+                onShortcut(.toilet)
+            }
+            quickAction(asksInChinese ? zh("空調") : "Air-con", symbol: "snowflake", tint: Color(hex: 0x00A3A3), selected: activeShortcut == .airConditioned) {
+                dismissKeyboard()
+                onShortcut(.airConditioned)
+            }
+            quickAction(asksInChinese ? zh("座位") : "Seats", symbol: "chair.lounge.fill", tint: Color(hex: 0x2E9D6A), selected: activeShortcut == .seating) {
+                dismissKeyboard()
+                onShortcut(.seating)
+            }
+            quickAction(asksInChinese ? zh("港鐵") : "MTR", symbol: "tram.fill", tint: Color(hex: 0xE2231A), selected: planningMTR) {
+                dismissKeyboard()
+                if planningMTR {
+                    planningMTR = false
+                } else {
+                    onClearShortcut()
+                    planningMTR = true
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .full }
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
+    }
+
+    private func quickAction(_ title: String, symbol: String, tint: Color, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(selected ? .white : tint)
+                    .frame(width: 48, height: 48)
+                    .background(selected ? tint : tint.opacity(0.13), in: Circle())
+                    .overlay(Circle().stroke(selected ? tint.opacity(0.35) : .clear, lineWidth: 4).padding(-3))
+                Text(title)
+                    .font(.caption.weight(selected ? .bold : .medium))
+                    .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ExplorePress())
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func placeDetail(_ place: ExplorePlace) -> some View {
@@ -529,14 +495,6 @@ public struct ExploreView: View {
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
     }
 
-    private func layerNote(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline)
-            .foregroundStyle(Theme.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var sharePresented: Binding<Bool> {
         Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } })
     }
@@ -556,26 +514,6 @@ public struct ExploreView: View {
         renderer.scale = 3
         guard let image = renderer.uiImage else { return }
         shareImage = image
-    }
-
-    private func exploreChip(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(selected ? Theme.brand : Color.clear, in: Capsule())
-            .overlay(Capsule().stroke(selected ? Color.clear : Theme.stroke, lineWidth: 1))
-        }
-        .buttonStyle(ExplorePress())
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func placeRow(_ pin: WTMap.MapPin) -> some View {
@@ -646,23 +584,11 @@ private struct ExplorePress: ButtonStyle {
     }
 }
 
-    /// Map stays visible through the status bar, softened so the chips and clock stay readable.
-    private var topBlur: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .frame(maxWidth: .infinity)
-            .frame(height: 132)
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black.opacity(0.72), location: 0.58),
-                        .init(color: .clear, location: 1),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+    /// Frosts only the status bar strip, so the clock and battery stay readable over the map.
+    private var statusBarBlur: some View {
+        Color.clear
+            .frame(height: 0)
+            .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

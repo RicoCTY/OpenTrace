@@ -139,6 +139,10 @@ enum SavedLinkLibrary {
         return links.sorted { $0.savedAt > $1.savedAt }
     }
 
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: storageKey)
+    }
+
     static func save(_ links: [SavedLink]) {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

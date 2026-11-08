@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import WTDesignSystem
 import WTCore
+import WTMap
 
 struct AppSettingsScreen: View {
     var onOpen: (AppRoute) -> Void
@@ -43,6 +44,9 @@ struct AppSettingsScreen: View {
             Entry(symbol: "externaldrive", title: chinese ? zh("儲存空間與資料") : "Storage and data",
                   subtitle: chinese ? zh("清除對話、路線及收藏") : "Clear chats, routes and saves",
                   value: nil) { onOpen(.storage) },
+            Entry(symbol: "photo.on.rectangle", title: chinese ? zh("相片來源") : "Photo credits",
+                  subtitle: chinese ? zh("地點相片的作者及授權") : "Who took each place photo, and its licence",
+                  value: nil) { onOpen(.photoCredits) },
             Entry(symbol: "info.circle", title: chinese ? zh("關於 OpenTrace") : "About OpenTrace",
                   subtitle: chinese ? zh("版本、資料來源及說明") : "Version, data sources and help",
                   value: nil) { onOpen(.about) },
@@ -128,26 +132,105 @@ struct AppearanceScreen: View {
 
 struct AccountInfoScreen: View {
     @Environment(\.locale) private var locale
-    @AppStorage(LocalProfile.nameKey) private var name = ""
-    @AppStorage(LocalProfile.handleKey) private var handle = ""
-    @AppStorage(LocalProfile.bioKey) private var bio = ""
+    @Environment(ContentStore.self) private var content
+    @Environment(SessionStore.self) private var session
+    @State private var name = ""
+    @State private var handle = ""
+    @State private var bio = ""
+    @State private var loaded = false
+    @State private var saving = false
+    @State private var message: String?
+    @State private var confirmSignOut = false
 
     private var chinese: Bool { locale.prefersChinese }
+    private var changed: Bool {
+        guard let profile = content.profile else { return false }
+        return name != (profile.displayName ?? "") || handle != (profile.handle ?? "") || bio != (profile.bio ?? "")
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                field(chinese ? zh("名稱") : "Name", text: $name, placeholder: chinese ? zh("訪客") : "Guest")
-                field(chinese ? zh("帳戶名稱") : "Handle", text: $handle, placeholder: "guest", prefix: "@")
-                field(chinese ? zh("簡介") : "Bio", text: $bio, placeholder: chinese ? zh("你喜歡怎樣遊覽香港？") : "How do you like to explore Hong Kong?", multiline: true)
-                Text(chinese ? zh("目前以訪客身份使用。在開放登入前，資料只會保存在此裝置。") : "You're using OpenTrace as a guest. This stays on this device until sign-in opens.")
+                if let email = session.email {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(chinese ? zh("電郵") : "Email")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                        Text(email)
+                            .font(.body)
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                }
+                field(chinese ? zh("名稱") : "Name", text: $name, placeholder: chinese ? zh("其他人會看到的名稱") : "What people see")
+                field(chinese ? zh("帳戶名稱") : "Handle", text: $handle, placeholder: "yourname", prefix: "@")
+                Text(chinese ? zh("3 至 20 個小楷英文字母、數字或底線。") : "3 to 20 lowercase letters, numbers or underscores.")
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
+                    .padding(.top, -10)
+                field(chinese ? zh("簡介") : "Bio", text: $bio, placeholder: chinese ? zh("你喜歡怎樣遊覽香港？") : "How do you like to explore Hong Kong?", multiline: true)
+                if let message {
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.danger)
+                }
+                InkButton(chinese ? zh("儲存") : "Save", isLoading: saving, action: save)
+                    .disabled(!changed || saving)
+                    .opacity(changed ? 1 : 0.4)
+                Hairline().padding(.vertical, 6)
+                Button(role: .destructive) {
+                    confirmSignOut = true
+                } label: {
+                    Label(chinese ? zh("登出") : "Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.danger)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
             }
             .padding(20)
         }
         .scrollDismissesKeyboard(.immediately)
         .xNavigation(chinese ? zh("帳戶") : "Account")
+        .onAppear(perform: load)
+        .onChange(of: content.profile) { _, _ in if !changed { load(force: true) } }
+        .confirmationDialog(chinese ? zh("要登出嗎？") : "Sign out of OpenTrace?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button(chinese ? zh("登出") : "Sign out", role: .destructive) {
+                Task { await session.signOut() }
+            }
+        } message: {
+            Text(chinese ? zh("你的路線和收藏已儲存在帳戶中，再次登入即可取回。") : "Your routes and saves stay in your account. Sign in again to get them back.")
+        }
+    }
+
+    private func load() { load(force: false) }
+
+    private func load(force: Bool) {
+        guard force || !loaded, let profile = content.profile else { return }
+        name = profile.displayName ?? ""
+        handle = profile.handle ?? ""
+        bio = profile.bio ?? ""
+        loaded = true
+    }
+
+    private func save() {
+        let cleanHandle = handle.trimmingCharacters(in: .whitespaces).lowercased()
+        if !cleanHandle.isEmpty, cleanHandle.range(of: "^[a-z0-9_]{3,20}$", options: .regularExpression) == nil {
+            message = chinese ? zh("帳戶名稱只可使用 3 至 20 個小楷英文字母、數字或底線。") : "Handles use 3 to 20 lowercase letters, numbers or underscores."
+            return
+        }
+        saving = true
+        message = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await content.updateProfile(name: name, handle: cleanHandle, bio: bio)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } catch {
+                let text = String(describing: error)
+                message = text.contains("duplicate") || text.contains("23505")
+                    ? (chinese ? zh("此帳戶名稱已被使用。") : "That handle is taken.")
+                    : (chinese ? zh("未能儲存，請再試一次。") : "Couldn't save. Try again.")
+            }
+        }
     }
 
     private func field(_ label: String, text: Binding<String>, placeholder: String, prefix: String? = nil, multiline: Bool = false) -> some View {
@@ -291,7 +374,7 @@ struct AboutScreen: View {
                 info(chinese ? zh("天氣及警告") : "Weather and warnings", chinese ? zh("香港天文台開放數據。") : "Hong Kong Observatory open data.")
                 info(chinese ? zh("地圖及附近設施") : "Maps and amenities", chinese ? zh("Apple 地圖；廁所、商場及公園資料來自 Apple 地圖搜尋。") : "Apple Maps. Toilets, malls and parks come from Apple Maps search.")
                 sources
-                info(chinese ? zh("主頁路線") : "Home routes", chinese ? zh("目前為示範路線，正式分享將於開放登入後推出。") : "Sample routes for now. Live sharing arrives with sign-in.")
+                info(chinese ? zh("主頁路線") : "Home routes", chinese ? zh("由導賞員及用戶分享，經審核後顯示。") : "Shared by guides and members, shown once reviewed.")
             }
         }
         .xNavigation(chinese ? zh("關於 OpenTrace") : "About OpenTrace")
@@ -329,10 +412,17 @@ struct AboutScreen: View {
             .padding(.vertical, 14)
             .overlay(alignment: .bottom) { Hairline() }
             source(
+                chinese ? zh("附近餐廳") : "Nearby restaurants",
+                chinese
+                    ? zh("地圖上的餐廳來自食物環境衞生署「食肆牌照」開放數據，經空間數據共享平台提供，並儲存在 OpenTrace 資料庫。")
+                    : "Restaurants on the map are the Food and Environmental Hygiene Department's licensed restaurants, from the Common Spatial Data Infrastructure, stored in OpenTrace's database.",
+                link: (chinese ? zh("查看資料集") : "View the dataset", "https://data.gov.hk/en-data/dataset/hk-fehd-fehdlmis-restaurant-licences")
+            )
+            source(
                 chinese ? zh("地點相片") : "Place photos",
                 chinese
-                    ? zh("相片來自維基共享資源（Wikimedia Commons），只採用 CC BY、CC BY-SA、CC0 或公有領域等自由授權的相片，並在相片上註明作者及授權。如附近沒有合適相片，則使用 Apple 地圖「四處看看」的街景。")
-                    : "Photos come from Wikimedia Commons. Only freely licensed photos (CC BY, CC BY-SA, CC0 or public domain) are used, and each shows its author and licence. Where there is none nearby, the street view comes from Apple Maps Look Around.",
+                    ? zh("相片來自維基共享資源（Wikimedia Commons），只採用 CC BY、CC BY-SA、CC0 或公有領域等自由授權的相片。每張相片的作者及授權列於「設定」>「相片來源」。如沒有合適相片，則使用 Apple 地圖「四處看看」的街景。")
+                    : "Photos come from Wikimedia Commons. Only freely licensed photos (CC BY, CC BY-SA, CC0 or public domain) are used; every photo's author and licence is listed in Settings > Photo credits. Where there is none, the street view comes from Apple Maps Look Around.",
                 link: (chinese ? zh("關於維基共享資源授權") : "About Wikimedia Commons licences", "https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia")
             )
         }
@@ -363,5 +453,78 @@ struct AboutScreen: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .overlay(alignment: .bottom) { Hairline() }
+    }
+}
+
+/// Author and licence for every photo the app shows, as Creative Commons licences require.
+struct PhotoCreditsScreen: View {
+    @Environment(\.locale) private var locale
+    @Environment(ContentStore.self) private var content
+    @Environment(\.openURL) private var openURL
+
+    private var chinese: Bool { locale.prefersChinese }
+
+    private var credits: [PhotoCredit] {
+        let places = content.places.compactMap { place in
+            place.photo.map { PhotoCredit(place: chinese ? zh(place.nameZh).isEmpty ? place.nameEn : zh(place.nameZh) : place.nameEn, photo: $0) }
+        }
+        let known = Set(places.map(\.id))
+        return places + PlacePhoto.venueCredits().filter { !known.contains($0.id) }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text(chinese
+                     ? zh("OpenTrace 的地點相片來自維基共享資源，以 Creative Commons 或公有領域授權使用。點按可查看原圖及完整授權。")
+                     : "OpenTrace's place photos come from Wikimedia Commons under Creative Commons or public domain licences. Tap one to see the original and its full licence.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                ForEach(credits) { credit in
+                    Button {
+                        if let page = credit.photo.page { openURL(page) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            AsyncImage(url: credit.photo.small) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: {
+                                Skeleton(cornerRadius: 0)
+                            }
+                            .frame(width: 52, height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(credit.place)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.textPrimary)
+                                    .lineLimit(1)
+                                Text(credit.photo.author)
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .lineLimit(1)
+                                Text(credit.photo.license)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.brandText)
+                            }
+                            Spacer(minLength: 8)
+                            if credit.photo.page != nil {
+                                Image(systemName: "arrow.up.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(XPress())
+                    .disabled(credit.photo.page == nil)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .xNavigation(chinese ? zh("相片來源") : "Photo credits")
     }
 }

@@ -4,23 +4,15 @@ import UIKit
 import WTCore
 import WTDesignSystem
 
-/// A freely licensed Wikimedia Commons photo and who to credit for it.
-public struct PhotoRef: Codable, Sendable, Hashable {
-    public var small: URL
-    public var large: URL
-    public var author: String
-    public var license: String
+/// A photo shown in the app together with the place it belongs to, for the credits page.
+public struct PhotoCredit: Codable, Sendable, Hashable, Identifiable {
+    public var place: String
+    public var photo: PhotoRef
+    public var id: String { photo.small.absoluteString }
 
-    public init(small: URL, large: URL, author: String, license: String) {
-        self.small = small
-        self.large = large
-        self.author = author
-        self.license = license
-    }
-
-    func credit(chinese: Bool) -> String {
-        let label = chinese ? zh("相片") : "Photo"
-        return license.isEmpty ? "\(label) \(author)" : "\(label) \(author), \(license)"
+    public init(place: String, photo: PhotoRef) {
+        self.place = place
+        self.photo = photo
     }
 }
 
@@ -34,23 +26,26 @@ public struct PlacePhoto: View {
     let longitude: Double
     var known: PhotoRef?
     var large: Bool
-    var showsCredit: Bool
 
-    @Environment(\.locale) private var locale
     @State private var photo: PlacePhotoStore.Photo?
     @State private var finished = false
 
-    public init(key: String, name: String, latitude: Double, longitude: Double, known: PhotoRef? = nil, large: Bool = false, showsCredit: Bool = true) {
+    public init(key: String, name: String, latitude: Double, longitude: Double, known: PhotoRef? = nil, large: Bool = false) {
         self.key = key
         self.name = name
         self.latitude = latitude
         self.longitude = longitude
         self.known = known
         self.large = large
-        self.showsCredit = showsCredit
         let cached = PlacePhotoStore.shared.cached(key, large: large)
         _photo = State(initialValue: cached)
         _finished = State(initialValue: cached != nil)
+    }
+
+    /// Credits for every photo this device has shown for places that are not in the catalog (event venues).
+    @MainActor
+    public static func venueCredits() -> [PhotoCredit] {
+        PlacePhotoStore.shared.credits()
     }
 
     /// Starts loading photos before their views appear, so scrolling shows them straight away.
@@ -90,18 +85,6 @@ public struct PlacePhoto: View {
             }
         }
         .clipped()
-        .overlay(alignment: .bottomTrailing) {
-            if showsCredit, let credit = photo?.ref?.credit(chinese: locale.language.languageCode == .chinese) {
-                Text(credit)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .padding(5)
-            }
-        }
         .accessibilityHidden(true)
         .task(id: key) {
             guard photo == nil else { return }
@@ -127,6 +110,7 @@ private struct CommonsResult: Decodable {
             struct Field: Decodable { var value: String }
             var thumburl: String?
             var url: String?
+            var descriptionurl: String?
             var mime: String?
             var extmetadata: [String: Field]?
         }
@@ -216,18 +200,18 @@ final class PlacePhotoStore {
         return URLSession(configuration: configuration)
     }()
     nonisolated private static let gate = LookupGate(limit: 2)
-    private static let refsKey = "opentrace.photoRefs.v2"
+    private static let refsKey = "opentrace.photoRefs.v3"
     private static let missesKey = "opentrace.photoMisses.v2"
 
     private var photos: [String: Photo] = [:]
     private var inFlight: [String: Task<Photo?, Never>] = [:]
-    private var refs: [String: PhotoRef]
+    private var refs: [String: PhotoCredit]
     /// Venues with no matching Wikidata photo, so the lookup isn't repeated every launch.
     private var misses: [String: Date]
 
     private init() {
         let data = UserDefaults.standard.data(forKey: Self.refsKey)
-        refs = data.flatMap { try? JSONDecoder().decode([String: PhotoRef].self, from: $0) } ?? [:]
+        refs = data.flatMap { try? JSONDecoder().decode([String: PhotoCredit].self, from: $0) } ?? [:]
         misses = (UserDefaults.standard.dictionary(forKey: Self.missesKey) as? [String: Date] ?? [:])
             .filter { $0.value.timeIntervalSinceNow > -7 * 86_400 }
     }
@@ -240,13 +224,13 @@ final class PlacePhotoStore {
         let slot = cacheKey(key, large)
         if let photo = photos[slot] { return photo }
         if let task = inFlight[slot] { return await task.value }
-        let saved = known ?? refs[key]
+        let saved = known ?? refs[key]?.photo
         let missed = misses[key] != nil
         let task = Task { () -> Photo? in
             var ref = saved
             if ref == nil, !missed {
                 ref = await Self.wikidata(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude)
-                if let ref { self.remember(ref, for: key) } else { self.rememberMiss(key) }
+                if let ref { self.remember(ref, for: key, place: name) } else { self.rememberMiss(key) }
             }
             if let ref, let image = await Self.image(ref, large: large) {
                 return Photo(image: image, ref: ref)
@@ -256,6 +240,7 @@ final class PlacePhotoStore {
             }
             let nearby = await Self.commonsNearby(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude)
             if let fallback = nearby.match ?? nearby.nearest, let image = await Self.image(fallback, large: large) {
+                self.remember(fallback, for: key, place: name)
                 return Photo(image: image, ref: fallback)
             }
             return nil
@@ -272,8 +257,12 @@ final class PlacePhotoStore {
         UserDefaults.standard.set(misses, forKey: Self.missesKey)
     }
 
-    private func remember(_ ref: PhotoRef, for key: String) {
-        refs[key] = ref
+    func credits() -> [PhotoCredit] {
+        Array(Set(refs.values)).sorted { $0.place < $1.place }
+    }
+
+    private func remember(_ ref: PhotoRef, for key: String, place: String) {
+        refs[key] = PhotoCredit(place: place, photo: ref)
         if let data = try? JSONEncoder().encode(refs) {
             UserDefaults.standard.set(data, forKey: Self.refsKey)
         }
@@ -362,7 +351,8 @@ final class PlacePhotoStore {
         guard isFree(license) else { return nil }
         let author = plain(meta["Artist"]?.value ?? "")
         let large = URL(string: thumb.absoluteString.replacingOccurrences(of: "/500px-", with: "/960px-")) ?? thumb
-        return PhotoRef(small: thumb, large: large, author: author.isEmpty ? "Wikimedia Commons" : author, license: license)
+        return PhotoRef(small: thumb, large: large, author: author.isEmpty ? "Wikimedia Commons" : author, license: license,
+                        page: info.descriptionurl.flatMap(URL.init(string:)))
     }
 
     nonisolated private static func isFree(_ license: String) -> Bool {

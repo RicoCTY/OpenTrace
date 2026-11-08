@@ -17,8 +17,9 @@ public struct RootTabView: View {
     @State private var menuDragArmed = false
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
+    @State private var session = SessionStore(client: AppServices.shared.client)
+    @State private var content = ContentStore(services: .shared)
     @State private var conversations: [ChatRecord] = ChatLibrary.load()
-    @State private var savedRoutes: [SavedRoute] = SavedRouteLibrary.loadMerged(with: ChatLibrary.load())
     @State private var savedLinks: [SavedLink] = SavedLinkLibrary.load()
     @State private var pendingLinks: [PendingLink] = []
     @State private var linkNotice = ""
@@ -26,7 +27,8 @@ public struct RootTabView: View {
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
     @State private var mapRoute: [CLLocationCoordinate2D] = []
-    @State private var mapLayer: ExploreLayer?
+    @State private var restaurants: [NearbyAmenity] = []
+    @State private var restaurantsActive = false
     @State private var mapRouteID: UUID?
     @State private var footprintRequest = 0
     @State private var activeShortcut: AmenityKind?
@@ -46,9 +48,70 @@ public struct RootTabView: View {
 
     private var chinese: Bool { locale.prefersChinese }
     private var appearanceMode: AppearanceMode { AppearanceMode(rawValue: appearance) ?? .system }
+    private var savedRoutes: [SavedRoute] { content.savedRoutes(chinese: chinese) }
     private var savedRouteIDs: Set<UUID> { Set(savedRoutes.map(\.id)) }
+    private var sync: UserItemSync { UserItemSync(client: AppServices.shared.client, userID: session.userID) }
 
     public var body: some View {
+        Group {
+            switch session.phase {
+            case .starting:
+                launchScreen
+            case .signedOut:
+                AuthScreen(session: session)
+            case .signedIn:
+                signedInInterface
+            }
+        }
+        .environment(content)
+        .environment(session)
+        .task { session.start() }
+        .onChange(of: session.userID) { old, new in
+            Task { await accountChanged(from: old, to: new) }
+        }
+        .onAppear { appearanceMode.apply() }
+        .onChange(of: appearance) { _, _ in appearanceMode.apply() }
+    }
+
+    private var launchScreen: some View {
+        AppLogoMark(size: 64)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
+    }
+
+    /// Loads the account's data when someone signs in, and wipes it from the device when they sign out.
+    private func accountChanged(from old: UUID?, to new: UUID?) async {
+        if new == nil, old != nil {
+            content.deactivate()
+            ChatLibrary.clear()
+            SavedLinkLibrary.clear()
+            conversations = []
+            savedLinks = []
+            chatSeed = ChatSeed(id: UUID(), messages: [])
+            paths = [:]
+            tab = .home
+            menuOpen = false
+            clearShortcut()
+            return
+        }
+        guard let new else { return }
+        await content.activate(userID: new)
+        if let merged = await sync.merge(.chats, local: conversations, updatedAt: \.updatedAt) {
+            conversations = ChatLibrary.trimmed(merged)
+            ChatLibrary.save(conversations)
+            for record in conversations {
+                for message in record.messages {
+                    if let plan = message.plan { content.remember(plan) }
+                }
+            }
+        }
+        if let merged = await sync.merge(.savedLinks, local: savedLinks, updatedAt: \.savedAt) {
+            savedLinks = merged.sorted { $0.savedAt > $1.savedAt }
+            SavedLinkLibrary.save(savedLinks)
+        }
+    }
+
+    private var signedInInterface: some View {
         GeometryReader { geo in
             let drawerWidth = min(geo.size.width * 0.84, 320)
             HStack(spacing: 0) {
@@ -95,11 +158,16 @@ public struct RootTabView: View {
             )
         }
         .task {
-            LocalProfile.markJoinedIfNeeded()
             await refreshWeather()
         }
-        .onAppear { appearanceMode.apply() }
-        .onChange(of: appearance) { _, _ in appearanceMode.apply() }
+        .alert(
+            chinese ? zh("未能完成") : "Couldn't finish that",
+            isPresented: Binding(get: { content.errorMessage != nil }, set: { if !$0 { content.errorMessage = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(content.errorMessage ?? "")
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             let up = frame.minY < UIScreen.main.bounds.height - 1
@@ -119,13 +187,12 @@ public struct RootTabView: View {
                 FeedScreen(
                     weatherText: weatherText,
                     warning: weatherWarning,
-                    savedRouteIDs: savedRouteIDs,
                     onOpenMenu: openMenu,
                     onOpenPlan: openPlan,
-                    onSaveRoute: toggleSaveRoute,
                     onShowPlace: showPlace,
                     onShowEvent: showEvent,
-                    onOpenGuide: { push(.guide($0)) }
+                    onOpenGuide: { push(.guide($0)) },
+                    pagingEnabled: !menuOpen
                 )
             }
         case .map:
@@ -146,20 +213,14 @@ public struct RootTabView: View {
                     onSelectPin: selectPin,
                     onClearShortcut: clearShortcut,
                     activeShortcut: activeShortcut,
-                    layer: mapLayer,
-                    onLayer: selectLayer,
-                    routes: exploreRoutes,
-                    selectedRouteID: mapRouteID,
-                    onSelectRoute: { route in
-                        guard let saved = savedRoutes.first(where: { $0.id == route.id }) else { return }
-                        showRoute(saved.plan, id: saved.id)
-                    },
                     footprintRequest: footprintRequest,
                     place: mapPlace,
                     onPlanPlace: planPlace,
-                    onClosePlace: clearShortcut
+                    onClosePlace: clearShortcut,
+                    onOpenMenu: openMenu,
+                    onShowRestaurants: showRestaurants,
+                    restaurantsActive: restaurantsActive
                 )
-                .overlay(alignment: .topLeading) { mapAvatar }
             }
         case .ask:
             stack(.ask) {
@@ -255,10 +316,10 @@ public struct RootTabView: View {
         case .guide(let id):
             GuideProfileScreen(
                 guideID: id,
-                savedRouteIDs: savedRouteIDs,
-                onOpenPlan: openPlan,
-                onSaveRoute: toggleSaveRoute
+                onOpenPlan: openPlan
             )
+        case .photoCredits:
+            PhotoCreditsScreen()
         case .chatHistory:
             ChatHistoryScreen(
                 conversations: conversations,
@@ -269,23 +330,6 @@ public struct RootTabView: View {
                 onNew: newPlan
             )
         }
-    }
-
-    private var mapAvatar: some View {
-        Button(action: openMenu) {
-            XAvatar(size: 34)
-                .padding(3)
-                .background(Theme.surfaceElevated, in: Circle())
-                .softShadow()
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(XPress())
-        .padding(.leading, 12)
-        .padding(.top, 4)
-        .opacity(menuOpen ? 0 : 1)
-        .accessibilityLabel(chinese ? zh("打開選單") : "Open menu")
-        .accessibilityHint(chinese ? zh("個人檔案及設定") : "Profile and settings")
     }
 
     // MARK: Navigation
@@ -477,9 +521,11 @@ public struct RootTabView: View {
         conversations.sort(by: ChatLibrary.order)
         ChatLibrary.save(conversations)
         for message in record.messages {
-            if let plan = message.plan { SavedRouteLibrary.remember(plan, in: &savedRoutes) }
+            if let plan = message.plan { content.remember(plan) }
         }
-        SavedRouteLibrary.save(savedRoutes)
+        if let saved = conversations.first(where: { $0.id == record.id }) {
+            Task { await sync.push(.chats, saved, updatedAt: saved.updatedAt) }
+        }
         if chatSeed.id == record.id {
             chatSeed = ChatSeed(id: record.id, messages: record.messages)
         }
@@ -492,6 +538,9 @@ public struct RootTabView: View {
             conversations.sort(by: ChatLibrary.order)
         }
         ChatLibrary.save(conversations)
+        if let saved = conversations.first(where: { $0.id == record.id }) {
+            Task { await sync.push(.chats, saved, updatedAt: Date()) }
+        }
     }
 
     private func deleteConversation(_ record: ChatRecord) {
@@ -499,6 +548,7 @@ public struct RootTabView: View {
             conversations.removeAll { $0.id == record.id }
         }
         ChatLibrary.save(conversations)
+        Task { await sync.delete(.chats, ids: [record.id]) }
         guard chatSeed.id == record.id else { return }
         chatSeed = ChatSeed(id: UUID(), messages: [])
         chatLoad += 1
@@ -518,8 +568,16 @@ public struct RootTabView: View {
 
     private func saveRoute(_ plan: Itinerary) {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        SavedRouteLibrary.remember(plan, in: &savedRoutes, explicitly: true)
-        SavedRouteLibrary.save(savedRoutes)
+        Task {
+            if let original = content.feedRoute(plan.id), original.stops.map(\.id) != plan.stops.map(\.id) {
+                let copy = await content.saveEdited(plan)
+                if presentedPlan?.id == plan.id { presentedPlan = copy }
+            } else if content.isInMyRoutes(plan.id) {
+                await content.saveEdited(plan)
+            } else {
+                await content.save(plan)
+            }
+        }
     }
 
     private func toggleSaveRoute(_ plan: Itinerary) {
@@ -531,34 +589,17 @@ public struct RootTabView: View {
     }
 
     private func toggleShare(_ plan: Itinerary) {
-        if !savedRoutes.contains(where: { $0.id == plan.id }) {
-            SavedRouteLibrary.remember(plan, in: &savedRoutes, explicitly: true)
-        }
-        guard let index = savedRoutes.firstIndex(where: { $0.id == plan.id }) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        savedRoutes[index].sharedAt = savedRoutes[index].sharedAt == nil ? Date() : nil
-        SavedRouteLibrary.save(savedRoutes)
+        Task {
+            if !content.isInMyRoutes(plan.id) { await content.save(plan) }
+            let shared = savedRoutes.first { $0.id == plan.id }?.sharedAt != nil
+            await content.setShared(plan.id, !shared)
+        }
     }
 
     private func deleteRoute(_ route: SavedRoute) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-            savedRoutes.removeAll { $0.id == route.id }
-        }
-        SavedRouteLibrary.forget([route.id])
-        SavedRouteLibrary.save(savedRoutes)
+        Task { await content.delete(route.id) }
         if mapRouteID == route.id { clearShortcut() }
-    }
-
-    private var exploreRoutes: [ExploreRoute] {
-        savedRoutes.map { route in
-            let routeChinese = RouteText.usesChinese(route.plan, localeChinese: chinese)
-            return ExploreRoute(
-                id: route.id,
-                title: route.plan.title,
-                subtitle: "\(RouteText.stopsCount(route.plan, chinese: routeChinese)) · \(RouteText.meta(route.plan, chinese: routeChinese))",
-                points: RouteText.points(route.plan)
-            )
-        }
     }
 
     // MARK: Saves
@@ -592,7 +633,7 @@ public struct RootTabView: View {
             }
             SavedLinkLibrary.save(savedLinks)
             UINotificationFeedbackGenerator().notificationOccurred(link.pinned ? .success : .warning)
-            if mapLayer == .saved { mapPins = savedPins(selected: nil) }
+            await sync.push(.savedLinks, link, updatedAt: link.savedAt)
         }
     }
 
@@ -601,7 +642,7 @@ public struct RootTabView: View {
             savedLinks.removeAll { $0.id == link.id }
         }
         SavedLinkLibrary.save(savedLinks)
-        if mapLayer == .saved { mapPins = savedPins(selected: nil) }
+        Task { await sync.delete(.savedLinks, ids: [link.id]) }
     }
 
     private func planLink(_ link: SavedLink) {
@@ -623,7 +664,7 @@ public struct RootTabView: View {
         mapRoute = []
         mapRouteID = nil
         mapPlace = nil
-        mapLayer = .saved
+        restaurantsActive = false
         mapPins = savedPins(selected: link.id)
         areaLabel = link.placeName
         switchTo(.map)
@@ -655,7 +696,7 @@ public struct RootTabView: View {
             details: details,
             photoName: place.nameEn,
             photoKey: place.id,
-            photo: PlacePhotoIndex.shared[place.id],
+            photo: place.photo,
             latitude: place.latitude,
             longitude: place.longitude
         )
@@ -726,23 +767,23 @@ public struct RootTabView: View {
     // MARK: Storage
 
     private func clearChats() {
+        let ids = conversations.map(\.id)
         conversations = []
         ChatLibrary.save([])
         chatSeed = ChatSeed(id: UUID(), messages: [])
         chatLoad += 1
+        Task { await sync.delete(.chats, ids: ids) }
     }
 
     private func clearRoutes() {
-        SavedRouteLibrary.forget(savedRoutes.map(\.id))
-        savedRoutes = []
-        SavedRouteLibrary.save([])
-        if mapLayer == .routes { clearShortcut() }
+        Task { await content.clearMyRoutes() }
     }
 
     private func clearLinks() {
+        let ids = savedLinks.map(\.id)
         savedLinks = []
         SavedLinkLibrary.save([])
-        if mapLayer == .saved { clearShortcut() }
+        Task { await sync.delete(.savedLinks, ids: ids) }
     }
 
     // MARK: Map
@@ -761,56 +802,59 @@ public struct RootTabView: View {
         mapPins = []
         mapRoute = []
         mapRouteID = nil
-        mapLayer = nil
+        restaurantsActive = false
+        restaurants = []
         searchNotice = ""
     }
 
-    private func selectLayer(_ layer: ExploreLayer) {
-        if mapLayer == layer {
+    /// Licensed restaurants (FEHD open data) around the middle of the map.
+    private func showRestaurants() {
+        dismissKeyboard()
+        if restaurantsActive {
             clearShortcut()
             return
         }
-        mapPlace = nil
-        searchTask?.cancel()
+        clearShortcut()
+        restaurantsActive = true
+        let center = mapState.region.center
         searchGeneration += 1
-        activeShortcut = nil
-        searchNotice = ""
-        mapRoute = []
-        mapRouteID = nil
-        mapLayer = layer
-        switch layer {
-        case .saved:
-            mapPins = savedPins(selected: nil)
-            areaLabel = chinese ? zh("收藏地點") : "Saved places"
-            if !mapPins.isEmpty {
-                mapState.show(Self.region(fitting: mapPins.map(\.coordinate)))
+        let generation = searchGeneration
+        Task {
+            let found = await content.nearby("restaurant", latitude: center.latitude, longitude: center.longitude, radius: 600)
+            guard generation == searchGeneration, restaurantsActive else { return }
+            restaurants = found
+            mapPins = found.map { place in
+                WTMap.MapPin(
+                    id: "restaurant-\(place.id.uuidString)",
+                    latitude: place.latitude,
+                    longitude: place.longitude,
+                    title: place.name(chinese: chinese),
+                    symbol: "fork.knife",
+                    selected: false
+                )
             }
-        case .routes:
-            mapPins = []
-            if let latest = savedRoutes.first {
-                showRoute(latest.plan, id: latest.id)
-            }
+            searchNotice = found.isEmpty ? (chinese ? zh("附近找不到餐廳") : "No restaurants nearby") : ""
+            areaLabel = chinese ? zh("附近餐廳") : "Nearby restaurants"
+            if !found.isEmpty { mapState.show(Self.region(fitting: mapPins.map(\.coordinate))) }
         }
     }
 
-    private func showRoute(_ plan: Itinerary, id: UUID) {
-        let routeChinese = RouteText.usesChinese(plan, localeChinese: chinese)
-        mapPlace = nil
-        mapLayer = .routes
-        mapRouteID = id
-        mapRoute = plan.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        mapPins = plan.stops.enumerated().map { index, stop in
-            WTMap.MapPin(
-                id: "route-\(id.uuidString)-\(stop.id)",
-                latitude: stop.latitude,
-                longitude: stop.longitude,
-                title: RouteText.stopName(stop, chinese: routeChinese),
-                symbol: "\(index + 1).circle.fill",
-                selected: false
-            )
-        }
-        areaLabel = plan.title
-        mapState.show(Self.region(fitting: mapRoute))
+    private func showRestaurant(_ place: NearbyAmenity) {
+        let name = place.name(chinese: chinese)
+        mapPlace = ExplorePlace(
+            id: "restaurant-\(place.id.uuidString)",
+            title: name,
+            category: chinese ? zh("持牌食肆") : "Licensed restaurant",
+            symbol: "fork.knife",
+            details: [
+                .init(symbol: "mappin.and.ellipse", text: place.address(chinese: chinese)),
+                .init(symbol: "figure.walk", text: RouteText.distance(place.distanceM, chinese: chinese)),
+            ],
+            photoName: place.nameEn,
+            photoKey: "restaurant-\(place.id.uuidString)",
+            latitude: place.latitude,
+            longitude: place.longitude
+        )
     }
 
     private func searchNearby(_ kind: AmenityKind) {
@@ -820,7 +864,8 @@ public struct RootTabView: View {
             return
         }
         mapPlace = nil
-        mapLayer = nil
+        restaurantsActive = false
+        restaurants = []
         mapRoute = []
         mapRouteID = nil
         activeShortcut = kind
@@ -877,6 +922,9 @@ public struct RootTabView: View {
         }
         guard let pin = mapPins.first(where: { $0.id == id }) else { return }
         areaLabel = pin.title
+        if let restaurant = restaurants.first(where: { "restaurant-\($0.id.uuidString)" == id }) {
+            showRestaurant(restaurant)
+        }
         mapState.show(
             MKCoordinateRegion(center: pin.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)),
             overRoute: true
@@ -890,7 +938,8 @@ public struct RootTabView: View {
         mapPlace = nil
         exploreQuery = typed
         activeShortcut = nil
-        mapLayer = nil
+        restaurantsActive = false
+        restaurants = []
         mapRoute = []
         mapRouteID = nil
         searchNotice = ""

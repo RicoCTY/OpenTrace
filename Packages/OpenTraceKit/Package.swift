@@ -64,9 +64,9 @@ let package = Package(
             dependencies: [
                 "WTCore", "WTDesignSystem", "WTBackend", "WTMap",
                 "FeatureOnboarding", "FeatureExplore", "FeatureAmenities",
-                "FeatureRoutes", "FeatureModeration", "FeatureAccount",
+                "FeatureRoutes", "FeatureModeration", "FeatureAccount", "WTPersistence",
+                .product(name: "Supabase", package: "supabase-swift"),
             ],
-            resources: [.process("Resources")],
             linkerSettings: [
                 .linkedFramework("Speech"),
                 .linkedFramework("AVFoundation"),

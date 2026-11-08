@@ -177,6 +177,36 @@ struct RouteCard: View {
     }
 }
 
+/// Placeholder in the shape of a route card while the feed loads.
+struct RouteCardSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Skeleton(cornerRadius: 19).frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 6) {
+                    SkeletonLine(width: 120, height: 12)
+                    SkeletonLine(width: 70, height: 10)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            Skeleton(cornerRadius: 0).frame(height: 188)
+            VStack(alignment: .leading, spacing: 8) {
+                SkeletonLine(width: 200, height: 16)
+                SkeletonLine(height: 12)
+                SkeletonLine(width: 240, height: 12)
+            }
+            .padding(16)
+        }
+        .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: HomeShape.card, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: HomeShape.card, style: .continuous))
+        .homeCardShadow()
+        .accessibilityHidden(true)
+    }
+}
+
 /// Icon and text with a tight gap, for small stat labels.
 struct CompactLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {

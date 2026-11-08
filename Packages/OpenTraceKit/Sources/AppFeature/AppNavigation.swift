@@ -27,7 +27,8 @@ enum AppRoute: Hashable {
     case about
     case profile
     case chatHistory
-    case guide(String)
+    case guide(UUID)
+    case photoCredits
 }
 
 /// Text handed to the AI tab from elsewhere (an event, a nearby place, a saved post).
@@ -52,6 +53,12 @@ enum LocalProfile {
     static func shownHandle(_ stored: String) -> String {
         let trimmed = stored.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "@", with: "")
         return "@" + (trimmed.isEmpty ? "guest" : trimmed)
+    }
+
+    /// Forgets the signed-out account's details on this device.
+    static func clear() {
+        let defaults = UserDefaults.standard
+        for key in [nameKey, handleKey, bioKey, joinedKey] { defaults.removeObject(forKey: key) }
     }
 
     static func markJoinedIfNeeded() {

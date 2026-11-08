@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import WTCore
 
-/// Placeholder community content until route publishing is served by the backend.
+/// Placeholder home feed content until route publishing is served by the backend.
 /// Every stop id must exist in places.json so the route opens on the map.
 enum CommunityTopic: String, CaseIterable, Identifiable, Sendable {
     case hiking, food, photo, family, rainy, night, islands
@@ -43,19 +43,6 @@ struct Guide: Identifiable, Sendable {
     var bioZh: String
 
     func bio(chinese: Bool) -> String { chinese ? bioZh : bioEn }
-}
-
-struct CommunityGroup: Identifiable, Sendable {
-    var id: String { topic.rawValue }
-    var topic: CommunityTopic
-    var nameEn: String
-    var nameZh: String
-    var members: Int
-    var aboutEn: String
-    var aboutZh: String
-
-    func name(chinese: Bool) -> String { chinese ? nameZh : nameEn }
-    func about(chinese: Bool) -> String { chinese ? aboutZh : aboutEn }
 }
 
 struct RoutePost: Identifiable, Sendable {
@@ -109,23 +96,6 @@ enum CommunityContent {
               bioEn: "Ferries, fishing villages and slow island afternoons.", bioZh: zh("渡輪、漁村與悠閒的離島午後。")),
         Guide(id: "frame", name: "Frame by Frame", handle: "framebyframehk", tint: 0x7E57C2,
               bioEn: "Photo walks for blue hour and city lines.", bioZh: zh("藍調時刻與城市線條的攝影路線。")),
-    ]
-
-    static let groups: [CommunityGroup] = [
-        CommunityGroup(topic: .hiking, nameEn: "Hiking HK", nameZh: zh("香港遠足"), members: 12_400,
-                       aboutEn: "Trails, bus connections and where to eat after.", aboutZh: zh("山徑、交通接駁及完成後的用餐推薦。")),
-        CommunityGroup(topic: .food, nameEn: "Eat Like a Local", nameZh: zh("跟著街坊吃"), members: 28_100,
-                       aboutEn: "Markets, dai pai dong and snack crawls.", aboutZh: zh("街市、大排檔與小食路線。")),
-        CommunityGroup(topic: .photo, nameEn: "Photo Walks", nameZh: zh("攝影散步"), members: 9_800,
-                       aboutEn: "Spots, timing and angles that work.", aboutZh: zh("拍攝地點、時間與角度。")),
-        CommunityGroup(topic: .family, nameEn: "Family Days Out", nameZh: zh("親子好去處"), members: 6_200,
-                       aboutEn: "Toilets, lifts and shade worked out for you.", aboutZh: zh("廁所、電梯和遮蔭處都已為你安排好。")),
-        CommunityGroup(topic: .rainy, nameEn: "Rainy Day Routes", nameZh: zh("雨天路線"), members: 3_400,
-                       aboutEn: "Footbridges, malls and covered streets.", aboutZh: zh("天橋、商場與有蓋街道。")),
-        CommunityGroup(topic: .night, nameEn: "Night Views", nameZh: zh("夜景研究所"), members: 5_100,
-                       aboutEn: "Viewpoints and the last ferry home.", aboutZh: zh("觀景點與尾班船時間。")),
-        CommunityGroup(topic: .islands, nameEn: "Island Hopping", nameZh: zh("跳島遊"), members: 4_700,
-                       aboutEn: "Ferry times and island loops.", aboutZh: zh("船期與離島環迴路線。")),
     ]
 
     static let posts: [RoutePost] = [
@@ -204,10 +174,6 @@ enum CommunityContent {
         guides.first { $0.id == id } ?? guides[0]
     }
 
-    static func group(_ topic: CommunityTopic) -> CommunityGroup {
-        groups.first { $0.topic == topic } ?? groups[0]
-    }
-
     /// Builds a walkable itinerary from catalog stops; long hops become MTR rides.
     static func itinerary(for post: RoutePost, catalog: [CatalogPlace]) -> Itinerary? {
         let stops = post.stopIDs.compactMap { id in catalog.first { $0.id == id } }
@@ -250,14 +216,6 @@ enum CommunityContent {
                 toName: to.nameEn
             )
         }
-    }
-
-    /// The user's own editable copy of someone else's route.
-    static func remix(_ plan: Itinerary) -> Itinerary {
-        var copy = plan
-        copy.id = UUID()
-        copy.createdAt = Date()
-        return copy
     }
 
     static func posts(by guideID: String) -> [RoutePost] {

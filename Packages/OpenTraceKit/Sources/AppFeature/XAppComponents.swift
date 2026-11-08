@@ -90,7 +90,7 @@ struct AvatarButton: View {
         }
         .buttonStyle(XPress())
         .accessibilityLabel(locale.prefersChinese ? zh("打開選單") : "Open menu")
-        .accessibilityHint(locale.prefersChinese ? zh("個人檔案、社群及設定") : "Profile, communities and settings")
+        .accessibilityHint(locale.prefersChinese ? zh("個人檔案及設定") : "Profile and settings")
     }
 }
 
@@ -199,112 +199,6 @@ struct RouteAttachment: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.separator, lineWidth: 1))
-    }
-}
-
-/// An X post carrying a shared route.
-struct RoutePostRow: View {
-    var author: String
-    var handle: String
-    var tint: Color?
-    var time: String
-    var community: String?
-    var text: String
-    var plan: Itinerary
-    var chinese: Bool
-    var likes: Int
-    var saves: Int
-    var remixes: Int
-    var liked: Bool
-    var saved: Bool
-    var onOpen: () -> Void
-    var onLike: () -> Void
-    var onSave: () -> Void
-    var onRemix: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let community {
-                HStack(spacing: 6) {
-                    Image(systemName: "person.2.fill").font(.caption2)
-                    Text(community).font(.footnote.weight(.semibold))
-                }
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.leading, 34)
-            }
-            HStack(alignment: .top, spacing: 10) {
-                XAvatar(size: 40, initial: author, tint: tint)
-                VStack(alignment: .leading, spacing: 6) {
-                    header
-                    Text(text)
-                        .font(.body)
-                        .foregroundStyle(Theme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(action: onOpen) {
-                        RouteAttachment(plan: plan, chinese: chinese)
-                    }
-                    .buttonStyle(XPress())
-                    .accessibilityLabel("\(plan.title). \(RouteText.routeLine(plan, chinese: chinese))")
-                    .accessibilityHint(chinese ? zh("在地圖上開啟路線") : "Opens the route on the map")
-                    actions
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
-        .overlay(alignment: .bottom) { Hairline() }
-    }
-
-    private var header: some View {
-        HStack(spacing: 4) {
-            Text(author)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-            Text("@\(handle) · \(time)")
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-        }
-    }
-
-    private var actions: some View {
-        HStack(spacing: 0) {
-            action(symbol: "arrow.2.squarepath", count: remixes, active: false, tint: Theme.success,
-                   label: chinese ? zh("用 AI 改編") : "Remix with AI", perform: onRemix)
-            action(symbol: liked ? "heart.fill" : "heart", count: likes + (liked ? 1 : 0), active: liked, tint: Theme.danger,
-                   label: chinese ? zh("讚好") : "Like", perform: onLike)
-            action(symbol: saved ? "bookmark.fill" : "bookmark", count: saves + (saved ? 1 : 0), active: saved, tint: Theme.brand,
-                   label: saved ? (chinese ? zh("已加到我的路線") : "Saved to My Routes") : (chinese ? zh("加到我的路線") : "Save to My Routes"), perform: onSave)
-            ShareLink(item: RouteText.shareText(plan, chinese: chinese)) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 44, height: 40, alignment: .trailing)
-            }
-            .accessibilityLabel(chinese ? zh("分享") : "Share")
-        }
-        .padding(.top, 2)
-    }
-
-    private func action(symbol: String, count: Int, active: Bool, tint: Color, label: String, perform: @escaping () -> Void) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            perform()
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 16))
-                Text(CommunityContent.compact(count)).font(.footnote.monospacedDigit())
-            }
-            .foregroundStyle(active ? tint : Theme.textSecondary)
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue("\(count)")
     }
 }
 

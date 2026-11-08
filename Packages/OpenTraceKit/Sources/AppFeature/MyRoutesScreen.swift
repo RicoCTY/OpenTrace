@@ -121,7 +121,7 @@ struct MyRoutesScreen: View {
                 Button {
                     onToggleShare(route)
                 } label: {
-                    Label(route.sharedAt == nil ? (chinese ? zh("分享到社群") : "Share to Communities") : (chinese ? zh("停止分享") : "Stop sharing"),
+                    Label(route.sharedAt == nil ? (chinese ? zh("分享到個人檔案") : "Share to profile") : (chinese ? zh("停止分享") : "Stop sharing"),
                           systemImage: route.sharedAt == nil ? "person.2" : "person.2.slash")
                 }
                 ShareLink(item: RouteText.shareText(plan, chinese: routeChinese)) {
@@ -152,8 +152,8 @@ struct MyRoutesScreen: View {
         emptyState(
             title: chinese ? zh("尚未有路線") : "No routes yet",
             message: chinese
-                ? zh("與 AI 規劃的路線，以及你在主頁儲存的社群路線，都會保存在這裡。")
-                : "Routes you plan with the AI and community routes you save from Home are kept here.",
+                ? zh("與 AI 規劃的路線，以及你在主頁儲存的路線，都會保存在這裡。")
+                : "Routes you plan with the AI and routes you save from Home are kept here.",
             primary: chinese ? zh("用 AI 規劃路線") : "Plan with AI",
             onPrimary: onNewRoute
         )
@@ -163,9 +163,9 @@ struct MyRoutesScreen: View {
         emptyState(
             title: chinese ? zh("分享你的第一條路線") : "Share your first route",
             message: chinese
-                ? zh("在已儲存的路線點按「⋯」，選擇「分享到社群」，其他人便可跟隨你的路線。")
-                : "Tap ⋯ on a saved route and choose Share to Communities so others can walk it too.",
-            primary: chinese ? zh("查看社群路線") : "See community routes",
+                ? zh("在已儲存的路線點按「⋯」，選擇「分享到個人檔案」，其他人便可跟隨你的路線。")
+                : "Tap ⋯ on a saved route and choose Share to profile so others can walk it too.",
+            primary: chinese ? zh("在主頁探索路線") : "Explore routes on Home",
             onPrimary: onExplore
         )
     }

@@ -148,7 +148,7 @@ struct ProfileScreen: View {
         if sharedRoutes.isEmpty {
             emptyState(
                 title: chinese ? zh("分享你的第一條路線") : "Share your first route",
-                message: chinese ? zh("在「我的路線」點按「⋯」並選擇「分享到社群」，路線便會在這裡顯示。") : "Choose Share to Communities on any route in My Routes and it shows up here.",
+                message: chinese ? zh("在「我的路線」點按「⋯」並選擇「分享到個人檔案」，路線便會在這裡顯示。") : "Choose Share to profile on any route in My Routes and it shows up here.",
                 action: chinese ? zh("規劃路線") : "Plan a route",
                 perform: onPlan
             )

@@ -22,15 +22,17 @@ public struct PlacePhoto: View {
     }
 
     public var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Theme.brandSubtle, Theme.fill],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        LinearGradient(
+            colors: [Theme.brandSubtle, Theme.fill],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .overlay {
             Image(systemName: symbol)
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(Theme.brand.opacity(0.35))
+        }
+        .overlay {
             if let image {
                 Image(uiImage: image)
                     .resizable()

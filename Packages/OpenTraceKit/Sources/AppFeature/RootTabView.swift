@@ -34,7 +34,6 @@ public struct RootTabView: View {
     @State private var weatherText = ""
     @State private var weatherWarning: WeatherWarning?
     @State private var presentedPlan: Itinerary?
-    @State private var editingPlanID: UUID?
     @State private var mapPlace: ExplorePlace?
     @State private var searchNotice = ""
     @State private var searchTask: Task<Void, Never>?
@@ -86,8 +85,7 @@ public struct RootTabView: View {
                 weatherText: weatherText,
                 isSaved: saved != nil,
                 isShared: saved?.sharedAt != nil,
-                startsEditing: editingPlanID == plan.id,
-                onClose: { presentedPlan = nil; editingPlanID = nil },
+                onClose: { presentedPlan = nil },
                 onAsk: askAbout,
                 onSave: { saveRoute($0) },
                 onToggleShare: toggleShare
@@ -124,7 +122,6 @@ public struct RootTabView: View {
                     onSaveRoute: toggleSaveRoute,
                     onAsk: ask,
                     onShowPlace: showPlace,
-                    onRemix: remixRoute,
                     onOpenGuide: { push(.guide($0)) }
                 )
             }
@@ -252,20 +249,12 @@ public struct RootTabView: View {
                 onPlan: newPlan,
                 onShowLink: showOnMap
             )
-        case .communities:
-            CommunitiesScreen(
-                savedRouteIDs: savedRouteIDs,
-                onOpenPlan: openPlan,
-                onSaveRoute: toggleSaveRoute,
-                onRemix: remixRoute
-            )
         case .guide(let id):
             GuideProfileScreen(
                 guideID: id,
                 savedRouteIDs: savedRouteIDs,
                 onOpenPlan: openPlan,
-                onSaveRoute: toggleSaveRoute,
-                onRemix: remixRoute
+                onSaveRoute: toggleSaveRoute
             )
         case .chatHistory:
             ChatHistoryScreen(
@@ -293,7 +282,7 @@ public struct RootTabView: View {
         .padding(.top, 4)
         .opacity(menuOpen ? 0 : 1)
         .accessibilityLabel(chinese ? zh("打開選單") : "Open menu")
-        .accessibilityHint(chinese ? zh("個人檔案、社群及設定") : "Profile, communities and settings")
+        .accessibilityHint(chinese ? zh("個人檔案及設定") : "Profile and settings")
     }
 
     // MARK: Navigation
@@ -322,7 +311,6 @@ public struct RootTabView: View {
         switch item {
         case .profile: push(.profile)
         case .routes: switchTo(.routes)
-        case .communities: push(.communities)
         case .saves: switchTo(.saves)
         case .footprint:
             switchTo(.map)
@@ -531,16 +519,6 @@ public struct RootTabView: View {
         SavedRouteLibrary.save(savedRoutes)
     }
 
-    /// Copies a shared route into My Routes and opens it on the map, ready to edit.
-    private func remixRoute(_ plan: Itinerary) {
-        let copy = CommunityContent.remix(plan)
-        SavedRouteLibrary.remember(copy, in: &savedRoutes, explicitly: true)
-        SavedRouteLibrary.save(savedRoutes)
-        dismissKeyboard()
-        editingPlanID = copy.id
-        presentedPlan = copy
-    }
-
     private func toggleSaveRoute(_ plan: Itinerary) {
         if let route = savedRoutes.first(where: { $0.id == plan.id }) {
             deleteRoute(route)
@@ -652,7 +630,7 @@ public struct RootTabView: View {
         ))
     }
 
-    private func showPlace(_ place: CatalogPlace, note: String?) {
+    private func showPlace(_ place: CatalogPlace, details: [ExplorePlace.Detail]) {
         let localName = chinese ? zh(place.nameZh) : place.nameEn
         let name = localName.isEmpty ? place.nameEn : localName
         clearShortcut()
@@ -671,7 +649,7 @@ public struct RootTabView: View {
             title: name,
             category: CatalogCategory.title(place.category, chinese: chinese),
             symbol: CatalogCategory.symbol(place.category),
-            note: note,
+            details: details,
             latitude: place.latitude,
             longitude: place.longitude
         )

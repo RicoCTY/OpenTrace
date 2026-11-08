@@ -8,7 +8,6 @@ struct GuideProfileScreen: View {
     var savedRouteIDs: Set<UUID>
     var onOpenPlan: (Itinerary) -> Void
     var onSaveRoute: (Itinerary) -> Void
-    var onRemix: (Itinerary) -> Void
 
     @Environment(\.locale) private var locale
     @AppStorage(FollowedGuides.key) private var followingRaw = ""
@@ -33,15 +32,14 @@ struct GuideProfileScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 24)
                     .padding(.bottom, 10)
-                LazyVStack(spacing: 14) {
+                LazyVStack(spacing: 18) {
                     ForEach(posts) { post in
                         postCard(post)
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
-                .fontDesign(.rounded)
-            }
+                }
         }
         .ignoresSafeArea(edges: .top)
         .background(Theme.background)
@@ -105,7 +103,7 @@ struct GuideProfileScreen: View {
                     ForEach(topics) { topic in
                         HStack(spacing: 4) {
                             Image(systemName: topic.symbol)
-                            Text(CommunityContent.group(topic).name(chinese: chinese))
+                            Text(topic.title(chinese: chinese))
                         }
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
@@ -154,20 +152,17 @@ struct GuideProfileScreen: View {
                 author: guide.name,
                 tint: Color(hex: guide.tint),
                 time: chinese ? zh("\(post.hoursAgo)小時前") : "\(post.hoursAgo)h ago",
-                community: CommunityContent.group(post.topic).name(chinese: chinese),
                 topic: post.topic,
                 text: post.text(chinese: chinese),
                 plan: plan,
                 chinese: chinese,
                 likes: post.likes,
                 saves: post.saves,
-                remixes: post.remixes,
                 liked: liked.contains(post.id),
                 saved: savedRouteIDs.contains(plan.id),
                 onOpen: { onOpenPlan(plan) },
                 onLike: { if liked.contains(post.id) { liked.remove(post.id) } else { liked.insert(post.id) } },
-                onSave: { onSaveRoute(plan) },
-                onRemix: { onRemix(plan) }
+                onSave: { onSaveRoute(plan) }
             )
         }
     }

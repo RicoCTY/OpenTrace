@@ -26,7 +26,6 @@ enum AppRoute: Hashable {
     case storage
     case about
     case profile
-    case communities
     case chatHistory
     case guide(String)
 }

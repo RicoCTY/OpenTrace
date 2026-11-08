@@ -22,7 +22,7 @@ struct RouteMapScreen: View {
     @State private var tab = 1
     @State private var focusedStop: String?
     @State private var draft: Itinerary
-    @State private var editing: Bool
+    @State private var editing = false
     @State private var addingStop = false
     private let catalog = PlaceCatalog.shared
     private let startTime: Date
@@ -32,14 +32,12 @@ struct RouteMapScreen: View {
         weatherText: String = "",
         isSaved: Bool = true,
         isShared: Bool = false,
-        startsEditing: Bool = false,
         onClose: @escaping () -> Void,
         onAsk: @escaping (Itinerary) -> Void = { _ in },
         onSave: @escaping (Itinerary) -> Void = { _ in },
         onToggleShare: @escaping (Itinerary) -> Void = { _ in }
     ) {
         _draft = State(initialValue: plan)
-        _editing = State(initialValue: startsEditing)
         self.weatherText = weatherText
         self.isSaved = isSaved
         self.isShared = isShared
@@ -543,7 +541,7 @@ struct RouteMapScreen: View {
 
     private var saveTitle: String {
         if !isSaved { return chinese ? zh("儲存") : "Save" }
-        return isShared ? (chinese ? zh("已分享") : "Shared") : (chinese ? zh("分享到社群") : "Share")
+        return isShared ? (chinese ? zh("已分享") : "Shared") : (chinese ? zh("分享") : "Share")
     }
 
     private var saveSymbol: String {

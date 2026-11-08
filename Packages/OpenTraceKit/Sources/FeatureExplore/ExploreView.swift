@@ -27,20 +27,29 @@ public struct ExploreRoute: Identifiable, Equatable, Sendable {
 
 /// A single place opened from Home, shown with a photo and actions in the bottom panel.
 public struct ExplorePlace: Identifiable, Equatable, Sendable {
+    public struct Detail: Hashable, Sendable {
+        public var symbol: String
+        public var text: String
+        public init(symbol: String, text: String) {
+            self.symbol = symbol
+            self.text = text
+        }
+    }
+
     public var id: String
     public var title: String
     public var category: String
     public var symbol: String
-    public var note: String?
+    public var details: [Detail]
     public var latitude: Double
     public var longitude: Double
 
-    public init(id: String, title: String, category: String, symbol: String, note: String?, latitude: Double, longitude: Double) {
+    public init(id: String, title: String, category: String, symbol: String, details: [Detail] = [], latitude: Double, longitude: Double) {
         self.id = id
         self.title = title
         self.category = category
         self.symbol = symbol
-        self.note = note
+        self.details = details
         self.latitude = latitude
         self.longitude = longitude
     }
@@ -466,10 +475,15 @@ public struct ExploreView: View {
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if let note = place.note {
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
+                if !place.details.isEmpty {
+                    HStack(spacing: 14) {
+                        ForEach(place.details, id: \.self) { detail in
+                            Label(detail.text, systemImage: detail.symbol)
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.top, 2)
                 }
             }
             HStack(spacing: 10) {

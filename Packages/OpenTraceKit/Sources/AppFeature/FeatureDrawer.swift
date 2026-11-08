@@ -4,7 +4,7 @@ import WTCore
 import WTDesignSystem
 
 enum DrawerItem: Hashable {
-    case profile, routes, communities, saves, footprint, ask, settings, help
+    case profile, routes, saves, footprint, ask, settings, help
 }
 
 /// X's side menu: who you are at the top, big bold destinations, then settings and help.
@@ -27,7 +27,6 @@ struct FeatureDrawer: View {
                     VStack(alignment: .leading, spacing: 4) {
                         bigRow(.profile, symbol: "person", title: chinese ? zh("個人檔案") : "Profile")
                         bigRow(.routes, symbol: "point.topleft.down.to.point.bottomright.curvepath", title: chinese ? zh("我的路線") : "My Routes")
-                        bigRow(.communities, symbol: "person.2", title: chinese ? zh("社群") : "Communities")
                         bigRow(.saves, symbol: "bookmark", title: chinese ? zh("收藏") : "Saves")
                         bigRow(.footprint, symbol: "shoeprints.fill", title: chinese ? zh("足跡") : "Footprint")
                     }

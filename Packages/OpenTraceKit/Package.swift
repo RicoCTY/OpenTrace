@@ -38,7 +38,8 @@ let package = Package(
         ),
         .target(
             name: "WTMap",
-            dependencies: ["WTCore", "WTDesignSystem"]
+            dependencies: ["WTCore", "WTDesignSystem"],
+            resources: [.process("Resources")]
         ),
         .target(
             name: "WTBackend",

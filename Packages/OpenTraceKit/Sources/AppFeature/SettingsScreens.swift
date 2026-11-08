@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import WTDesignSystem
+import WTMap
 import WTCore
 
 struct AppSettingsScreen: View {
@@ -140,7 +141,7 @@ struct AccountInfoScreen: View {
                 field(chinese ? zh("名稱") : "Name", text: $name, placeholder: chinese ? zh("訪客") : "Guest")
                 field(chinese ? zh("帳戶名稱") : "Handle", text: $handle, placeholder: "guest", prefix: "@")
                 field(chinese ? zh("簡介") : "Bio", text: $bio, placeholder: chinese ? zh("你喜歡怎樣遊覽香港？") : "How do you like to explore Hong Kong?", multiline: true)
-                Text(chinese ? zh("目前以訪客身份使用。在社群分享開放登入前，資料只會保存在此裝置。") : "You're using OpenTrace as a guest. This stays on this device until sign-in opens with community sharing.")
+                Text(chinese ? zh("目前以訪客身份使用。在開放登入前，資料只會保存在此裝置。") : "You're using OpenTrace as a guest. This stays on this device until sign-in opens.")
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -289,8 +290,9 @@ struct AboutScreen: View {
                 Hairline()
                 info(chinese ? zh("AI 路線") : "AI routes", chinese ? zh("使用 DeepSeek 從精選香港地點中挑選站點。") : "Planned with DeepSeek from a curated list of Hong Kong places.")
                 info(chinese ? zh("天氣及警告") : "Weather and warnings", chinese ? zh("香港天文台開放數據。") : "Hong Kong Observatory open data.")
-                info(chinese ? zh("地圖及附近設施") : "Maps and amenities", chinese ? zh("Apple 地圖；廁所、商場及公園資料來自 Apple 地圖搜尋。") : "Apple Maps. Toilets, malls and parks come from Apple Maps search.")
-                info(chinese ? zh("社群內容") : "Community content", chinese ? zh("目前為示範路線，正式分享將於開放登入後推出。") : "Sample routes for now. Live sharing arrives with sign-in.")
+                info(chinese ? zh("地圖及附近設施") : "Maps and amenities", chinese ? zh("Apple 地圖；廁所、商場及公園資料來自 Apple 地圖搜尋；「今日好去處」的街景相片來自 Apple 地圖「四處看看」。") : "Apple Maps. Toilets, malls and parks come from Apple Maps search. Street photos in What's on come from Apple Maps Look Around.")
+                landsDSource
+                info(chinese ? zh("主頁路線") : "Home routes", chinese ? zh("目前為示範路線，正式分享將於開放登入後推出。") : "Sample routes for now. Live sharing arrives with sign-in.")
             }
         }
         .xNavigation(chinese ? zh("關於 OpenTrace") : "About OpenTrace")
@@ -301,6 +303,29 @@ struct AboutScreen: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = info?["CFBundleVersion"] as? String ?? "1"
         return chinese ? zh("版本 \(short)（\(build)）") : "Version \(short) (\(build))"
+    }
+
+    private var landsDSource: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(chinese ? zh("附近地點的航空照片") : "Aerial photos of nearby places")
+                .font(.body.weight(.bold))
+                .foregroundStyle(Theme.textPrimary)
+            LandsDCredit(style: .full, onImage: false)
+            Text(chinese
+                 ? zh("來源：地政總署地圖 API（影像地圖），經空間數據共享平台及資料一線通（DATA.GOV.HK）開放提供。地圖資料的版權屬香港特別行政區政府所有。政府不保證該等資料準確或完整，亦不就使用該等資料引致的任何損失負責。")
+                 : "Source: Lands Department Map API (Imagery Map), open data via the Common Spatial Data Infrastructure and DATA.GOV.HK. The map information is protected by copyright owned by the Government of the Hong Kong SAR. No warranty is given to its accuracy or completeness, and the Government is not responsible for any loss arising from its use.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link(chinese ? zh("查看地政總署地圖 API 條款") : "Lands Department Map API terms",
+                 destination: URL(string: "https://portal.csdi.gov.hk/csdi-webpage/apidoc/ImageryMapAPI")!)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.brandText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) { Hairline() }
     }
 
     private func info(_ title: String, _ detail: String) -> some View {

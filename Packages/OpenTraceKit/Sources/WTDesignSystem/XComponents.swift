@@ -247,7 +247,7 @@ public struct OutlineButton: View {
     }
 }
 
-/// Outlined when idle, solid light blue when on.
+/// X's topic chip: grey when idle, black on Day and white on Night when selected.
 public struct XChip: View {
     let title: String
     var symbol: String?
@@ -265,15 +265,14 @@ public struct XChip: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                    Image(systemName: symbol).font(.system(size: 13, weight: .bold))
                 }
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
             }
-            .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(selected ? Theme.brand : Color.clear, in: Capsule())
-            .overlay(Capsule().stroke(selected ? Color.clear : Theme.stroke, lineWidth: 1))
+            .foregroundStyle(selected ? Theme.onInk : Theme.textPrimary)
+            .padding(.horizontal, 16)
+            .frame(height: 34)
+            .background(selected ? Theme.ink : Theme.fill, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(XPress())

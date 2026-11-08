@@ -502,28 +502,31 @@ struct FeedScreen: View {
                 nearbyHeader
                 if !nearbyCategories.isEmpty {
                     nearbyFilters
-                        .padding(.bottom, 14)
+                        .padding(.bottom, 4)
                 }
                 let places = filteredNearby
                 if places.isEmpty, nearbyState == .idle || nearbyState == .locating {
                     nearbySkeleton
-                }
-                if let first = places.first {
-                    nearbyHero(first)
+                } else if places.isEmpty {
+                    Text(chinese ? zh("這個分類附近暫時沒有地點。") : "Nothing in this category nearby.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 16)
+                        .padding(.vertical, 28)
+                } else if let first = places.first {
+                    nearbyHero(first)
                     if places.count > 1 {
-                        XSectionTitle(chinese ? zh("更多附近地點") : "More nearby")
+                        Hairline()
+                        XSectionTitle(chinese ? zh("更多附近地點") : "More nearby", style: .muted)
                             .padding(.horizontal, 16)
-                            .padding(.top, 24)
-                            .padding(.bottom, 10)
+                            .padding(.top, 14)
+                            .padding(.bottom, 2)
+                        ForEach(Array(places.dropFirst())) { item in
+                            nearbyRow(item)
+                            Hairline()
+                        }
                     }
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 18) {
-                    ForEach(places.dropFirst()) { item in
-                        nearbyTile(item)
-                    }
-                }
-                .padding(.horizontal, 16)
                 Color.clear.frame(height: 24)
             }
         }
@@ -621,31 +624,22 @@ struct FeedScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
                            known: item.place.photo, large: true)
-                    .frame(height: 210)
+                    .frame(height: 280)
                     .frame(maxWidth: .infinity)
                     .clipShape(photoFrame(radius: 16))
-                    .overlay(photoFrame(radius: 16).stroke(Theme.separator, lineWidth: 1))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(chinese ? zh("離你最近") : "Closest to you")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.brandText)
-                    Text(placeName(item))
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 10) {
-                        CategoryLabel(
-                            title: CatalogCategory.title(item.place.category, chinese: chinese),
-                            symbol: CatalogCategory.symbol(item.place.category),
-                            tint: CatalogCategory.tint(item.place.category)
-                        )
-                        detailRow(item)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                }
+                Text(chinese ? zh("離你最近") : "Closest to you")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.brandText)
+                Text(placeName(item))
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                nearbyMeta(item)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(XPress())
@@ -653,62 +647,80 @@ struct FeedScreen: View {
         .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
     }
 
-    private func nearbyTile(_ item: NearbyPlace) -> some View {
+    /// A timeline row: thumbnail, name, then category and walking distance. Same idea as a post in X.
+    private func nearbyRow(_ item: NearbyPlace) -> some View {
         Button { showOnMap(item) } label: {
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
                 PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
                            known: item.place.photo)
-                    .frame(height: 124)
-                    .frame(maxWidth: .infinity)
+                    .frame(width: 108, height: 108)
                     .clipShape(photoFrame(radius: 14))
-                    .overlay(photoFrame(radius: 14).stroke(Theme.separator, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(placeName(item))
-                        .font(.subheadline.weight(.bold))
+                        .font(.body.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                    Text(CatalogCategory.title(item.place.category, chinese: chinese))
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                    detailRow(item)
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                    nearbyMeta(item)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(XPress())
         .accessibilityElement(children: .combine)
         .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
+    }
+
+    private func nearbyMeta(_ item: NearbyPlace) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            nearbyTag(item)
+            detailRow(item)
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    /// A small grey pill, the same idea as a topic chip on X.
+    private func nearbyTag(_ item: NearbyPlace) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: CatalogCategory.symbol(item.place.category))
+            Text(CatalogCategory.title(item.place.category, chinese: chinese))
+        }
+        .font(.caption.weight(.bold))
+        .foregroundStyle(Theme.textPrimary)
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Theme.fill, in: Capsule())
     }
 
     private var nearbySkeleton: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                Skeleton(cornerRadius: 16).frame(height: 210)
+                Skeleton(cornerRadius: 16).frame(height: 280)
                 SkeletonLine(width: 90, height: 10)
                 SkeletonLine(width: 200, height: 18)
-                SkeletonLine(width: 160, height: 10)
+                SkeletonLine(width: 160, height: 12)
             }
             .padding(.horizontal, 16)
-            SkeletonLine(width: 130, height: 18)
-                .padding(.horizontal, 16)
-                .padding(.top, 24)
-                .padding(.bottom, 10)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
-                ForEach(0..<4, id: \.self) { _ in
+            .padding(.vertical, 12)
+            Hairline()
+            ForEach(0..<5, id: \.self) { _ in
+                HStack(alignment: .top, spacing: 12) {
+                    Skeleton(cornerRadius: 14).frame(width: 108, height: 108)
                     VStack(alignment: .leading, spacing: 8) {
-                        Skeleton(cornerRadius: 14).frame(height: 124)
-                        SkeletonLine(height: 12)
-                        SkeletonLine(width: 70, height: 10)
-                        SkeletonLine(width: 100, height: 10)
+                        SkeletonLine(height: 14)
+                        SkeletonLine(width: 80, height: 10)
+                        SkeletonLine(width: 120, height: 10)
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                Hairline()
             }
-            .padding(.horizontal, 16)
         }
     }
 

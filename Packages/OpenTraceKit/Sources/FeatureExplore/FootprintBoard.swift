@@ -85,82 +85,95 @@ struct FootprintBoard: View {
     var fraction: Double
     var chinese: Bool
     var onShare: () -> Void
+    var canScroll = true
+    var onAtTop: (Bool) -> Void = { _ in }
 
     private var percent: Int { FootprintStory.percent(fraction) }
     private var visitedCount: Int { marks.filter(\.visited).count }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(percent)%")
-                        .font(.system(size: 56, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.textPrimary)
-                        .monospacedDigit()
-                        .accessibilityLabel(chinese ? zh("探索了香港 \(percent)%") : "\(percent) percent of Hong Kong")
-                    Text(FootprintStory.line(percent: percent, chinese: chinese))
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(chinese ? zh("18 區之中，已到訪 \(visitedCount) 區") : "\(visitedCount) of 18 districts")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(FootprintStory.line(percent: percent, chinese: chinese))
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 16) {
+                    labeledStat("\(percent)%", chinese ? zh("已探索") : "explored")
+                    labeledStat("\(visitedCount)/18", chinese ? zh("地區") : "districts")
                 }
+                .padding(.top, 8)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(chinese ? zh("探索了香港 \(percent)%，18 區之中已到訪 \(visitedCount) 區") : "\(percent) percent of Hong Kong, \(visitedCount) of 18 districts")
 
-                districtGrid
+                Hairline().padding(.vertical, 14)
 
-                Button(action: onShare) {
-                    Label(chinese ? zh("分享足跡") : "Share footprint", systemImage: "square.and.arrow.up")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .foregroundStyle(Theme.onBrand)
-                        .background(Theme.brand, in: Capsule())
+                if visitedCount > 0 {
+                    section(chinese ? zh("已到訪") : "Been", marks: marks.filter(\.visited))
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(chinese ? zh("分享一張探索香港的圖片") : "Shares a picture of how much of Hong Kong you have explored")
+                section(chinese ? zh("尚未到訪") : "Still to visit", marks: marks.filter { !$0.visited })
+
+                InkButton(chinese ? zh("分享足跡") : "Share footprint", symbol: "square.and.arrow.up", size: .compact, action: onShare)
+                    .padding(.top, 16)
+                    .accessibilityHint(chinese ? zh("分享一張探索香港的圖片") : "Shares a picture of how much of Hong Kong you have explored")
             }
             .padding(.bottom, 8)
         }
+        .scrollDisabled(!canScroll)
         .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private var districtGrid: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(chinese ? zh("尚未到訪") : "Still to visit")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], spacing: 8) {
-                ForEach(marks.filter { !$0.visited }) { mark in
-                    districtTile(mark)
-                }
-            }
-            if visitedCount > 0 {
-                Text(chinese ? zh("已到訪") : "Been")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.top, 4)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], spacing: 8) {
-                    ForEach(marks.filter(\.visited)) { mark in
-                        districtTile(mark)
-                    }
-                }
-            }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top <= 1
+        } action: { _, atTop in
+            onAtTop(atTop)
         }
     }
 
-    private func districtTile(_ mark: DistrictMark) -> some View {
-        Text(mark.name)
-            .font(.caption.weight(.semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity)
-            .frame(height: 34)
-            .foregroundStyle(mark.visited ? Theme.onBrand : Theme.textSecondary)
-            .background(mark.visited ? Theme.brand : Theme.background, in: Capsule())
-            .accessibilityLabel(mark.visited
-                ? (chinese ? zh("\(mark.name)，已到訪") : "\(mark.name), visited")
-                : (chinese ? zh("\(mark.name)，尚未到訪") : "\(mark.name), not yet"))
+    private func labeledStat(_ value: String, _ label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(value)
+                .font(.title2.weight(.heavy))
+                .foregroundStyle(Theme.textPrimary)
+                .monospacedDigit()
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    private func section(_ title: String, marks: [DistrictMark]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.bottom, 4)
+            ForEach(marks) { mark in
+                districtRow(mark)
+            }
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func districtRow(_ mark: DistrictMark) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: mark.visited ? "checkmark" : "circle")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(mark.visited ? Theme.textPrimary : Theme.textSecondary)
+                    .frame(width: 24)
+                Text(mark.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 48)
+            Hairline()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(mark.visited
+            ? (chinese ? zh("\(mark.name)，已到訪") : "\(mark.name), visited")
+            : (chinese ? zh("\(mark.name)，尚未到訪") : "\(mark.name), not yet"))
     }
 }
 
@@ -174,19 +187,19 @@ struct FootprintPoster: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             Text("OpenTrace")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color(hex: 0x2F6FED))
+                .font(.subheadline.weight(.heavy))
+                .foregroundStyle(Color(hex: 0x0F1419))
             Text("\(percent)%")
-                .font(.system(size: 84, weight: .bold, design: .rounded))
-                .foregroundStyle(Color(hex: 0x1A2332))
+                .font(.system(size: 72, weight: .heavy))
+                .foregroundStyle(Color(hex: 0x0F1419))
                 .monospacedDigit()
             Text(FootprintStory.line(percent: percent, chinese: chinese))
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Color(hex: 0x1A2332))
+                .font(.title2.weight(.heavy))
+                .foregroundStyle(Color(hex: 0x0F1419))
                 .fixedSize(horizontal: false, vertical: true)
             Text(chinese ? zh("我探索了香港") : "I've explored Hong Kong")
                 .font(.body)
-                .foregroundStyle(Color(hex: 0x7C8796))
+                .foregroundStyle(Color(hex: 0x536471))
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(marks) { mark in
@@ -196,19 +209,19 @@ struct FootprintPoster: View {
                         .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
-                        .foregroundStyle(mark.visited ? Color.white : Color(hex: 0x7C8796))
-                        .background(mark.visited ? Color(hex: 0x2F6FED) : Color.white, in: Capsule())
+                        .foregroundStyle(mark.visited ? Color.white : Color(hex: 0x536471))
+                        .background(mark.visited ? Color(hex: 0x0F1419) : Color(hex: 0xEFF3F4), in: Capsule())
                 }
             }
 
             Spacer(minLength: 0)
             Text(dateLine)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color(hex: 0x7C8796))
+                .foregroundStyle(Color(hex: 0x536471))
         }
         .padding(28)
         .frame(width: 360, height: 640, alignment: .topLeading)
-        .background(Color(hex: 0xF4F8FC))
+        .background(Color.white)
         .environment(\.colorScheme, .light)
     }
 

@@ -351,15 +351,28 @@ public enum PanelDetent: String, CaseIterable, Sendable {
 
 public struct BottomPanel<Content: View>: View {
     @Binding var detent: PanelDetent
+    /// When set, only the handle resizes the sheet, so the content can scroll.
+    var dragOnlyHandle: Bool
+    /// The parent moves the sheet with the finger and snaps it itself.
+    var ownsDrag: Bool
+    var onHandleTap: (() -> Void)?
     @ViewBuilder var content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    public init(detent: Binding<PanelDetent>, @ViewBuilder content: @escaping () -> Content) {
+    public init(detent: Binding<PanelDetent>, dragOnlyHandle: Bool = false, ownsDrag: Bool = false, onHandleTap: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
         _detent = detent
+        self.dragOnlyHandle = dragOnlyHandle
+        self.ownsDrag = ownsDrag
+        self.onHandleTap = onHandleTap
         self.content = content
     }
     public var body: some View {
         VStack(spacing: 8) {
-            Capsule().fill(Theme.separator).frame(width: 36, height: 5).padding(.top, 8)
+            Capsule().fill(Theme.separator).frame(width: 36, height: 5)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+                .onTapGesture { onHandleTap?() }
+                .gesture(resizeDrag, isEnabled: !ownsDrag)
                 .accessibilityHidden(true)
             content()
         }
@@ -375,15 +388,19 @@ public struct BottomPanel<Content: View>: View {
                 .allowsHitTesting(false)
         }
         .shadow(color: Theme.cardShadow, radius: 18, y: -4)
-        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-            let next: PanelDetent = value.translation.height < -30 ? step(up: true) : step(up: false)
-            if reduceMotion { detent = next } else { withAnimation(Motion.spring) { detent = next } }
-        })
+        .gesture(resizeDrag, isEnabled: !ownsDrag && !dragOnlyHandle)
         .accessibilityAdjustableAction { direction in
             detent = direction == .increment ? step(up: true) : step(up: false)
         }
         .accessibilityLabel("Panel")
         .accessibilityValue(detent.rawValue)
+    }
+
+    private var resizeDrag: some Gesture {
+        DragGesture(minimumDistance: 12).onEnded { value in
+            let next: PanelDetent = value.translation.height < -30 ? step(up: true) : step(up: false)
+            if reduceMotion { detent = next } else { withAnimation(Motion.spring) { detent = next } }
+        }
     }
     private func step(up: Bool) -> PanelDetent {
         switch (detent, up) {

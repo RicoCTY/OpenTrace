@@ -37,6 +37,7 @@ public struct RootTabView: View {
     @State private var footprintRequest = 0
     @State private var activeShortcut: AmenityKind?
     @State private var areaLabel = "Central · 0%"
+    @State private var cityEvents: [WhatsOnItem] = []
     @State private var weatherText = ""
     @State private var weatherWarning: WeatherWarning?
     @State private var presentedPlan: Itinerary?
@@ -187,6 +188,9 @@ public struct RootTabView: View {
         }
         .task {
             await refreshWeather()
+            if cityEvents.isEmpty {
+                cityEvents = await CityEvents.load()
+            }
         }
         .alert(
             chinese ? zh("未能完成") : "Couldn't finish that",
@@ -246,10 +250,13 @@ public struct RootTabView: View {
                     footprintRequest: footprintRequest,
                     place: mapPlace,
                     onPlanPlace: planPlace,
-                    onClosePlace: clearShortcut,
+                    onClosePlace: closeMapSelection,
                     onOpenMenu: openMenu,
                     onShowRestaurants: showRestaurants,
-                    restaurantsActive: restaurantsActive
+                    restaurantsActive: restaurantsActive,
+                    spots: mapSuggestionSpots,
+                    events: mapEventSpots,
+                    onOpenSpot: openSpot
                 )
             }
         case .ask:
@@ -966,7 +973,10 @@ public struct RootTabView: View {
         searchGeneration += 1
         let generation = searchGeneration
         searchTask?.cancel()
-        let region = mapState.region
+        let origin = kind == .toilet ? (mapState.userCoordinate ?? mapState.region.center) : mapState.region.center
+        let region = kind == .toilet
+            ? MKCoordinateRegion(center: origin, span: MKCoordinateSpan(latitudeDelta: 0.09, longitudeDelta: 0.09))
+            : mapState.region
         let chinese = self.chinese
         searchTask = Task {
             let request = MKLocalSearch.Request()
@@ -976,10 +986,17 @@ public struct RootTabView: View {
             do {
                 let response = try await MKLocalSearch(request: request).start()
                 if Task.isCancelled || generation != searchGeneration { return }
-                let items = Array(response.mapItems.prefix(8))
+                let originLocation = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+                let nearby = response.mapItems.filter { item in
+                    guard kind == .toilet else { return true }
+                    let place = CLLocation(latitude: item.placemark.coordinate.latitude, longitude: item.placemark.coordinate.longitude)
+                    return place.distance(from: originLocation) <= 5_000
+                }
+                let items = Array(nearby.prefix(kind == .toilet ? 12 : 8))
                 guard !items.isEmpty else {
                     mapPins = []
-                    searchNotice = Self.missedNearby
+                    searchNotice = kind == .toilet ? Self.missedToilets : Self.missedNearby
+                    areaLabel = Self.nearbyTitle(kind, chinese: chinese)
                     return
                 }
                 mapPins = items.enumerated().map { index, item in
@@ -990,7 +1007,7 @@ public struct RootTabView: View {
                         longitude: coordinate.longitude,
                         title: item.name ?? Self.nearbyQuery(kind, chinese: chinese),
                         symbol: kind.symbol,
-                        selected: index == 0
+                        selected: false
                     )
                 }
                 mapState.show(Self.region(fitting: mapPins.map(\.coordinate)))
@@ -1001,7 +1018,7 @@ public struct RootTabView: View {
             } catch {
                 if Task.isCancelled || generation != searchGeneration { return }
                 mapPins = []
-                searchNotice = Self.missedNearby
+                searchNotice = kind == .toilet ? Self.missedToilets : Self.missedNearby
             }
         }
     }
@@ -1016,11 +1033,124 @@ public struct RootTabView: View {
         areaLabel = pin.title
         if let restaurant = restaurants.first(where: { "restaurant-\($0.id.uuidString)" == id }) {
             showRestaurant(restaurant)
+        } else {
+            let category = activeShortcut.map { Self.nearbyTitle($0, chinese: chinese) } ?? (chinese ? zh("地點") : "Place")
+            mapPlace = ExplorePlace(
+                id: pin.id,
+                title: pin.title,
+                category: category,
+                symbol: pin.symbol,
+                photoName: pin.title,
+                photoKey: pin.id,
+                latitude: pin.coordinate.latitude,
+                longitude: pin.coordinate.longitude
+            )
         }
         mapState.show(
             MKCoordinateRegion(center: pin.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)),
             overRoute: true
         )
+    }
+
+    private func closeMapSelection() {
+        mapPlace = nil
+        if restaurantsActive || activeShortcut != nil {
+            mapPins = mapPins.map { pin in
+                var copy = pin
+                copy.selected = false
+                return copy
+            }
+        } else {
+            mapPins = []
+            searchNotice = ""
+        }
+    }
+
+    private func openSpot(_ spot: MapSpot) {
+        searchTask?.cancel()
+        activeShortcut = nil
+        restaurantsActive = false
+        restaurants = []
+        searchNotice = ""
+        mapPins = [WTMap.MapPin(
+            id: spot.id,
+            latitude: spot.latitude,
+            longitude: spot.longitude,
+            title: spot.title,
+            symbol: spot.symbol,
+            selected: true
+        )]
+        mapPlace = ExplorePlace(
+            id: spot.id,
+            title: spot.title,
+            category: spot.subtitle,
+            symbol: spot.symbol,
+            details: spot.meta.isEmpty ? [] : [.init(symbol: "mappin.and.ellipse", text: spot.meta)],
+            photoName: spot.photoName,
+            photoKey: spot.photoKey,
+            photo: spot.photo,
+            link: spot.link,
+            latitude: spot.latitude,
+            longitude: spot.longitude
+        )
+        mapState.show(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude),
+            span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+        ))
+    }
+
+    private var mapSuggestionSpots: [MapSpot] {
+        let origin = mapState.userCoordinate ?? mapState.region.center
+        let here = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+        return content.places
+            .map { place in
+                (place, here.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude)))
+            }
+            .sorted { $0.1 < $1.1 }
+            .prefix(8)
+            .map { place, meters in
+                let local = chinese ? zh(place.nameZh) : place.nameEn
+                let name = local.isEmpty ? place.nameEn : local
+                return MapSpot(
+                    id: place.id,
+                    title: name,
+                    subtitle: CatalogCategory.title(place.category, chinese: chinese),
+                    meta: RouteText.distance(Int(meters), chinese: chinese),
+                    symbol: CatalogCategory.symbol(place.category),
+                    photoName: place.nameEn,
+                    photoKey: place.id,
+                    photo: place.photo,
+                    latitude: place.latitude,
+                    longitude: place.longitude
+                )
+            }
+    }
+
+    private var mapEventSpots: [MapSpot] {
+        let origin = mapState.userCoordinate ?? mapState.region.center
+        let here = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+        return cityEvents
+            .map { item in
+                (item, here.distance(from: CLLocation(latitude: item.latitude, longitude: item.longitude)))
+            }
+            .sorted { $0.1 < $1.1 }
+            .prefix(8)
+            .map { item, meters in
+                MapSpot(
+                    id: item.id,
+                    title: item.title(chinese: chinese),
+                    subtitle: item.venue(chinese: chinese),
+                    meta: [item.when(chinese: chinese), RouteText.distance(Int(meters), chinese: chinese)]
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " · "),
+                    symbol: item.symbol,
+                    photoName: item.photoName,
+                    photoKey: item.photoKey,
+                    link: item.link,
+                    latitude: item.latitude,
+                    longitude: item.longitude
+                )
+            }
     }
 
     private func searchPlace(_ raw: String) {
@@ -1090,6 +1220,10 @@ public struct RootTabView: View {
         Locale.current.language.languageCode == .chinese ? zh("附近找不到") : "Nothing nearby"
     }
 
+    private static var missedToilets: String {
+        Locale.current.language.languageCode == .chinese ? zh("5 公里內沒有廁所") : "No toilets within 5 km"
+    }
+
     private static func nearbyQuery(_ kind: AmenityKind, chinese: Bool) -> String {
         switch kind {
         case .toilet: chinese ? zh("公廁") : "public toilet"
@@ -1101,7 +1235,7 @@ public struct RootTabView: View {
 
     private static func nearbyTitle(_ kind: AmenityKind, chinese: Bool) -> String {
         switch kind {
-        case .toilet: chinese ? zh("附近廁所") : "Nearby toilets"
+        case .toilet: chinese ? zh("5 公里內的廁所") : "Toilets within 5 km"
         case .airConditioned: chinese ? zh("附近商場") : "Nearby malls"
         case .seating: chinese ? zh("附近公園") : "Nearby parks"
         case .shelter: chinese ? zh("附近避暑中心") : "Nearby shelters"

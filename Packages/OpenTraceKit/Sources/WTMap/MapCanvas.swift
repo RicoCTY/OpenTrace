@@ -12,6 +12,7 @@ public final class MapState {
     public var showCooling = false
     public var visitedCells: Set<String> = []
     public var panelHeight: CGFloat = 220
+    public var userCoordinate: CLLocationCoordinate2D?
     public var focusToken = 0
     /// When a route is drawn the camera fits the whole line, unless this focus asked for a specific region.
     public var regionOverridesRoute = false
@@ -59,6 +60,7 @@ public struct MapCanvas: UIViewRepresentable {
     var footprintRevision: Int
     var onSelect: (String?) -> Void
     var onBackgroundTap: @MainActor () -> Void
+    var onUserZoom: () -> Void
 
     public init(
         state: Binding<MapState>,
@@ -70,7 +72,8 @@ public struct MapCanvas: UIViewRepresentable {
         showsFootprint: Bool = false,
         footprintRevision: Int = 0,
         onSelect: @escaping (String?) -> Void = { _ in },
-        onBackgroundTap: @escaping @MainActor () -> Void = {}
+        onBackgroundTap: @escaping @MainActor () -> Void = {},
+        onUserZoom: @escaping () -> Void = {}
     ) {
         _state = state
         self.pins = pins
@@ -82,10 +85,11 @@ public struct MapCanvas: UIViewRepresentable {
         self.footprintRevision = footprintRevision
         self.onSelect = onSelect
         self.onBackgroundTap = onBackgroundTap
+        self.onUserZoom = onUserZoom
     }
 
     public func makeCoordinator() -> MapCoordinator {
-        MapCoordinator(state: state, focusToken: focusToken, locateToken: locateToken, onSelect: onSelect, onBackgroundTap: onBackgroundTap)
+        MapCoordinator(state: state, focusToken: focusToken, locateToken: locateToken, onSelect: onSelect, onBackgroundTap: onBackgroundTap, onUserZoom: onUserZoom)
     }
 
     public func makeUIView(context: Context) -> MKMapView {
@@ -112,6 +116,7 @@ public struct MapCanvas: UIViewRepresentable {
         context.coordinator.state = state
         context.coordinator.onSelect = onSelect
         context.coordinator.onBackgroundTap = onBackgroundTap
+        context.coordinator.onUserZoom = onUserZoom
         map.layoutMargins = UIEdgeInsets(top: 128, left: 12, bottom: bottomInset, right: 12)
         if context.coordinator.appliedLocate != locateToken {
             context.coordinator.appliedLocate = locateToken
@@ -202,6 +207,7 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
     private weak var headingMap: MKMapView?
     var onSelect: (String?) -> Void
     var onBackgroundTap: @MainActor () -> Void
+    var onUserZoom: () -> Void
     var appliedFocus: Int
     var appliedLocate: Int
     var pendingLocate = false
@@ -213,10 +219,13 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
     private var fogFrom: CGFloat = 0
     private var fogTo: CGFloat = 0
     private var fogStart: CFTimeInterval = 0
-    init(state: MapState, focusToken: Int, locateToken: Int, onSelect: @escaping (String?) -> Void, onBackgroundTap: @escaping @MainActor () -> Void) {
+    private var userDriven = false
+    private var spanAtGesture: Double = 0
+    init(state: MapState, focusToken: Int, locateToken: Int, onSelect: @escaping (String?) -> Void, onBackgroundTap: @escaping @MainActor () -> Void, onUserZoom: @escaping () -> Void = {}) {
         self.state = state
         self.onSelect = onSelect
         self.onBackgroundTap = onBackgroundTap
+        self.onUserZoom = onUserZoom
         appliedFocus = focusToken
         appliedLocate = locateToken
     }
@@ -308,6 +317,15 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
         if fogTo == 0 { map.removeOverlay(fog) }
     }
 
+    private static func userIsGesturing(_ mapView: MKMapView) -> Bool {
+        let views = mapView.subviews + [mapView]
+        return views.contains { view in
+            view.gestureRecognizers?.contains { gesture in
+                gesture.state == .began || gesture.state == .changed || gesture.state == .ended
+            } ?? false
+        }
+    }
+
     func recenter(_ map: MKMapView) -> Bool {
         guard let fix = map.userLocation.location, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy < 20_000 else { return false }
         let span = 0.018
@@ -315,7 +333,16 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
         map.setRegion(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)), animated: true)
         return true
     }
+    public func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+        userDriven = Self.userIsGesturing(mapView)
+        spanAtGesture = mapView.region.span.latitudeDelta
+    }
+
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        let span = mapView.region.span.latitudeDelta
+        let zoomed = userDriven && spanAtGesture > 0 && abs(span - spanAtGesture) / spanAtGesture > 0.12
+        userDriven = false
+        if zoomed { onUserZoom() }
         updateHeadingView()
         regionWork?.cancel()
         let region = mapView.region
@@ -343,16 +370,20 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
         guard let pin = annotation as? PinAnnotation else { return nil }
         let view = mapView.dequeueReusableAnnotationView(withIdentifier: "pin") ?? MKAnnotationView(annotation: pin, reuseIdentifier: "pin")
         view.annotation = pin
-        // Many restaurants share one building; group them into a numbered bubble until the map zooms in.
-        view.clusteringIdentifier = pin.pinID.hasPrefix("restaurant-") ? "restaurants" : nil
+        view.clusteringIdentifier = nil
         view.canShowCallout = false
         view.accessibilityLabel = pin.titleText
         view.subviews.forEach { $0.removeFromSuperview() }
-        view.image = MapMarkers.pin(symbol: pin.symbol, selected: pin.selected, traits: mapView.traitCollection)
-        view.centerOffset = .zero
+        let marker = MapMarkers.marker(symbol: pin.symbol, title: pin.titleText, selected: pin.selected, traits: mapView.traitCollection)
+        view.image = marker.image
+        view.centerOffset = marker.offset
+        view.displayPriority = pin.selected ? .required : .defaultHigh
         return view
     }
     public func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
+        if let coordinate = userLocation.location?.coordinate {
+            state.userCoordinate = coordinate
+        }
         guard pendingLocate else { return }
         if recenter(mapView) { pendingLocate = false }
     }
@@ -380,36 +411,63 @@ private enum MapMarkers {
         UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 1).resolvedColor(with: traits)
     }
 
-    static func pin(symbol: String, selected: Bool, traits: UITraitCollection) -> UIImage {
+    /// A small symbol with the place name beside it. The offset keeps the symbol on the coordinate.
+    static func marker(symbol: String, title: String, selected: Bool, traits: UITraitCollection) -> (image: UIImage, offset: CGPoint) {
+        let dark = traits.userInterfaceStyle == .dark
         let brand = brand(traits)
-        let fill = selected ? brand : UIColor.white.resolvedColor(with: traits)
-        let glyph = selected ? UIColor.white : brand
-        return circle(diameter: 36, fill: fill, glyph: glyph, symbol: symbol, traits: traits)
-    }
-
-    private static func circle(diameter: CGFloat, fill: UIColor, glyph: UIColor, symbol: String, traits: UITraitCollection) -> UIImage {
-        let padding: CGFloat = 8
-        let size = CGSize(width: diameter + padding * 2, height: diameter + padding * 2)
+        let fill = selected ? brand : (dark ? UIColor(white: 0.1, alpha: 1) : .white)
+        let glyph = selected ? UIColor.white : (dark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1))
+        let border = selected ? brand : (dark ? UIColor(white: 0.35, alpha: 1) : UIColor(red: 207 / 255, green: 217 / 255, blue: 222 / 255, alpha: 1))
+        let nameColor = selected ? brand : (dark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1))
+        let halo = dark ? UIColor.black : UIColor.white
+        let diameter: CGFloat = selected ? 22 : 18
+        let font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        let label = trimmed(title)
+        let textWidth: CGFloat = label.isEmpty ? 0 : min(120, ceil((label as NSString).size(withAttributes: [.font: font]).width))
+        let gap: CGFloat = label.isEmpty ? 0 : 4
+        let pad: CGFloat = 2
+        let width = pad + diameter + gap + textWidth + pad
+        let height = diameter + pad * 2
         let format = UIGraphicsImageRendererFormat(for: traits)
         format.opaque = false
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            let rect = CGRect(x: padding, y: padding, width: diameter, height: diameter)
-            let shadow = UIColor(red: 27.0 / 255, green: 58.0 / 255, blue: 107.0 / 255, alpha: 0.22)
-            context.cgContext.setShadow(offset: CGSize(width: 0, height: 3), blur: 8, color: shadow.cgColor)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in
+            let rect = CGRect(x: pad, y: pad, width: diameter, height: diameter).insetBy(dx: 0.5, dy: 0.5)
+            let path = UIBezierPath(ovalIn: rect)
             fill.setFill()
-            UIBezierPath(ovalIn: rect).fill()
-            context.cgContext.setShadow(offset: .zero, blur: 0)
-            let iconSide = diameter * 0.46
+            path.fill()
+            border.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+            let iconSide = diameter * 0.52
             let iconRect = CGRect(
-                x: padding + (diameter - iconSide) / 2,
-                y: padding + (diameter - iconSide) / 2,
+                x: pad + (diameter - iconSide) / 2,
+                y: pad + (diameter - iconSide) / 2,
                 width: iconSide,
                 height: iconSide
             )
-            let icon = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSide, weight: .semibold))?
+            UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSide, weight: .bold))?
                 .withTintColor(glyph, renderingMode: .alwaysOriginal)
-            icon?.draw(in: iconRect)
+                .draw(in: iconRect)
+            guard !label.isEmpty else { return }
+            let textRect = CGRect(x: pad + diameter + gap, y: (height - font.lineHeight) / 2, width: textWidth, height: font.lineHeight)
+            let haloText: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: halo,
+                .strokeColor: halo,
+                .strokeWidth: -6,
+            ]
+            (label as NSString).draw(in: textRect, withAttributes: haloText)
+            let name: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: nameColor]
+            (label as NSString).draw(in: textRect, withAttributes: name)
         }
+        let circleCenter = pad + diameter / 2
+        return (image, CGPoint(x: circleCenter - width / 2, y: 0))
+    }
+
+    private static func trimmed(_ title: String) -> String {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count > 22 else { return text }
+        return String(text.prefix(21)) + "…"
     }
 }
 

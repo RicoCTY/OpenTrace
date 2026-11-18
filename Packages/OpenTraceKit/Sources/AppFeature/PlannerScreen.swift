@@ -45,6 +45,9 @@ struct PlannerScreen: View {
     @State private var locating = false
     @State private var locateGeneration = 0
     @State private var locator = OneShotLocation()
+    @State private var brief = PlanBrief()
+    @State private var mode: PlannerMode = .chat
+    @State private var planStep = 0
     @Environment(\.scenePhase) private var scenePhase
 
     private var asksInChinese: Bool {
@@ -55,28 +58,20 @@ struct PlannerScreen: View {
         ZStack {
             VStack(spacing: 0) {
                 header
-                Group {
-                    if turns.isEmpty && !planning {
-                        emptyHero
-                    } else {
-                        transcript
-                    }
+                if mode == .plan {
+                    PlanSteps(
+                        brief: $brief,
+                        step: $planStep,
+                        note: $draft,
+                        chinese: asksInChinese,
+                        planning: planning,
+                        onFinish: finishPlan
+                    )
+                    .transition(.opacity)
+                } else {
+                    chatBody
+                        .transition(.opacity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
-
-                if turns.isEmpty && !planning {
-                    promptButtons
-                        .opacity(promptsShown ? 1 : 0)
-                        .frame(height: promptsShown ? 98 : 0, alignment: .top)
-                        .clipped()
-                        .allowsHitTesting(promptsShown && voicePhase == .idle)
-                        .accessibilityHidden(!promptsShown || voicePhase != .idle)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: promptsShown)
-                }
-
-                composer
             }
 
         }
@@ -131,6 +126,16 @@ struct PlannerScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { cancelHold() }
         }
+        .onChange(of: brief.wantsNearby) { _, wants in
+            if wants { Task { await locateForBrief() } }
+        }
+        .onChange(of: mode) { _, next in
+            guard next == .plan else { return }
+            cancelHold()
+            if voiceMode { exitVoiceMode() }
+            composerFocused = false
+            if locating { abandonLocate() }
+        }
         .onDisappear {
             cancelHold()
             abandonLocate()
@@ -141,13 +146,48 @@ struct PlannerScreen: View {
         XHeader {
             AvatarButton(action: onOpenMenu)
         } center: {
-            EmptyView()
+            PlannerModeSwitch(mode: $mode, chinese: asksInChinese)
+                .disabled(planning)
         } trailing: {
             if !turns.isEmpty || planning {
                 XIconButton("square.and.pencil", label: asksInChinese ? zh("新對話") : "New chat", action: onNewChat)
             }
             XIconButton("clock.arrow.circlepath", label: asksInChinese ? zh("對話紀錄") : "Chat history", action: onShowHistory)
         }
+    }
+
+    private var chatBody: some View {
+        VStack(spacing: 0) {
+            Group {
+                if turns.isEmpty && !planning {
+                    emptyHero
+                } else {
+                    transcript
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
+
+            if turns.isEmpty && !planning {
+                promptButtons
+                    .opacity(promptsShown ? 1 : 0)
+                    .frame(height: promptsShown ? 98 : 0, alignment: .top)
+                    .clipped()
+                    .allowsHitTesting(promptsShown && voicePhase == .idle)
+                    .accessibilityHidden(!promptsShown || voicePhase != .idle)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: promptsShown)
+            }
+
+            composer
+        }
+    }
+
+    private func finishPlan() {
+        guard !planning else { return }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { mode = .chat }
+        planStep = 0
+        send(draft)
     }
 
     private var emptyHero: some View {
@@ -306,6 +346,9 @@ struct PlannerScreen: View {
                     .padding(.bottom, 14)
                     .allowsHitTesting(false)
             }
+            if voicePhase == .idle, !brief.isEmpty {
+                briefRow
+            }
             composerBar
         }
         .frame(maxWidth: .infinity)
@@ -456,6 +499,24 @@ struct PlannerScreen: View {
         }
         .disabled(planning)
         .accessibilityLabel(asksInChinese ? zh("加入地點") : "Add a place")
+    }
+
+    private var briefRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(brief.ordered) { pick in
+                    XChip(brief.title(of: pick, chinese: asksInChinese), symbol: "xmark", selected: true) {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        brief.remove(pick)
+                    }
+                    .accessibilityHint(asksInChinese ? zh("移除") : "Removes this choice")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .disabled(planning)
     }
 
     private func addPlace(_ name: String) {
@@ -712,7 +773,7 @@ struct PlannerScreen: View {
     }
 
     private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !planning
+        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !brief.isEmpty) && !planning
     }
 
     private func use(_ prompt: HomePrompt) {
@@ -806,6 +867,19 @@ struct PlannerScreen: View {
         return meters <= 5_000 ? best : nil
     }
 
+    /// Names the catalog place nearest the phone, so "Near me" reaches the planner as an area.
+    private func locateForBrief() async {
+        locateGeneration += 1
+        let generation = locateGeneration
+        if catalog.isEmpty { catalog = PlaceCatalog.load() }
+        let location = await locator.locate()
+        guard generation == locateGeneration, brief.wantsNearby,
+              let location, location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 1_500,
+              HongKong.contains(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude),
+              let place = nearestPlace(to: location) else { return }
+        brief.nearPlace = asksInChinese ? zh(place.nameZh) : place.nameEn
+    }
+
     private func abandonLocate() {
         locateGeneration += 1
         locating = false
@@ -816,8 +890,11 @@ struct PlannerScreen: View {
         conversationID = seed.id
         turns = seed.messages
         planning = false
+        if !seed.messages.isEmpty { mode = .chat }
         guard resetActivity else { return }
         draft = ""
+        brief = PlanBrief()
+        planStep = 0
         composerFocused = false
         discardVoice()
         abandonLocate()
@@ -827,6 +904,7 @@ struct PlannerScreen: View {
     /// A new chat and its prompt can arrive in the same update, so the reset above must not wipe the prompt.
     private func applyPrompt() {
         guard let prompt, !planning else { return }
+        mode = .chat
         if voiceMode || holdOpen { exitVoiceMode() }
         draft = prompt.text
         composerFocused = true
@@ -843,11 +921,15 @@ struct PlannerScreen: View {
     }
 
     private func send(_ raw: String) {
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = [typed, brief.text(chinese: asksInChinese)]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
         guard !text.isEmpty, !planning else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         voiceNote = nil
         draft = ""
+        brief = PlanBrief()
         composerFocused = false
         let chatID = conversationID
         turns.append(ChatMessage(id: UUID(), role: .user, text: text))

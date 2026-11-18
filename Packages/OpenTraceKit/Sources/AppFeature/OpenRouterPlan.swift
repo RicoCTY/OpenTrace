@@ -104,6 +104,10 @@ struct DeepSeekPlanner: Sendable {
         If the user asks for places farther apart, still order them sensibly; the app adds MTR and bus directions for hops over 5 km.
         legs[i] is the hop from stops[i] to stops[i+1], so legs has one fewer item than stops.
         Respect the time, group, interests, and weather the user mentions.
+        A message may carry a trip brief headed "Trip brief" or "行程設定". Its lines are the user's own choices: keep stops in the chosen area, fit the number of stops and dwell_min to the chosen length and time of day, and follow the group, purpose, pace, comfort, indoor or outdoor, and transport choices.
+        "Don't eat" is mandatory: never pick a food stop known for food the user avoids, and add a tip at any food stop saying what to skip or ask for.
+        Budget is per person. The catalog has no prices, so treat budget as a bias: Free favours views, parks, temples, promenades and free museums; under HK$100 favours markets and street food and skips paid attractions such as Ocean Park, Disneyland and Ngong Ping 360. When a budget is set, say in the summary that costs are a rough guess.
+        MBTI is only a style hint (E busier, I quieter, N hidden gems, S well-known sights, J tighter schedule, P looser). It never overrides any other choice.
         \(language)
         EXAMPLE JSON OUTPUT:
         {"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]}

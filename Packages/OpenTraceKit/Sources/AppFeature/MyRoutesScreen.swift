@@ -7,7 +7,8 @@ struct MyRoutesScreen: View {
     var routes: [SavedRoute]
     var onOpenMenu: () -> Void
     var onOpen: (Itinerary) -> Void
-    var onToggleShare: (SavedRoute) -> Void
+    var onUpload: (Itinerary) async -> ContentStore.UploadOutcome
+    var onRemoveFromCommunity: (SavedRoute) -> Void
     var onDelete: (SavedRoute) -> Void
     var onNewRoute: () -> Void
     var onExplore: () -> Void
@@ -15,6 +16,9 @@ struct MyRoutesScreen: View {
     @Environment(\.locale) private var locale
     @State private var tab = 0
     @State private var pendingDelete: SavedRoute?
+    @State private var uploadRequest: Itinerary?
+    @State private var uploadingID: UUID?
+    @State private var toast: String?
 
     private var chinese: Bool { locale.prefersChinese }
 
@@ -23,18 +27,28 @@ struct MyRoutesScreen: View {
             XHeader {
                 AvatarButton(action: onOpenMenu)
             } center: {
-                XHeaderTitle(chinese ? zh("我的路線") : "My Routes")
+                XHeaderTitle(chinese ? zh("路線") : "Routes")
             } trailing: {
                 XIconButton("plus", label: chinese ? zh("用 AI 規劃新路線") : "Plan a new route", action: onNewRoute)
             }
-            XTopTabs(items: chinese ? [zh("已儲存"), zh("已分享")] : ["Saved", "Shared"], selection: $tab)
+            XTopTabs(items: chinese ? [zh("已儲存"), zh("已上傳")] : ["Saved", "Uploaded"], selection: $tab)
             TabView(selection: $tab) {
                 list(routes, empty: savedEmpty).tag(0)
                 list(routes.filter { $0.sharedAt != nil }, empty: sharedEmpty).tag(1)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
-        .background(Theme.background)
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) {
+            if let toast {
+                UploadToast(text: toast)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: toast)
+        .uploadConfirmation($uploadRequest, chinese: chinese, onUpload: upload)
         .alert(
             Text(chinese ? zh("移除路線？") : "Remove route?"),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -84,12 +98,6 @@ struct MyRoutesScreen: View {
                                 .foregroundStyle(Theme.textPrimary)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
-                            if route.sharedAt != nil {
-                                Image(systemName: "person.2.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.brand)
-                                    .accessibilityLabel(chinese ? zh("已分享") : "Shared")
-                            }
                         }
                         Text("\(RouteText.stopsCount(plan, chinese: routeChinese)) · \(RouteText.meta(plan, chinese: routeChinese))")
                             .font(.footnote)
@@ -112,17 +120,35 @@ struct MyRoutesScreen: View {
             .accessibilityLabel("\(plan.title). \(RouteText.routeLine(plan, chinese: routeChinese))")
             .accessibilityHint(chinese ? zh("在地圖上開啟") : "Opens on the map")
 
+            if route.mine {
+                if route.upload == .none {
+                    uploadButton(route)
+                } else {
+                    UploadStatusLabel(status: route.upload, chinese: chinese)
+                        .padding(.top, 6)
+                }
+            }
+
             Menu {
                 Button {
                     onOpen(plan)
                 } label: {
                     Label(chinese ? zh("在地圖上查看") : "View on map", systemImage: "map")
                 }
-                Button {
-                    onToggleShare(route)
-                } label: {
-                    Label(route.sharedAt == nil ? (chinese ? zh("分享到個人檔案") : "Share to profile") : (chinese ? zh("停止分享") : "Stop sharing"),
-                          systemImage: route.sharedAt == nil ? "person.2" : "person.2.slash")
+                if route.mine {
+                    if route.sharedAt == nil {
+                        Button {
+                            uploadRequest = plan
+                        } label: {
+                            Label(chinese ? zh("上傳到社群") : "Upload to community", systemImage: "square.and.arrow.up.on.square")
+                        }
+                    } else {
+                        Button {
+                            onRemoveFromCommunity(route)
+                        } label: {
+                            Label(chinese ? zh("從社群移除") : "Remove from community", systemImage: "eye.slash")
+                        }
+                    }
                 }
                 ShareLink(item: RouteText.shareText(plan, chinese: routeChinese)) {
                     Label(chinese ? zh("傳送路線") : "Send route", systemImage: "square.and.arrow.up")
@@ -148,6 +174,52 @@ struct MyRoutesScreen: View {
         .overlay(alignment: .bottom) { Hairline() }
     }
 
+    private func uploadButton(_ route: SavedRoute) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            uploadRequest = route.plan
+        } label: {
+            ZStack {
+                Text(chinese ? zh("上傳") : "Upload")
+                    .opacity(uploadingID == route.id ? 0 : 1)
+                if uploadingID == route.id {
+                    ProgressView().controlSize(.small).tint(Theme.onInk)
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.onInk)
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(XPress())
+        .disabled(uploadingID != nil)
+        .padding(.top, 2)
+        .accessibilityLabel(chinese ? zh("上傳到社群") : "Upload to community")
+    }
+
+    private func upload(_ plan: Itinerary) {
+        uploadingID = plan.id
+        Task {
+            let outcome = await onUpload(plan)
+            uploadingID = nil
+            if case .failed = outcome {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+            show(outcome.message(chinese: chinese))
+        }
+    }
+
+    private func show(_ text: String) {
+        toast = text
+        Task {
+            try? await Task.sleep(for: .seconds(3.5))
+            if toast == text { toast = nil }
+        }
+    }
+
     private var savedEmpty: some View {
         emptyState(
             title: chinese ? zh("尚未有路線") : "No routes yet",
@@ -161,10 +233,10 @@ struct MyRoutesScreen: View {
 
     private var sharedEmpty: some View {
         emptyState(
-            title: chinese ? zh("分享你的第一條路線") : "Share your first route",
+            title: chinese ? zh("上傳你的第一條路線") : "Upload your first route",
             message: chinese
-                ? zh("在已儲存的路線點按「⋯」，選擇「分享到個人檔案」，其他人便可跟隨你的路線。")
-                : "Tap ⋯ on a saved route and choose Share to profile so others can walk it too.",
+                ? zh("在已儲存的路線點按「上傳」，其他人便會在主頁看到並跟隨你的路線。")
+                : "Tap Upload on a saved route and other people will see it on Home and can walk it too.",
             primary: chinese ? zh("在主頁探索路線") : "Explore routes on Home",
             onPrimary: onExplore
         )

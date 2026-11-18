@@ -12,13 +12,6 @@ public struct RootTabView: View {
     @State private var mapState = MapState()
     @State private var tab = AppTab.home
     @State private var paths: [AppTab: [AppRoute]] = [:]
-    @State private var menuOpen = false
-    @State private var menuDrag: CGFloat = 0
-    @State private var menuDragArmed = false
-    @State private var forYouVisible = true
-    /// Set while a sideways swipe is closing the drawer. The row stays under the finger, so the lift would otherwise open that feature.
-    @State private var suppressDrawerSelection = false
-    @State private var drawerSelectionBlock = 0
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
     @State private var session = SessionStore(client: AppServices.shared.client)
@@ -27,6 +20,8 @@ public struct RootTabView: View {
     @State private var savedLinks: [SavedLink] = SavedLinkLibrary.load()
     @State private var pendingLinks: [PendingLink] = []
     @State private var linkNotice = ""
+    @State private var linkStatus = ""
+    @State private var linkAlert = ""
     @State private var prompt: PromptSeed?
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
@@ -99,7 +94,6 @@ public struct RootTabView: View {
             chatSeed = ChatSeed(id: UUID(), messages: [])
             paths = [:]
             tab = .home
-            menuOpen = false
             clearShortcut()
             return
         }
@@ -121,56 +115,19 @@ public struct RootTabView: View {
     }
 
     private var signedInInterface: some View {
-        GeometryReader { geo in
-            let drawerWidth = min(geo.size.width * 0.84, 320)
-            HStack(spacing: 0) {
-                FeatureDrawer(
-                    routeCount: savedRoutes.count,
-                    placeCount: savedLinks.count,
-                    onSelect: selectDrawer
-                )
-                .frame(width: drawerWidth)
-                .background(Theme.surface)
-                .geometryGroup()
-
-                VStack(spacing: 0) {
-                    page
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        // The leftward swipe that closes the menu would otherwise also page the home tabs.
-                        .allowsHitTesting(!menuOpen)
-                        // On Home the bar floats over the feed so sliding it away never resizes the page.
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            if tab == .home, !keyboardVisible {
-                                HomeBottomBar(chrome: homeChrome, distance: 100) {
-                                    XTabBar(selected: tab, onSelect: selectTab)
-                                }
-                            }
+        VStack(spacing: 0) {
+            page
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // On Home the bar floats over the feed so sliding it away never resizes the page.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if tab == .home, !keyboardVisible {
+                        HomeBottomBar(chrome: homeChrome, distance: 100) {
+                            XTabBar(selected: tab, onSelect: selectTab)
                         }
-                    if tab != .home, !keyboardVisible {
-                        XTabBar(selected: tab, onSelect: selectTab)
                     }
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
-                .geometryGroup()
-                .overlay { revealedFrost(drawerWidth: drawerWidth) }
-            }
-            .offset(x: menuOffset(drawerWidth: drawerWidth))
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
-            .simultaneousGesture(menuDismissDrag(drawerWidth: drawerWidth), isEnabled: menuOpen)
-            .background(alignment: .leading) {
-                menuBackdrop(drawerWidth: drawerWidth, screenWidth: geo.size.width)
-            }
-            .overlay {
-                LeftEdgeMenuPan(isEnabled: canEdgeOpenMenu) { translation in
-                    trackEdgeOpen(drawerWidth: drawerWidth, translation: translation)
-                } onEnded: { translation, velocity, cancelled in
-                    finishEdgeOpen(
-                        drawerWidth: drawerWidth,
-                        translation: translation,
-                        velocity: velocity,
-                        cancelled: cancelled
-                    )
-                }
+            if tab != .home, !keyboardVisible {
+                XTabBar(selected: tab, onSelect: selectTab)
             }
         }
         .fullScreenCover(item: $presentedPlan) { plan in
@@ -179,11 +136,13 @@ public struct RootTabView: View {
                 plan: plan,
                 weatherText: weatherText,
                 isSaved: saved != nil,
-                isShared: saved?.sharedAt != nil,
+                isMine: saved?.mine ?? true,
+                upload: saved?.upload ?? .none,
                 onClose: { presentedPlan = nil },
                 onAsk: askAbout,
                 onSave: { saveRoute($0) },
-                onToggleShare: toggleShare
+                onUpload: uploadRoute,
+                onRemoveFromCommunity: removeFromCommunity
             )
         }
         .task {
@@ -199,6 +158,14 @@ public struct RootTabView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(content.errorMessage ?? "")
+        }
+        .alert(
+            chinese ? zh("未能標示在地圖上") : "Couldn't pin that on the map",
+            isPresented: Binding(get: { !linkAlert.isEmpty }, set: { if !$0 { linkAlert = "" } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(linkAlert)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
@@ -219,13 +186,11 @@ public struct RootTabView: View {
                 FeedScreen(
                     weatherText: weatherText,
                     warning: weatherWarning,
-                    onOpenMenu: openMenu,
+                    linkStatus: linkStatus,
+                    onSaveLink: { addLink($0, revealOnMap: true) },
                     onOpenPlan: openPlan,
                     onShowPlace: showPlace,
-                    onShowEvent: showEvent,
                     onOpenGuide: { push(.guide($0)) },
-                    pagingEnabled: !menuOpen,
-                    onForYouVisible: { forYouVisible = $0 },
                     chrome: homeChrome
                 )
             }
@@ -251,7 +216,7 @@ public struct RootTabView: View {
                     place: mapPlace,
                     onPlanPlace: planPlace,
                     onClosePlace: closeMapSelection,
-                    onOpenMenu: openMenu,
+                    onOpenMenu: openYou,
                     onShowRestaurants: showRestaurants,
                     restaurantsActive: restaurantsActive,
                     spots: mapSuggestionSpots,
@@ -268,7 +233,7 @@ public struct RootTabView: View {
                     savedPlaces: savedPlaceNames,
                     onOpenPlan: openPlan,
                     onConversationChange: upsertConversation,
-                    onOpenMenu: openMenu,
+                    onOpenMenu: openYou,
                     onShowHistory: { push(.chatHistory) },
                     onNewChat: newPlan,
                     onPromptConsumed: { prompt = nil }
@@ -279,25 +244,24 @@ public struct RootTabView: View {
             stack(.routes) {
                 MyRoutesScreen(
                     routes: savedRoutes,
-                    onOpenMenu: openMenu,
+                    onOpenMenu: openYou,
                     onOpen: openPlan,
-                    onToggleShare: { toggleShare($0.plan) },
+                    onUpload: uploadRoute,
+                    onRemoveFromCommunity: { removeFromCommunity($0.plan) },
                     onDelete: deleteRoute,
                     onNewRoute: newPlan,
                     onExplore: { switchTo(.home) }
                 )
             }
-        case .saves:
-            stack(.saves) {
-                SavesScreen(
-                    links: savedLinks,
-                    pending: pendingLinks,
-                    notice: linkNotice,
-                    onOpenMenu: openMenu,
-                    onAdd: addLink,
-                    onShowOnMap: showOnMap,
-                    onPlan: planLink,
-                    onDelete: deleteLink
+        case .you:
+            stack(.you) {
+                YouScreen(
+                    uploads: savedRoutes.filter { $0.sharedAt != nil },
+                    placeCount: savedLinks.count,
+                    onOpen: push,
+                    onFootprint: showFootprint,
+                    onOpenPlan: openPlan,
+                    onUploadFirst: { switchTo(.routes) }
                 )
             }
         }
@@ -322,6 +286,17 @@ public struct RootTabView: View {
     @ViewBuilder
     private func destination(_ route: AppRoute) -> some View {
         switch route {
+        case .saves:
+            SavesScreen(
+                links: savedLinks,
+                pending: pendingLinks,
+                notice: linkNotice,
+                onAdd: { addLink($0) },
+                onShowOnMap: showOnMap,
+                onPlan: planLink,
+                onDelete: deleteLink
+            )
+            .toolbar(.hidden, for: .navigationBar)
         case .settings:
             AppSettingsScreen(onOpen: push)
         case .appearance:
@@ -392,182 +367,18 @@ public struct RootTabView: View {
         paths[tab, default: []].append(route)
     }
 
-    private func selectDrawer(_ item: DrawerItem) {
-        guard !suppressDrawerSelection else { return }
-        closeMenu()
-        switch item {
-        case .profile: push(.profile)
-        case .routes: switchTo(.routes)
-        case .saves: switchTo(.saves)
-        case .footprint:
-            switchTo(.map)
-            footprintRequest += 1
-        case .ask: switchTo(.ask)
-        case .settings: push(.settings)
-        case .help: push(.about)
-        }
-    }
-
-    // MARK: Drawer
-
-    /// Background under the drawer and the status bar, plus the grey frost over the pushed-aside page.
-    private func menuBackdrop(drawerWidth: CGFloat, screenWidth: CGFloat) -> some View {
-        ZStack(alignment: .leading) {
-            Theme.background
-            revealedScreenTint
-                .frame(width: screenWidth)
-                .offset(x: menuOffset(drawerWidth: drawerWidth) + drawerWidth)
-                .opacity(0.34 * menuReveal(drawerWidth: drawerWidth))
-            Theme.surface
-                .frame(width: drawerWidth)
-                .offset(x: menuOffset(drawerWidth: drawerWidth))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .ignoresSafeArea()
-    }
-
-    private func revealedFrost(drawerWidth: CGFloat) -> some View {
-        revealedScreenTint
-            .opacity(0.34 * menuReveal(drawerWidth: drawerWidth))
-            .ignoresSafeArea()
-            .contentShape(Rectangle())
-            .onTapGesture(perform: closeMenu)
-            .allowsHitTesting(menuOpen)
-            .accessibilityLabel(chinese ? zh("關閉選單") : "Close menu")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHidden(!menuOpen)
-    }
-
-    /// Light grey like X's dimmed timeline, so the page stays readable behind the menu.
-    private var revealedScreenTint: Color {
-        Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(white: 0.36, alpha: 1)
-                : UIColor(white: 0.62, alpha: 1)
-        })
-    }
-
-    private var menuOpenAnimation: Animation? {
-        reduceMotion ? nil : .smooth(duration: 0.42)
-    }
-
-    private var menuCloseAnimation: Animation? {
-        reduceMotion ? nil : .smooth(duration: 0.3)
-    }
-
-    private func openMenu() {
+    private func openYou() {
         dismissKeyboard()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(menuOpenAnimation) {
-            menuOpen = true
-        }
+        switchTo(.you)
     }
 
-    private func closeMenu() {
-        withAnimation(menuCloseAnimation) {
-            menuDrag = 0
-            menuOpen = false
-        }
-        menuDragArmed = false
+    private func showFootprint() {
+        switchTo(.map)
+        footprintRequest += 1
     }
 
     private func dismissKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-
-    private var canEdgeOpenMenu: Bool {
-        !menuOpen && tab == .home && forYouVisible && (paths[.home] ?? []).isEmpty
-    }
-
-    /// 0 when the drawer is shut, 1 when it covers the page. Follows a finger drag in between.
-    private func menuReveal(drawerWidth: CGFloat) -> CGFloat {
-        guard drawerWidth > 0 else { return menuOpen ? 1 : 0 }
-        return min(1, max(0, (menuOffset(drawerWidth: drawerWidth) + drawerWidth) / drawerWidth))
-    }
-
-    private func menuOffset(drawerWidth: CGFloat) -> CGFloat {
-        let closed = -drawerWidth
-        guard menuOpen else { return min(0, closed + max(0, menuDrag)) }
-        return min(0, menuDrag)
-    }
-
-    /// Rightward drag from the screen's left edge, only on For you. The page slides with the finger.
-    private func trackEdgeOpen(drawerWidth: CGFloat, translation: CGFloat) {
-        if !menuDragArmed {
-            menuDragArmed = true
-            dismissKeyboard()
-        }
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            menuDrag = min(drawerWidth, max(0, translation))
-        }
-    }
-
-    private func finishEdgeOpen(drawerWidth: CGFloat, translation: CGFloat, velocity: CGFloat, cancelled: Bool) {
-        guard menuDragArmed else { return }
-        menuDragArmed = false
-        let openDrag = min(drawerWidth, max(0, translation))
-        let shouldOpen = !cancelled && (openDrag > 56 || velocity > 700)
-        guard shouldOpen else {
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) { menuDrag = 0 }
-            return
-        }
-        // Match the finger's current offset, then animate the rest of the way open.
-        // menuDrag is measured from the closed edge while shut, and from the open edge once open.
-        let parked = -drawerWidth + openDrag
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            menuOpen = true
-            menuDrag = parked
-        }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        Task { @MainActor in
-            withAnimation(menuOpenAnimation) { menuDrag = 0 }
-        }
-    }
-
-    /// Leftward swipe closes the open drawer. A mostly vertical drag still scrolls the list.
-    private func menuDismissDrag(drawerWidth: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 18, coordinateSpace: .local)
-            .onChanged { value in
-                guard menuOpen else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if !menuDragArmed {
-                    guard dx < -12, abs(dx) > abs(dy) * 1.2 else { return }
-                    menuDragArmed = true
-                    suppressDrawerSelection = true
-                }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { menuDrag = min(0, dx) }
-            }
-            .onEnded { value in
-                let traveled = min(menuDrag, value.translation.width)
-                let predicted = value.predictedEndTranslation.width
-                let swiped = menuDragArmed
-                let shouldClose = swiped && (traveled < -72 || predicted < -drawerWidth * 0.35)
-                menuDragArmed = false
-                if shouldClose {
-                    closeMenu()
-                } else {
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
-                        menuDrag = 0
-                    }
-                }
-                guard swiped else { return }
-                // The row's button action arrives with this touch-up, sometimes just after it.
-                suppressDrawerSelection = true
-                drawerSelectionBlock += 1
-                let token = drawerSelectionBlock
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(350))
-                    guard drawerSelectionBlock == token else { return }
-                    suppressDrawerSelection = false
-                }
-            }
     }
 
     // MARK: Chat
@@ -687,12 +498,15 @@ public struct RootTabView: View {
         }
     }
 
-    private func toggleShare(_ plan: Itinerary) {
+    private func uploadRoute(_ plan: Itinerary) async -> ContentStore.UploadOutcome {
+        await content.upload(plan, chinese: RouteText.usesChinese(plan, localeChinese: chinese))
+    }
+
+    private func removeFromCommunity(_ plan: Itinerary) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         Task {
-            if !content.isInMyRoutes(plan.id) { await content.save(plan) }
-            let shared = savedRoutes.first { $0.id == plan.id }?.sharedAt != nil
-            await content.setShared(plan.id, !shared)
+            await content.setShared(plan.id, false)
+            await content.refreshFeed()
         }
     }
 
@@ -703,16 +517,19 @@ public struct RootTabView: View {
 
     // MARK: Saves
 
-    private func addLink(_ text: String) {
+    private func addLink(_ text: String, revealOnMap: Bool = false) {
         guard let (url, _) = LinkAnalyzer.extract(text) else {
-            linkNotice = chinese ? zh("找不到連結，請貼上完整網址。") : "That doesn't look like a link. Paste the full address."
+            reportLink(chinese ? zh("找不到連結，請貼上完整的 Instagram 或小紅書網址。") : "That doesn't look like a link. Paste the full Instagram or RedNote address.", alert: revealOnMap)
             return
         }
         if savedLinks.contains(where: { $0.url == url.absoluteString }) {
-            linkNotice = chinese ? zh("此連結已收藏。") : "You've already saved that link."
+            reportLink(chinese ? zh("此連結已收藏。") : "You've already saved that link.", alert: revealOnMap)
             return
         }
         linkNotice = ""
+        if revealOnMap {
+            linkStatus = chinese ? zh("正在找出地點…") : "Finding the place…"
+        }
         let pending = PendingLink(text: url.absoluteString)
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             pendingLinks.insert(pending, at: 0)
@@ -726,14 +543,26 @@ public struct RootTabView: View {
                 pendingLinks.removeAll { $0.id == pending.id }
                 if let link { savedLinks.insert(link, at: 0) }
             }
+            if revealOnMap { linkStatus = "" }
             guard let link else {
-                linkNotice = asksChinese ? zh("無法讀取此連結，請再試一次。") : "Couldn't read that link. Try again."
+                reportLink(asksChinese ? zh("無法讀取此連結，請再試一次。") : "Couldn't read that link. Try again.", alert: revealOnMap)
                 return
             }
             SavedLinkLibrary.save(savedLinks)
             UINotificationFeedbackGenerator().notificationOccurred(link.pinned ? .success : .warning)
+            if revealOnMap {
+                if link.pinned {
+                    showOnMap(link)
+                } else {
+                    linkAlert = asksChinese ? zh("已收藏，但未能在地圖上找到這個地點。") : "Saved, but the place couldn't be found on the map."
+                }
+            }
             await sync.push(.savedLinks, link, updatedAt: link.savedAt)
         }
+    }
+
+    private func reportLink(_ message: String, alert: Bool) {
+        if alert { linkAlert = message } else { linkNotice = message }
     }
 
     private func deleteLink(_ link: SavedLink) {
@@ -804,42 +633,6 @@ public struct RootTabView: View {
         mapState.show(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
             span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
-        ))
-    }
-
-    private func showEvent(_ item: WhatsOnItem) {
-        let title = item.title(chinese: chinese)
-        clearShortcut()
-        searchTask?.cancel()
-        searchGeneration += 1
-        mapPins = [WTMap.MapPin(
-            id: "event-\(item.id)",
-            latitude: item.latitude,
-            longitude: item.longitude,
-            title: item.venue(chinese: chinese),
-            symbol: item.symbol,
-            selected: true
-        )]
-        mapPlace = ExplorePlace(
-            id: item.id,
-            title: title,
-            category: item.category(chinese: chinese),
-            symbol: item.symbol,
-            details: [
-                .init(symbol: "mappin.and.ellipse", text: item.venue(chinese: chinese)),
-                .init(symbol: "clock", text: item.when(chinese: chinese)),
-            ],
-            photoName: item.photoName,
-            photoKey: item.photoKey,
-            link: item.link,
-            latitude: item.latitude,
-            longitude: item.longitude
-        )
-        areaLabel = title
-        switchTo(.map)
-        mapState.show(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: item.latitude, longitude: item.longitude),
-            span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
         ))
     }
 

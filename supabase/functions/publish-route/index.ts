@@ -51,7 +51,17 @@ Deno.serve(async (req) => {
     const title = stripLinksAndPhones(body.title).slice(0, 120);
     const description = stripLinksAndPhones(body.description ?? "").slice(0, 2000);
 
-    // Duplicate check on stop list for this owner
+    if (body.route_id) {
+      const { data: owned } = await ctx.supabaseAdmin
+        .from("routes")
+        .select("id")
+        .eq("id", body.route_id)
+        .eq("owner_id", ctx.user.id)
+        .maybeSingle();
+      if (!owned) throw new AppError("not_your_route", "You can only upload your own routes", 403);
+    }
+
+    // Duplicate check on stop list for this owner. Uploading an already saved route is not a duplicate.
     const stopKey = JSON.stringify(body.stops);
     const { data: existing } = await ctx.supabaseUser
       .from("routes")
@@ -60,6 +70,7 @@ Deno.serve(async (req) => {
       .limit(20);
 
     for (const row of existing ?? []) {
+      if ((row as { id: string }).id === body.route_id) continue;
       const versions = (row as { route_versions?: Array<{ stops: unknown }> }).route_versions;
       for (const v of versions ?? []) {
         if (JSON.stringify(v.stops) === stopKey) {
@@ -108,7 +119,7 @@ Deno.serve(async (req) => {
       routeId = route.id;
     }
 
-    const { data: lastVer } = await ctx.supabaseUser
+    const { data: lastVer } = await ctx.supabaseAdmin
       .from("route_versions")
       .select("version_no")
       .eq("route_id", routeId)
@@ -122,7 +133,8 @@ Deno.serve(async (req) => {
       tip: s.tip ? stripLinksAndPhones(String(s.tip)).slice(0, 280) : "",
     }));
 
-    const { data: version, error: verErr } = await ctx.supabaseUser
+    // The service role records the safety result; client inserts are forced to pending.
+    const { data: version, error: verErr } = await ctx.supabaseAdmin
       .from("route_versions")
       .insert({
         route_id: routeId,
@@ -147,7 +159,7 @@ Deno.serve(async (req) => {
       throw new AppError("version_failed", verErr?.message ?? "version create failed", 500);
     }
 
-    await ctx.supabaseUser
+    await ctx.supabaseAdmin
       .from("routes")
       .update({
         current_version_id: version.id,

@@ -8,11 +8,13 @@ import WTMap
 struct RouteMapScreen: View {
     var weatherText: String
     var isSaved: Bool
-    var isShared: Bool
+    var isMine: Bool
+    var upload: SavedRoute.Upload
     var onClose: () -> Void
     var onAsk: (Itinerary) -> Void
     var onSave: (Itinerary) -> Void
-    var onToggleShare: (Itinerary) -> Void
+    var onUpload: (Itinerary) async -> ContentStore.UploadOutcome
+    var onRemoveFromCommunity: (Itinerary) -> Void
 
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,6 +26,10 @@ struct RouteMapScreen: View {
     @State private var draft: Itinerary
     @State private var editing = false
     @State private var addingStop = false
+    @State private var uploadRequest: Itinerary?
+    @State private var uploading = false
+    @State private var confirmingRemoval = false
+    @State private var toast: String?
     private let catalog = PlaceCatalog.shared
     private let startTime: Date
 
@@ -31,20 +37,24 @@ struct RouteMapScreen: View {
         plan: Itinerary,
         weatherText: String = "",
         isSaved: Bool = true,
-        isShared: Bool = false,
+        isMine: Bool = true,
+        upload: SavedRoute.Upload = .none,
         onClose: @escaping () -> Void,
         onAsk: @escaping (Itinerary) -> Void = { _ in },
         onSave: @escaping (Itinerary) -> Void = { _ in },
-        onToggleShare: @escaping (Itinerary) -> Void = { _ in }
+        onUpload: @escaping (Itinerary) async -> ContentStore.UploadOutcome = { _ in .review },
+        onRemoveFromCommunity: @escaping (Itinerary) -> Void = { _ in }
     ) {
         _draft = State(initialValue: plan)
         self.weatherText = weatherText
         self.isSaved = isSaved
-        self.isShared = isShared
+        self.isMine = isMine
+        self.upload = upload
         self.onClose = onClose
         self.onAsk = onAsk
         self.onSave = onSave
-        self.onToggleShare = onToggleShare
+        self.onUpload = onUpload
+        self.onRemoveFromCommunity = onRemoveFromCommunity
         let coordinates = plan.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         _mapState = State(initialValue: MapState(region: Self.region(fitting: coordinates)))
         startTime = Self.nextQuarterHour(after: Date())
@@ -98,6 +108,28 @@ struct RouteMapScreen: View {
             if editing { editBar } else { actionBar }
         }
         .background(Theme.background)
+        .overlay(alignment: .top) {
+            if let toast {
+                UploadToast(text: toast)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 60)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: toast)
+        .uploadConfirmation($uploadRequest, chinese: chinese, onUpload: startUpload)
+        .confirmationDialog(
+            chinese ? zh("從社群移除這條路線？") : "Remove this route from the community?",
+            isPresented: $confirmingRemoval,
+            titleVisibility: .visible
+        ) {
+            Button(chinese ? zh("從社群移除") : "Remove from community", role: .destructive) {
+                onRemoveFromCommunity(plan)
+            }
+            Button(chinese ? zh("取消") : "Cancel", role: .cancel) {}
+        } message: {
+            Text(chinese ? zh("路線會保留在你的「路線」中，其他人將不再在主頁看到。") : "It stays in your Routes, but other people won't see it on Home.")
+        }
         .sheet(isPresented: $addingStop) {
             AddStopSheet(chinese: chinese, near: plan.stops.last, excluded: Set(plan.stops.map(\.id)), onPick: addStop)
                 .presentationDetents([.medium, .large])
@@ -346,7 +378,66 @@ struct RouteMapScreen: View {
         }
     }
 
+    @ViewBuilder
     private func legRow(_ leg: ItineraryLeg) -> some View {
+        if let options = leg.options, !options.isEmpty {
+            transitChoices(leg, options: options)
+        } else {
+            plainLegRow(leg)
+        }
+    }
+
+    /// A hop over the walking limit: why, then each way to ride it, fastest first and outlined.
+    private func transitChoices(_ leg: ItineraryLeg, options: [TransitOption]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(
+                chinese
+                    ? zh("約 \(RouteText.distance(leg.distanceMeters, chinese: true))，太遠不宜步行")
+                    : "\(RouteText.distance(leg.distanceMeters, chinese: false)), too far to walk",
+                systemImage: "figure.walk.motion.trianglebadge.exclamationmark"
+            )
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.textSecondary)
+            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                HStack(spacing: 12) {
+                    Image(systemName: RouteText.modeSymbol(option.mode))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(optionTint(option), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(option.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(2)
+                        Text(option.detail)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    Text(RouteText.duration(option.minutes, chinese: chinese))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                .padding(12)
+                .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(index == 0 ? Theme.textPrimary : Theme.separator, lineWidth: index == 0 ? 2 : 1)
+                )
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.vertical, 10)
+    }
+
+    private func optionTint(_ option: TransitOption) -> Color {
+        if let hex = option.lineColorHex, let value = UInt32(hex, radix: 16) { return Color(hex: value) }
+        return option.mode == "bus" ? Color(hex: 0xE2231A) : Theme.ink
+    }
+
+    private func plainLegRow(_ leg: ItineraryLeg) -> some View {
         let parts = [
             leg.distanceMeters > 0 ? RouteText.distance(leg.distanceMeters, chinese: chinese) : nil,
             leg.minutes > 0 ? RouteText.duration(leg.minutes, chinese: chinese) : nil,
@@ -370,38 +461,66 @@ struct RouteMapScreen: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onAsk(plan)
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "sparkles")
-                    Text(chinese ? zh("請 AI 修改這條路線…") : "Ask anything…")
-                        .lineLimit(1)
-                }
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .frame(height: 48)
-                .background(Theme.brandGradient, in: Capsule())
-                .shadow(color: Theme.brand.opacity(0.35), radius: 10, y: 4)
-            }
-            .buttonStyle(XPress())
-            .accessibilityHint(chinese ? zh("在 AI 對話中繼續修改這條路線") : "Continues this route in the AI chat")
-            Spacer(minLength: 0)
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                if isSaved { onToggleShare(plan) } else { onSave(plan) }
-            } label: {
-                Label(saveTitle, systemImage: saveSymbol)
-                    .font(.subheadline.weight(.bold))
+                Image(systemName: "sparkles")
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
-                    .padding(.horizontal, 16)
-                    .frame(height: 48)
-                    .background(Theme.surfaceElevated, in: Capsule())
-                    .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+                    .frame(width: Theme.buttonHeight, height: Theme.buttonHeight)
+                    .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.cornerButton, style: .continuous))
                     .softShadow()
             }
             .buttonStyle(XPress())
+            .accessibilityLabel(chinese ? zh("請 AI 修改這條路線") : "Ask AI to change this route")
+            InkButton(primaryTitle, symbol: primarySymbol, isLoading: uploading, action: primaryAction)
+                .softShadow()
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+
+    private var primaryTitle: String {
+        if !isSaved { return chinese ? zh("儲存路線") : "Save route" }
+        if !isMine { return chinese ? zh("已儲存") : "Saved" }
+        switch upload {
+        case .none: return chinese ? zh("上傳到社群") : "Upload to community"
+        case .review: return chinese ? zh("審核中") : "In review"
+        case .live: return chinese ? zh("已在主頁上線") : "Live on Home"
+        }
+    }
+
+    private var primarySymbol: String {
+        if !isSaved { return "bookmark" }
+        if !isMine { return "bookmark.fill" }
+        switch upload {
+        case .none: return "square.and.arrow.up.on.square"
+        case .review: return "clock"
+        case .live: return "checkmark.circle"
+        }
+    }
+
+    private func primaryAction() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if !isSaved {
+            onSave(plan)
+        } else if isMine {
+            if upload == .none { uploadRequest = plan } else { confirmingRemoval = true }
+        }
+    }
+
+    private func startUpload(_ plan: Itinerary) {
+        uploading = true
+        Task {
+            let outcome = await onUpload(plan)
+            uploading = false
+            if case .failed = outcome {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+            let text = outcome.message(chinese: chinese)
+            toast = text
+            try? await Task.sleep(for: .seconds(3.5))
+            if toast == text { toast = nil }
+        }
     }
 
     private var editBar: some View {
@@ -537,16 +656,6 @@ struct RouteMapScreen: View {
     private func refit() {
         mapState.show(Self.region(fitting: coordinates))
         cameraToken = mapState.focusToken
-    }
-
-    private var saveTitle: String {
-        if !isSaved { return chinese ? zh("儲存") : "Save" }
-        return isShared ? (chinese ? zh("已分享") : "Shared") : (chinese ? zh("分享") : "Share")
-    }
-
-    private var saveSymbol: String {
-        if !isSaved { return "bookmark" }
-        return isShared ? "checkmark" : "person.2"
     }
 
     private func focus(_ stop: ItineraryStop) {

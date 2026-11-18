@@ -56,7 +56,7 @@ struct XTabBar: View {
         case .map: "map"
         case .ask: ""
         case .routes: "point.topleft.down.to.point.bottomright.curvepath"
-        case .saves: "bookmark"
+        case .you: "person"
         }
     }
 }
@@ -89,8 +89,8 @@ struct AvatarButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(XPress())
-        .accessibilityLabel(locale.prefersChinese ? zh("打開選單") : "Open menu")
-        .accessibilityHint(locale.prefersChinese ? zh("個人檔案及設定") : "Profile and settings")
+        .accessibilityLabel(locale.prefersChinese ? zh("我的") : "You")
+        .accessibilityHint(locale.prefersChinese ? zh("帳戶、收藏及設定") : "Account, saved places and settings")
     }
 }
 

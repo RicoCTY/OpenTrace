@@ -9,10 +9,11 @@ import WTMap
 struct FeedScreen: View {
     var weatherText: String
     var warning: WeatherWarning?
-    var onOpenMenu: () -> Void
+    /// Shown while a pasted link is being turned into a map pin.
+    var linkStatus: String
+    var onSaveLink: (String) -> Void
     var onOpenPlan: (Itinerary) -> Void
     var onShowPlace: (CatalogPlace, [ExplorePlace.Detail]) -> Void
-    var onShowEvent: (WhatsOnItem) -> Void
     var onOpenGuide: (UUID) -> Void
     /// Paging between the home tabs is switched off while the side menu is open.
     var pagingEnabled = true
@@ -30,13 +31,9 @@ struct FeedScreen: View {
     @State private var nearbyState = NearbyState.idle
     @State private var nearbyFilter: String?
     @State private var locator = OneShotLocation()
-    @State private var whatsOn: [WhatsOnItem] = []
-    @State private var whatsOnFilter: String?
-    @State private var whatsOnState = LoadState.loading
     @State private var topBarHeight: CGFloat = 98
     @State private var bottomInset: CGFloat = 0
-
-    private enum LoadState { case loading, loaded, failed }
+    @State private var addSheet = false
 
     private var chinese: Bool { locale.prefersChinese }
 
@@ -45,7 +42,6 @@ struct FeedScreen: View {
             HStack(spacing: 0) {
                 forYou.containerRelativeFrame(.horizontal).id(0)
                 nearbyList.containerRelativeFrame(.horizontal).id(1)
-                whatsOnList.containerRelativeFrame(.horizontal).id(2)
             }
             .scrollTargetLayout()
             .background(HorizontalBounceLock())
@@ -65,10 +61,19 @@ struct FeedScreen: View {
         .overlay(alignment: .top) {
             Color.clear
                 .frame(height: 0)
-                .background(Theme.background.ignoresSafeArea(edges: .top))
+                .background(Theme.surface.ignoresSafeArea(edges: .top))
                 .allowsHitTesting(false)
         }
-        .background(Theme.background)
+        .background(Theme.surface)
+        .sheet(isPresented: $addSheet) {
+            AddLinkSheet(chinese: chinese) { text in
+                addSheet = false
+                onSaveLink(text)
+            }
+            .presentationDetents([.height(360)])
+            .presentationCornerRadius(32)
+            .presentationBackground(Theme.surfaceElevated)
+        }
         .onChange(of: page) { _, new in
             guard let new, new != tab else { return }
             if pagingEnabled { tab = new } else { page = tab }
@@ -86,38 +91,39 @@ struct FeedScreen: View {
         .onChange(of: content.places.count) { old, _ in
             if old == 0, nearbyState != .idle { Task { await loadNearby() } }
         }
-        .task { await loadWhatsOn() }
     }
 
-    private func loadWhatsOn() async {
-        whatsOnState = .loading
-        let items = await CityEvents.load()
-        withAnimation(.easeOut(duration: 0.2)) {
-            whatsOn = items
-            if let whatsOnFilter, !items.contains(where: { $0.categoryEn == whatsOnFilter }) {
-                self.whatsOnFilter = nil
-            }
-            whatsOnState = items.isEmpty ? .failed : .loaded
-        }
-        PlacePhoto.prefetch(items.prefix(12).map { ($0.photoKey, $0.photoName, $0.latitude, $0.longitude, nil) })
-    }
-
-    /// Header plus the For you / Nearby / What's on tabs, floating over the lists.
+    /// Header plus the For you / Nearby tabs, floating over the lists.
     private var topChrome: some View {
         VStack(spacing: 0) {
             XHeader {
-                AvatarButton(action: onOpenMenu)
-            } center: {
-                EmptyView()
-            } trailing: {
                 weatherBadge
+            } center: {
+                Image("OpenTraceWordmark", bundle: .main)
+                    .resizable()
+                    .renderingMode(.template)
+                    .scaledToFit()
+                    .frame(height: 26)
+                    .foregroundStyle(Theme.textPrimary)
+                    .accessibilityLabel("OpenTrace")
+                    .accessibilityAddTraits(.isHeader)
+            } trailing: {
+                XIconButton("plus", label: chinese ? zh("加入連結") : "Add a link") { addSheet = true }
+            }
+            if !linkStatus.isEmpty {
+                Text(linkStatus)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
             }
             XTopTabs(
-                items: chinese ? [zh("為你推薦"), zh("附近"), zh("今日好去處")] : ["For you", "Nearby", "What's on"],
+                items: chinese ? [zh("為你推薦"), zh("附近")] : ["For you", "Nearby"],
                 selection: $tab
             )
         }
-        .background(Theme.background)
+        .background(Theme.surface)
     }
 
 
@@ -136,7 +142,7 @@ struct FeedScreen: View {
             .padding(.horizontal, 10)
             .frame(height: 32)
             .background(Theme.fill, in: Capsule())
-            .padding(.trailing, 6)
+            .padding(.leading, 6)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(chinese ? zh("現在 \(weatherText)") : "Now \(weatherText)")
         } else {
@@ -148,25 +154,22 @@ struct FeedScreen: View {
 
     private var forYou: some View {
         ScrollView {
-            LazyVStack(spacing: 18) {
+            LazyVStack(spacing: 8) {
                 if let warning {
                     warningBanner(warning)
                 }
                 if content.feed.isEmpty, content.feedPhase != .failed {
-                    ForEach(0..<3, id: \.self) { index in
+                    ForEach(0..<3, id: \.self) { _ in
                         RouteCardSkeleton()
-                        if index == 1 { whatsOnModule }
                     }
                 } else if content.feed.isEmpty {
                     feedFailure
-                    whatsOnModule
                 }
                 ForEach(Array(content.feed.enumerated()), id: \.element.id) { index, route in
                     postCard(route)
                         .onAppear {
                             if index == content.feed.count - 1 { Task { await content.loadMoreFeed() } }
                         }
-                    if index == 1 { whatsOnModule }
                     if index == 3 || (index == content.feed.count - 1 && content.feed.count <= 3) { guidesModule }
                 }
                 Color.clear.frame(height: 24)
@@ -212,97 +215,6 @@ struct FeedScreen: View {
             onLike: { Task { await content.toggleLike(route.id) } },
             onSave: { Task { await content.toggleSave(route.id) } }
         )
-    }
-
-    private var whatsOnModule: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HomeSectionHeader(
-                title: chinese ? zh("今日好去處") : "What's on today",
-                actionTitle: chinese ? zh("全部") : "See all",
-                action: { withAnimation(.smooth(duration: 0.28)) { tab = 2 } }
-            )
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    if whatsOnState == .loading {
-                        ForEach(0..<3, id: \.self) { _ in whatsOnCardSkeleton }
-                    } else {
-                        ForEach(whatsOn.prefix(10)) { item in
-                            whatsOnCard(item)
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollClipDisabled()
-            .padding(.horizontal, -16)
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func whatsOnCard(_ item: WhatsOnItem) -> some View {
-        let shape = RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous)
-        return Button { openEvent(item) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                PlacePhoto(key: item.photoKey, name: item.photoName, latitude: item.latitude, longitude: item.longitude)
-                    .frame(height: 140)
-                    .frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.category(chinese: chinese))
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(item.title(chinese: chinese))
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2, reservesSpace: true)
-                    whereAndWhen(item)
-                        .font(.caption)
-                        .padding(.top, 2)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(width: 248)
-            .background(Theme.surfaceElevated)
-            .clipShape(shape)
-            .homeCardShadow()
-            .contentShape(shape)
-        }
-        .buttonStyle(XPress())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
-    }
-
-    private var whatsOnCardSkeleton: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Skeleton(cornerRadius: 0).frame(height: 140)
-            VStack(alignment: .leading, spacing: 8) {
-                SkeletonLine(width: 70, height: 10)
-                SkeletonLine(height: 14)
-                SkeletonLine(width: 150, height: 14)
-                SkeletonLine(width: 120, height: 10)
-                SkeletonLine(width: 90, height: 10)
-            }
-            .padding(12)
-        }
-        .frame(width: 248)
-        .background(Theme.surfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous))
-        .homeCardShadow()
-    }
-
-    /// Venue and time on their own lines, each with an icon, so no separators are needed.
-    private func whereAndWhen(_ item: WhatsOnItem) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label(item.venue(chinese: chinese), systemImage: "mappin.and.ellipse")
-            Label(item.when(chinese: chinese), systemImage: "clock")
-        }
-        .labelStyle(CompactLabel())
-        .foregroundStyle(Theme.textSecondary)
-        .lineLimit(1)
     }
 
     @ViewBuilder
@@ -399,173 +311,6 @@ struct FeedScreen: View {
         .padding(14)
         .background(Theme.warningFill.opacity(0.14), in: RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous))
         .accessibilityElement(children: .combine)
-    }
-
-    // MARK: What's on
-
-    private var whatsOnList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
-                    XSectionTitle(chinese ? zh("今日") : "Today")
-                    Text(todayLine)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 4)
-                if whatsOnState == .loaded, whatsOnCategories.count > 1 {
-                    whatsOnFilters
-                        .padding(.bottom, 4)
-                }
-                switch whatsOnState {
-                case .loading:
-                    ForEach(0..<6, id: \.self) { _ in
-                        whatsOnRowSkeleton
-                        Hairline()
-                    }
-                case .failed:
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(chinese ? zh("暫時未能載入今日活動，請檢查網絡後再試。") : "Couldn't load today's events. Check your connection and try again.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                        OutlineButton(chinese ? zh("再試一次") : "Try again", symbol: "arrow.clockwise") {
-                            Task { await loadWhatsOn() }
-                        }
-                    }
-                    .padding(16)
-                case .loaded:
-                    let events = filteredWhatsOn
-                    if events.isEmpty {
-                        Text(chinese ? zh("這個分類今日暫時沒有活動。") : "Nothing in this category today.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 28)
-                    }
-                    ForEach(events) { item in
-                        whatsOnRow(item)
-                        Hairline()
-                    }
-                    Text(sourceLine)
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                }
-                Color.clear.frame(height: 24)
-            }
-        }
-        .scrollIndicators(.visible, axes: .vertical)
-        .safeAreaPadding(.top, topBarHeight)
-        .safeAreaPadding(.bottom, bottomInset)
-        .tracksHomeChrome(chrome, active: tab == 2, distance: topBarHeight)
-    }
-
-    private var whatsOnCategories: [(key: String, title: String, symbol: String)] {
-        whatsOn.reduce(into: []) { result, item in
-            guard !result.contains(where: { $0.key == item.categoryEn }) else { return }
-            result.append((item.categoryEn, item.category(chinese: chinese), item.symbol))
-        }
-    }
-
-    private var filteredWhatsOn: [WhatsOnItem] {
-        guard let whatsOnFilter else { return whatsOn }
-        return whatsOn.filter { $0.categoryEn == whatsOnFilter }
-    }
-
-    private var whatsOnFilters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                XChip(chinese ? zh("全部") : "All", selected: whatsOnFilter == nil) { selectWhatsOn(nil) }
-                ForEach(whatsOnCategories, id: \.key) { category in
-                    XChip(category.title, symbol: category.symbol, selected: whatsOnFilter == category.key) {
-                        selectWhatsOn(category.key)
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private func selectWhatsOn(_ value: String?) {
-        UISelectionFeedbackGenerator().selectionChanged()
-        withAnimation(.smooth(duration: 0.25)) { whatsOnFilter = value }
-    }
-
-    private var todayLine: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: chinese ? ChineseScript.dateLocaleIdentifier : "en_GB")
-        formatter.dateFormat = chinese ? zh("M月d日 EEEE") : "EEEE d MMMM"
-        return formatter.string(from: Date())
-    }
-
-    private var sourceLine: String {
-        let names = whatsOn.map { $0.source(chinese: chinese) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        return chinese
-            ? zh("活動資料來自政府開放數據：\(names.joined(separator: "、"))。")
-            : "Events from Hong Kong government open data: \(names.joined(separator: ", "))."
-    }
-
-    /// X "What's happening" style: small category line, bold title, where and when, venue photo on the right.
-    private func whatsOnRow(_ item: WhatsOnItem) -> some View {
-        Button { openEvent(item) } label: {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 4) {
-                        Image(systemName: item.symbol)
-                        Text(item.category(chinese: chinese))
-                    }
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Theme.fill, in: Capsule())
-                    Text(item.title(chinese: chinese))
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(3)
-                    whereAndWhen(item)
-                        .font(.footnote)
-                        .padding(.top, 2)
-                }
-                Spacer(minLength: 8)
-                PlacePhoto(key: item.photoKey, name: item.photoName, latitude: item.latitude, longitude: item.longitude)
-                    .frame(width: 76, height: 76)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.separator, lineWidth: 1))
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(XPress())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
-    }
-
-    private var whatsOnRowSkeleton: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                SkeletonLine(width: 70, height: 10)
-                SkeletonLine(height: 16)
-                SkeletonLine(width: 160, height: 10)
-                SkeletonLine(width: 110, height: 10)
-            }
-            Spacer(minLength: 8)
-            Skeleton(cornerRadius: 12).frame(width: 76, height: 76)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
-    private func openEvent(_ item: WhatsOnItem) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        onShowEvent(item)
     }
 
     // MARK: Nearby

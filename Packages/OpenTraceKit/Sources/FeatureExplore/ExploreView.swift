@@ -104,8 +104,12 @@ public struct ExploreView: View {
     var spots: [MapSpot]
     var events: [MapSpot]
     var onOpenSpot: (MapSpot) -> Void
-    @State private var detent = PanelDetent.half
+    @State private var detent = PanelDetent.peek
     @State private var footprint = false
+    /// Walking line from the user to the selected place, and its length and time.
+    @State private var placeRoute: [CLLocationCoordinate2D] = []
+    @State private var placeWalk: (meters: Int, minutes: Int)?
+    @FocusState private var searchFocused: Bool
     @State private var planningMTR = false
     @State private var keyboardUp = false
     @State private var locateToken = 0
@@ -187,7 +191,7 @@ public struct ExploreView: View {
             MapCanvas(
                 state: $mapState,
                 pins: footprint ? [] : pins,
-                route: route,
+                route: footprint ? [] : (route.isEmpty ? placeRoute : route),
                 focusToken: mapState.focusToken,
                 bottomInset: restingHeight,
                 locateToken: locateToken,
@@ -207,41 +211,28 @@ public struct ExploreView: View {
                     .accessibilityLabel(asksInChinese ? zh("關閉鍵盤") : "Dismiss keyboard")
                     .accessibilityAddTraits(.isButton)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Button(action: onOpenMenu) {
-                        XAvatar(size: 32)
-                            .frame(width: 44, height: 44)
-                            .background(Theme.surface, in: Circle())
-                            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(ExplorePress())
-                    .accessibilityLabel(asksInChinese ? zh("打開選單") : "Open menu")
-                    searchBar
-                }
-                .padding(.top, topInset + 4)
-                if !footprint {
-                    quickActions
-                }
+            VStack(spacing: 10) {
                 if let warning {
-                    Text(warning.name).font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(8)
-                        .background(warning.blocksOutdoor ? Color.black : Theme.warningFill)
+                    Label(warning.name, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(warning.blocksOutdoor ? Color.black : Theme.warningFill, in: Capsule())
                         .foregroundStyle(warning.blocksOutdoor ? Color.white : Color.black)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                if let placeWalk, place != nil, !footprint {
+                    walkLabel(placeWalk)
                 }
                 Spacer()
             }
+            .padding(.top, topInset + 8)
             .padding(.horizontal, 12)
-            .allowsHitTesting(detent != .full)
-            .accessibilityHidden(detent == .full)
+            .frame(maxWidth: .infinity)
+            .allowsHitTesting(false)
+            .opacity(detent == .full ? 0 : 1)
             BottomPanel(detent: $detent, dragOnlyHandle: detent == .full, ownsDrag: true, onHandleTap: toggleSheet) {
                 VStack(alignment: .leading, spacing: 12) {
-                    sheetTitle
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: toggleSheet)
+                    sheetHeader
                     Group {
                         if footprint {
                             FootprintBoard(marks: districtMarks, fraction: shownFraction, chinese: asksInChinese, onShare: shareFootprint, canScroll: detent == .full && sheetDrag <= 0, onAtTop: { sheetAtTop = $0 })
@@ -257,10 +248,7 @@ public struct ExploreView: View {
             .simultaneousGesture(sheetDragGesture(total: geo.size.height))
         }
         .overlay(alignment: .bottomTrailing) {
-            VStack(spacing: 12) {
-                modeButton
-                locateButton
-            }
+            locateButton
             .padding(.trailing, 16)
             .padding(.bottom, panelHeight + 16)
             .opacity(detent == .full ? 0 : 1)
@@ -283,7 +271,7 @@ public struct ExploreView: View {
                 footprint = false
                 withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
             } else if !restaurantsActive, place == nil {
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
             }
         }
         .onChange(of: restaurantsActive) { _, active in
@@ -292,13 +280,13 @@ public struct ExploreView: View {
                 footprint = false
                 withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
             } else if activeShortcut == nil, place == nil {
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
             }
         }
         .onChange(of: place?.id) { _, id in
             if id == nil {
                 guard activeShortcut == nil, !restaurantsActive, !planningMTR else { return }
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
                 return
             }
             planningMTR = false
@@ -306,6 +294,11 @@ public struct ExploreView: View {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
         }
         .task(id: locationKey) { await resolveHere() }
+        .task(id: place?.id) { await loadWalk(to: place) }
+        .onChange(of: searchFocused) { _, focused in
+            guard focused, detent == .peek else { return }
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+        }
         .onChange(of: footprintRequest) { _, _ in
             selectFootprint(true)
         }
@@ -331,44 +324,132 @@ public struct ExploreView: View {
         locale.language.languageCode == .chinese
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 8) {
+    /// The sheet's top row: "Where to?" while browsing, or the title of what is open with a way back.
+    @ViewBuilder
+    private var sheetHeader: some View {
+        if browsing {
+            HStack(spacing: 10) {
+                searchField
+                if !weatherText.isEmpty {
+                    WeatherPill(weatherText, warning: warning != nil)
+                }
+            }
+        } else {
+            HStack(alignment: .center, spacing: 12) {
+                Text(panelTitle)
+                    .font(Theme.sheetTitle)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Button(action: closeCurrent) {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(Theme.fill, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(ExplorePress())
+                .accessibilityLabel(asksInChinese ? zh("關閉") : "Close")
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: toggleSheet)
+        }
+    }
+
+    /// Nothing is selected, filtered or open, so the sheet offers search and suggestions.
+    private var browsing: Bool {
+        place == nil && !footprint && !planningMTR && !restaurantsActive && activeShortcut == nil && pins.isEmpty
+    }
+
+    private func closeCurrent() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        dismissKeyboard()
+        if footprint {
+            selectFootprint(false)
+        } else if planningMTR {
+            planningMTR = false
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+        } else if place != nil, restaurantsActive || activeShortcut != nil {
+            onClosePlace()
+        } else {
+            query = ""
+            onClearShortcut()
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
-            TextField(asksInChinese ? zh("搜尋地方") : "Search here", text: $query)
-                .font(.body)
+                .foregroundStyle(Theme.textPrimary)
+            TextField(asksInChinese ? zh("想去哪裡？") : "Where to?", text: $query)
+                .font(.body.weight(.medium))
                 .submitLabel(.search)
+                .focused($searchFocused)
                 .onSubmit {
                     dismissKeyboard()
                     onSearch(query)
                 }
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(asksInChinese ? zh("清除") : "Clear")
+            }
         }
+        .padding(.horizontal, 16)
+        .frame(height: 52)
+        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Black label floating over the map, like a trip time on a ride app.
+    private func walkLabel(_ walk: (meters: Int, minutes: Int)) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "figure.walk")
+            Text(walkText(walk))
+                .monospacedDigit()
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white)
         .padding(.horizontal, 14)
-        .frame(height: 48)
-        .background(Theme.surface, in: Capsule())
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .frame(height: 36)
+        .background(Color.black, in: Capsule())
+        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
         .accessibilityElement(children: .combine)
     }
 
-    private var modeButton: some View {
-        Button {
-            selectFootprint(!footprint)
-        } label: {
-            Image(systemName: footprint ? "map" : "shoeprints.fill")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(width: 44, height: 44)
-                .background(Theme.surface, in: Circle())
-                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-        }
-        .buttonStyle(ExplorePress())
-        .accessibilityLabel(footprint
-            ? (asksInChinese ? zh("地圖") : "Map")
-            : (asksInChinese ? zh("足跡") : "Footprint"))
-        .accessibilityHint(footprint
-            ? (asksInChinese ? zh("顯示原本地圖") : "Shows the map")
-            : (asksInChinese ? zh("只亮起走過的地方") : "Brightens only where you have walked"))
+    private func walkText(_ walk: (meters: Int, minutes: Int)) -> String {
+        let distance = walk.meters >= 1_000 ? String(format: "%.1f km", Double(walk.meters) / 1_000) : "\(walk.meters) m"
+        return asksInChinese ? zh("步行 \(walk.minutes) 分鐘 · \(distance)") : "\(walk.minutes) min walk · \(distance)"
+    }
+
+    /// Asks Apple Maps for a walking line from the user to the place, so the map shows how to get there.
+    private func loadWalk(to place: ExplorePlace?) async {
+        placeRoute = []
+        placeWalk = nil
+        guard let place, let origin = mapState.userCoordinate else { return }
+        let destination = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+        let straight = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+            .distance(from: CLLocation(latitude: destination.latitude, longitude: destination.longitude))
+        guard straight > 40 else { return }
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
+        request.transportType = .walking
+        guard let found = try? await MKDirections(request: request).calculate().routes.first,
+              !Task.isCancelled, self.place?.id == place.id else { return }
+        var points = Array(repeating: CLLocationCoordinate2D(), count: found.polyline.pointCount)
+        found.polyline.getCoordinates(&points, range: NSRange(location: 0, length: found.polyline.pointCount))
+        placeRoute = points
+        placeWalk = (Int(found.distance.rounded()), max(1, Int((found.expectedTravelTime / 60).rounded())))
+        mapState.show(mapState.region)
     }
 
     private func selectFootprint(_ on: Bool) {
@@ -399,8 +480,10 @@ public struct ExploreView: View {
                 } else if planningMTR {
                     MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
                 } else if showingResults {
+                    quickActions
                     resultList
                 } else {
+                    quickActions
                     suggestions
                 }
             }
@@ -465,22 +548,6 @@ public struct ExploreView: View {
 
     private var showingResults: Bool {
         restaurantsActive || activeShortcut != nil || !pins.isEmpty
-    }
-
-    private var sheetTitle: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(panelTitle)
-                .font(.system(size: 32, weight: .bold))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(height: 44, alignment: .center)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if !weatherText.isEmpty, place == nil {
-                WeatherPill(weatherText, warning: warning != nil)
-            }
-        }
     }
 
     private var panelTitle: String {
@@ -634,7 +701,7 @@ public struct ExploreView: View {
         }
     }
 
-    /// White pills on the row under the search field, like a maps category bar.
+    /// Shortcut chips inside the sheet, under "Where to?".
     private var quickActions: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -650,6 +717,9 @@ public struct ExploreView: View {
                 }
                 mapChip(asksInChinese ? zh("座位") : "Seats", symbol: "chair.lounge", selected: activeShortcut == .seating) {
                     onShortcut(.seating)
+                }
+                mapChip(asksInChinese ? zh("足跡") : "Footprint", symbol: "shoeprints.fill", selected: footprint) {
+                    selectFootprint(true)
                 }
                 mapChip(asksInChinese ? zh("港鐵") : "MTR", symbol: "tram.fill", selected: planningMTR) {
                     if planningMTR {
@@ -678,12 +748,10 @@ public struct ExploreView: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(selected ? Theme.brand : Theme.textPrimary)
-            .padding(.horizontal, 12)
+            .foregroundStyle(selected ? Theme.onInk : Theme.textPrimary)
+            .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(selected ? Theme.brandSubtle : Theme.surface, in: Capsule())
-            .overlay(Capsule().stroke(selected ? Theme.brand.opacity(0.35) : Color.clear, lineWidth: 1))
-            .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+            .background(selected ? Theme.ink : Theme.fill, in: Capsule())
         }
         .buttonStyle(ExplorePress())
         .accessibilityLabel(title)
@@ -703,43 +771,36 @@ public struct ExploreView: View {
         if !name.isEmpty { hereName = name }
     }
 
+    /// The selected place: what it is, how far, one main action and a quieter way out to Maps.
     private func placeDetail(_ place: ExplorePlace) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PlacePhoto(key: place.photoKey, name: place.photoName, latitude: place.latitude, longitude: place.longitude, known: place.photo, large: true)
-                .frame(height: 124)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    Button(action: onClosePlace) {
-                        Image(systemName: "xmark")
-                            .font(.footnote.weight(.bold))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(place.category, systemImage: place.symbol)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                    if let placeWalk {
+                        Text(walkText(placeWalk))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
-                            .frame(width: 30, height: 30)
-                            .background(.regularMaterial, in: Circle())
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
                     }
-                    .buttonStyle(ExplorePress())
-                    .accessibilityLabel(asksInChinese ? zh("關閉") : "Close")
-                }
-            VStack(alignment: .leading, spacing: 3) {
-                Label(place.category, systemImage: place.symbol)
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Theme.brandText)
-                if !place.details.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(place.details, id: \.self) { detail in
-                            Label(detail.text, systemImage: detail.symbol)
-                                .lineLimit(2)
-                        }
+                    ForEach(place.details, id: \.self) { detail in
+                        Label(detail.text, systemImage: detail.symbol)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(2)
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.top, 2)
                 }
+                Spacer(minLength: 0)
+                PlacePhoto(key: place.photoKey, name: place.photoName, latitude: place.latitude, longitude: place.longitude, known: place.photo, large: true)
+                    .frame(width: 88, height: 88)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            InkButton(asksInChinese ? zh("規劃步行路線") : "Plan a walk here", symbol: "figure.walk") {
+                onPlanPlace(place)
             }
             HStack(spacing: 10) {
-                InkButton(asksInChinese ? zh("導航") : "Directions", symbol: "arrow.triangle.turn.up.right.diamond", size: .compact) {
+                OutlineButton(asksInChinese ? zh("在地圖 App 導航") : "Directions in Maps", symbol: "arrow.triangle.turn.up.right.diamond", fullWidth: true) {
                     openDirections(place)
                 }
                 if let link = place.link {
@@ -749,15 +810,6 @@ public struct ExploreView: View {
                     }
                 }
             }
-            Button {
-                onPlanPlace(place)
-            } label: {
-                Label(asksInChinese ? zh("用 AI 規劃順路路線") : "Plan a walk with AI", systemImage: "sparkles")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.brandText)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
         }
         .padding(.bottom, 8)
     }
@@ -842,8 +894,9 @@ public struct ExploreView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private static let shortSheet: CGFloat = 92
-    private static let halfSheet: CGFloat = 268
+    /// Tall enough for the handle and "Where to?".
+    private static let shortSheet: CGFloat = 104
+    private static let halfSheet: CGFloat = 330
 
     /// Collapsed bar, the short open sheet, then a sheet that covers the search row.
     private func sheetHeight(in total: CGFloat) -> CGFloat {

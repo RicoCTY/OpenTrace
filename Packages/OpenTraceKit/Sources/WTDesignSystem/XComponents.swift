@@ -120,9 +120,9 @@ public struct XTopTabs: View {
                         .padding(.vertical, 14)
                         .overlay(alignment: .bottom) {
                             if selected {
-                                Capsule()
-                                    .fill(Theme.brand)
-                                    .frame(height: 4)
+                                Rectangle()
+                                    .fill(Theme.textPrimary)
+                                    .frame(height: 3)
                                     .matchedGeometryEffect(id: "underline", in: underline)
                             }
                         }
@@ -206,9 +206,9 @@ public struct InkButton: View {
             .foregroundStyle(Theme.onInk)
             .padding(.horizontal, size == .large ? 24 : 16)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(height: size == .large ? Theme.buttonHeight : 36)
-            .background(Theme.ink, in: Capsule())
-            .contentShape(Capsule())
+            .frame(height: size == .large ? Theme.buttonHeight : 40)
+            .background(Theme.ink, in: RoundedRectangle(cornerRadius: size == .large ? Theme.cornerButton : 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.cornerButton, style: .continuous))
         }
         .buttonStyle(XPress())
         .disabled(isLoading)
@@ -238,9 +238,9 @@ public struct OutlineButton: View {
             .foregroundStyle(Theme.textPrimary)
             .padding(.horizontal, 16)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(height: 36)
-            .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
-            .contentShape(Capsule())
+            .frame(height: 40)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(XPress())
         .accessibilityLabel(title)

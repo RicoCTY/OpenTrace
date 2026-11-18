@@ -35,11 +35,11 @@ enum CommunityTopic: String, CaseIterable, Identifiable, Sendable {
 
 /// Route helpers shared by the feed and the route editor.
 enum CommunityContent {
-    /// Joins stops with walks; hops over 3 km become MTR rides.
+    /// Joins stops with walks; hops over the 5 km walking limit become MTR rides.
     static func legs(for stops: [ItineraryStop]) -> [ItineraryLeg] {
         zip(stops, stops.dropFirst()).map { from, to in
             let meters = GeoMath.distanceMeters(fromLat: from.latitude, fromLon: from.longitude, toLat: to.latitude, toLon: to.longitude)
-            let transit = meters > 3_000
+            let transit = meters > TravelRule.walkLimitMeters
             return ItineraryLeg(
                 id: "\(from.id)>\(to.id)",
                 mode: transit ? "mtr" : "walk",

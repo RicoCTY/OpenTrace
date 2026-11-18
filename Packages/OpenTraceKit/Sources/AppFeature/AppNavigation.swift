@@ -3,7 +3,7 @@ import SwiftUI
 import WTCore
 
 enum AppTab: String, CaseIterable, Identifiable, Hashable {
-    case home, map, ask, routes, saves
+    case home, map, ask, routes, you
 
     var id: String { rawValue }
 
@@ -11,14 +11,15 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .home: chinese ? zh("主頁") : "Home"
         case .map: chinese ? zh("地圖") : "Map"
-        case .ask: chinese ? zh("問 AI") : "Ask AI"
-        case .routes: chinese ? zh("我的路線") : "My Routes"
-        case .saves: chinese ? zh("收藏") : "Saves"
+        case .ask: "AI"
+        case .routes: chinese ? zh("路線") : "Routes"
+        case .you: chinese ? zh("我的") : "You"
         }
     }
 }
 
 enum AppRoute: Hashable {
+    case saves
     case settings
     case appearance
     case account

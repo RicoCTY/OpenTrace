@@ -38,6 +38,7 @@ struct RemoteRoute: Codable, Equatable, Identifiable, Sendable {
     /// Only on `get_my_routes`: whether the caller owns it, and when it entered their list.
     var mine: Bool?
     var savedAt: Date?
+    var moderationStatus: String?
 
     var topic: CommunityTopic { tags.compactMap(CommunityTopic.init(rawValue:)).first ?? .photo }
     var isShared: Bool { visibility == "public" && status == "published" }
@@ -62,7 +63,8 @@ struct RemoteRoute: Codable, Equatable, Identifiable, Sendable {
             plan: plan(chinese: chinese),
             savedAt: savedAt ?? updatedAt ?? Date(),
             sharedAt: mine == true && isShared ? publishedAt : nil,
-            mine: mine ?? false
+            mine: mine ?? false,
+            moderation: moderationStatus
         )
     }
 }

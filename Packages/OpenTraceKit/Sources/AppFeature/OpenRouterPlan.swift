@@ -100,7 +100,8 @@ struct DeepSeekPlanner: Sendable {
         Reply with one json object and no markdown.
         Choose 3 to 6 stops. Use only catalog ids. Never invent an id.
         Order stops so the geography is sensible.
-        Prefer walking. Use mtr or bus only when the user asks for transit or the stops are far apart.
+        Keep each hop between consecutive stops within 5 km so it can be walked, and set mode to walk.
+        If the user asks for places farther apart, still order them sensibly; the app adds MTR and bus directions for hops over 5 km.
         legs[i] is the hop from stops[i] to stops[i+1], so legs has one fewer item than stops.
         Respect the time, group, interests, and weather the user mentions.
         \(language)

@@ -107,7 +107,7 @@ public struct MapCanvas: UIViewRepresentable {
         map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: boundary)
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 200, maxCenterCoordinateDistance: 80_000)
         map.setRegion(state.region, animated: false)
-        map.layoutMargins = UIEdgeInsets(top: 128, left: 12, bottom: bottomInset, right: 12)
+        map.layoutMargins = UIEdgeInsets(top: 72, left: 12, bottom: bottomInset, right: 12)
         context.coordinator.startHeading(on: map)
         return map
     }
@@ -117,7 +117,7 @@ public struct MapCanvas: UIViewRepresentable {
         context.coordinator.onSelect = onSelect
         context.coordinator.onBackgroundTap = onBackgroundTap
         context.coordinator.onUserZoom = onUserZoom
-        map.layoutMargins = UIEdgeInsets(top: 128, left: 12, bottom: bottomInset, right: 12)
+        map.layoutMargins = UIEdgeInsets(top: 72, left: 12, bottom: bottomInset, right: 12)
         if context.coordinator.appliedLocate != locateToken {
             context.coordinator.appliedLocate = locateToken
             if locateToken > 0, !context.coordinator.recenter(map) {

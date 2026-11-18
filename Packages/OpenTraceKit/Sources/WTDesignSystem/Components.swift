@@ -380,7 +380,7 @@ public struct BottomPanel<Content: View>: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .top)
         .background(Theme.surface)
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
         .background(alignment: .bottom) {
             Theme.surface
                 .frame(height: 80)

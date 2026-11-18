@@ -86,4 +86,14 @@ struct SavedRoute: Codable, Equatable, Identifiable, Sendable {
     var savedAt: Date
     var sharedAt: Date?
     var mine = true
+    /// The current version's moderation result: approved, pending, review or rejected.
+    var moderation: String?
+
+    enum Upload: Equatable, Sendable { case none, review, live }
+
+    /// Other people see an uploaded route on Home only once its version is approved.
+    var upload: Upload {
+        guard sharedAt != nil else { return .none }
+        return moderation == "approved" ? .live : .review
+    }
 }

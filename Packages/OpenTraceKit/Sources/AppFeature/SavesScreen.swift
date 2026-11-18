@@ -7,7 +7,6 @@ struct SavesScreen: View {
     var links: [SavedLink]
     var pending: [PendingLink]
     var notice: String
-    var onOpenMenu: () -> Void
     var onAdd: (String) -> Void
     var onShowOnMap: (SavedLink) -> Void
     var onPlan: (SavedLink) -> Void
@@ -15,6 +14,7 @@ struct SavesScreen: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
     @State private var filter: Filter = .all
     @State private var addSheet = false
@@ -49,9 +49,9 @@ struct SavesScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             XHeader {
-                AvatarButton(action: onOpenMenu)
+                XIconButton("chevron.left", label: chinese ? zh("返回") : "Back") { dismiss() }
             } center: {
-                XHeaderTitle(chinese ? zh("收藏") : "Saves")
+                XHeaderTitle(chinese ? zh("收藏地點") : "Saved places")
             } trailing: {
                 XIconButton("plus", label: chinese ? zh("加入連結") : "Add a link") { addSheet = true }
             }
@@ -299,7 +299,7 @@ struct SavesScreen: View {
     }
 }
 
-private struct AddLinkSheet: View {
+struct AddLinkSheet: View {
     var chinese: Bool
     var onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -319,7 +319,7 @@ private struct AddLinkSheet: View {
             .padding(.top, 20)
             .padding(.bottom, 8)
             Hairline()
-            Text(chinese ? zh("貼上帖文連結或分享文字，AI 會找出地點並標示在地圖上。") : "Paste the post link or its share text. The AI finds the place and pins it on your map.")
+            Text(chinese ? zh("貼上 Instagram 或小紅書連結，我們會找出地點並儲存到地圖上。") : "Paste an Instagram or RedNote link. We'll find the place and save it on your map.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
                 .padding(.top, 14)
@@ -343,7 +343,7 @@ private struct AddLinkSheet: View {
             }
             .padding(.top, 12)
             Spacer(minLength: 12)
-            InkButton(chinese ? zh("儲存並尋找地點") : "Save and find place") {
+            InkButton(chinese ? zh("儲存到地圖") : "Save on map") {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty else { return }
                 onSave(trimmed)

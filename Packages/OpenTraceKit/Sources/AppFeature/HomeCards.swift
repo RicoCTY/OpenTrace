@@ -38,7 +38,7 @@ struct HomeSectionHeader: View {
     }
 }
 
-/// A shared route: who posted it, a real map of the route, a short note and plain actions.
+/// A home post laid out like an Instagram feed post: name, full-width picture, icon row, caption.
 struct RouteCard: View {
     var author: String
     var tint: Color?
@@ -55,53 +55,31 @@ struct RouteCard: View {
     var onLike: () -> Void
     var onSave: () -> Void
 
-    private let shape = RoundedRectangle(cornerRadius: HomeShape.card, style: .continuous)
+    private var likeCount: Int { likes + (liked ? 1 : 0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
             Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 0) {
-                    map
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(plan.title)
-                            .font(.headline)
-                            .foregroundStyle(Theme.textPrimary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(text)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
+                map
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(XPress())
-            .accessibilityElement(children: .combine)
+            .buttonStyle(.plain)
             .accessibilityLabel("\(plan.title). \(RouteText.routeLine(plan, chinese: chinese))")
             .accessibilityHint(chinese ? zh("在地圖上開啟路線") : "Opens the route on the map")
             actions
-                .padding(.horizontal, 6)
-                .padding(.top, 4)
-                .padding(.bottom, 4)
+            caption
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
         }
-        .background(Theme.surfaceElevated, in: shape)
-        .homeCardShadow()
+        .background(Theme.surface)
+        .padding(.horizontal, -16)
     }
 
     private var header: some View {
         HStack(spacing: 10) {
-            XAvatar(size: 38, initial: author, tint: tint)
-            VStack(alignment: .leading, spacing: 1) {
+            XAvatar(size: 32, initial: author, tint: tint)
+            VStack(alignment: .leading, spacing: 0) {
                 Text(author)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
@@ -112,89 +90,137 @@ struct RouteCard: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(time)
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private var map: some View {
-        RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan))
-            .frame(height: 188)
-            .frame(maxWidth: .infinity)
-            .overlay(alignment: .bottomTrailing) {
-                HStack(spacing: 10) {
-                    Label(RouteText.stopsCount(plan, chinese: chinese), systemImage: "mappin.and.ellipse")
-                    Label(RouteText.duration(plan.durationMin, chinese: chinese), systemImage: "clock")
-                }
-                .labelStyle(CompactLabel())
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .background(.black.opacity(0.55), in: Capsule())
-                .padding(10)
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan))
             }
+            .clipped()
     }
 
     private var actions: some View {
         HStack(spacing: 0) {
-            action(symbol: liked ? "heart.fill" : "heart", count: likes + (liked ? 1 : 0), active: liked, tint: Theme.danger,
-                   label: chinese ? zh("讚好") : "Like", perform: onLike)
-            action(symbol: saved ? "bookmark.fill" : "bookmark", count: saves + (saved ? 1 : 0), active: saved, tint: Theme.brand,
-                   label: saved ? (chinese ? zh("已加到我的路線") : "Saved to My Routes") : (chinese ? zh("加到我的路線") : "Save to My Routes"),
-                   perform: onSave)
+            Button(action: tapLike) {
+                HStack(spacing: 6) {
+                    Image(systemName: liked ? "heart.fill" : "heart")
+                        .foregroundStyle(liked ? Theme.danger : Theme.textPrimary)
+                    Text(CommunityContent.compact(likeCount))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                .font(.system(size: 23))
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(chinese ? zh("讚好") : "Like")
+            .accessibilityValue("\(likeCount)")
+            iconButton("bubble.right", label: chinese ? zh("開啟路線") : "Open route", action: onOpen)
+            ShareLink(item: RouteText.shareText(plan, chinese: chinese)) {
+                Image(systemName: "paperplane")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(chinese ? zh("分享") : "Share")
             Spacer(minLength: 0)
+            iconButton(
+                saved ? "bookmark.fill" : "bookmark",
+                label: saved ? (chinese ? zh("已加到我的路線") : "Saved to My Routes") : (chinese ? zh("加到我的路線") : "Save to My Routes"),
+                value: "\(saves + (saved ? 1 : 0))",
+                action: onSave
+            )
         }
+        .padding(.horizontal, 2)
     }
 
-    private func action(symbol: String, count: Int, active: Bool, tint: Color, label: String, perform: @escaping () -> Void) -> some View {
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            (Text(author).fontWeight(.semibold) + Text(" \(plan.title)"))
+                .font(.subheadline)
+                .foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !text.isEmpty {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(metaLine)
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var metaLine: String {
+        [RouteText.stopsCount(plan, chinese: chinese), RouteText.duration(plan.durationMin, chinese: chinese), time]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    private func tapLike() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        onLike()
+    }
+
+    private func iconButton(_ symbol: String, label: String, value: String? = nil, action: @escaping () -> Void) -> some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            perform()
+            action()
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 17))
-                Text(CommunityContent.compact(count)).font(.footnote.monospacedDigit())
-            }
-            .foregroundStyle(active ? tint : Theme.textSecondary)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            Image(systemName: symbol)
+                .font(.system(size: 22))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityValue("\(count)")
+        .accessibilityValue(value ?? "")
     }
 }
 
-/// Placeholder in the shape of a route card while the feed loads.
+/// Placeholder in the shape of a feed post while the feed loads.
 struct RouteCardSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Skeleton(cornerRadius: 19).frame(width: 38, height: 38)
+                Skeleton(cornerRadius: 16).frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 6) {
                     SkeletonLine(width: 120, height: 12)
                     SkeletonLine(width: 70, height: 10)
                 }
                 Spacer()
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 12)
-            Skeleton(cornerRadius: 0).frame(height: 188)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { Skeleton(cornerRadius: 0) }
+                .clipped()
             VStack(alignment: .leading, spacing: 8) {
-                SkeletonLine(width: 200, height: 16)
+                SkeletonLine(width: 160, height: 14)
                 SkeletonLine(height: 12)
-                SkeletonLine(width: 240, height: 12)
+                SkeletonLine(width: 120, height: 10)
             }
-            .padding(16)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
         }
-        .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: HomeShape.card, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: HomeShape.card, style: .continuous))
-        .homeCardShadow()
+        .background(Theme.surface)
+        .padding(.horizontal, -16)
         .accessibilityHidden(true)
     }
 }

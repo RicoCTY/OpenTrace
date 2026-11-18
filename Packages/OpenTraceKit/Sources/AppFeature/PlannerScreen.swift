@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import WTCore
 import WTDesignSystem
+import WTTransit
 
 private enum VoicePhase: Equatable {
     case idle
@@ -116,6 +117,7 @@ struct PlannerScreen: View {
         }
         .task {
             if catalog.isEmpty { catalog = PlaceCatalog.load() }
+            await KMBDirectory.shared.prepare()
         }
         .onChange(of: loadToken, initial: true) { previous, token in
             applySeed(resetActivity: previous != token)
@@ -862,7 +864,14 @@ struct PlannerScreen: View {
                 apiKey: configuration.deepSeekAPIKey,
                 model: configuration.deepSeekModel
             ).reply(history: history, catalog: places, chinese: chinese)
-            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: reply.text, plan: reply.plan)]
+            var text = reply.text
+            var plan = reply.plan
+            if let drafted = plan {
+                let ruled = await TravelRule.apply(to: drafted, from: Self.lastKnownOrigin(), chinese: chinese)
+                plan = ruled.plan
+                text += "\n\n" + ruled.note
+            }
+            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: text, plan: plan)]
             if chatID == conversationID, turns.map(\.id) == snapshot.map(\.id) {
                 turns = updated
                 planning = false
@@ -891,6 +900,17 @@ struct PlannerScreen: View {
         } else {
             withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
         }
+    }
+
+    /// The phone's last fix, without asking for a new one, when it is in Hong Kong.
+    private static func lastKnownOrigin() -> CLLocationCoordinate2D? {
+        let manager = CLLocationManager()
+        guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus),
+              let location = manager.location,
+              location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 1_500,
+              Date().timeIntervalSince(location.timestamp) < 30 * 60,
+              HongKong.contains(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude) else { return nil }
+        return location.coordinate
     }
 
     private static func apiHistory(_ turns: [ChatMessage]) -> [(role: String, text: String)] {

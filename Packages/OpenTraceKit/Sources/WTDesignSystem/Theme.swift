@@ -2,25 +2,26 @@ import SwiftUI
 import UIKit
 import WTCore
 
-/// Day is X's white theme, Night is X's "Lights out". Light blue stays the one accent colour.
+/// Neutral black, white and grey for the interface; sky blue is kept for routes, links and the AI mark.
 public enum Theme {
     public static let brand = dynamic(light: 0x1D9BF0, dark: 0x1D9BF0)
     /// Passes 4.5:1 on white for small text; the plain brand blue is reserved for fills and icons.
     public static let brandText = dynamic(light: 0x0B78C2, dark: 0x4CB2F5)
     public static let brandSubtle = dynamic(light: 0xE8F5FD, dark: 0x0B2A3D)
-    public static let background = dynamic(light: 0xFFFFFF, dark: 0x000000)
-    public static let surface = dynamic(light: 0xFFFFFF, dark: 0x000000)
-    public static let surfaceElevated = dynamic(light: 0xFFFFFF, dark: 0x16181C)
+    /// Page canvas. Cards and sheets sit on it in `surface`.
+    public static let background = dynamic(light: 0xF6F6F6, dark: 0x000000)
+    public static let surface = dynamic(light: 0xFFFFFF, dark: 0x121212)
+    public static let surfaceElevated = dynamic(light: 0xFFFFFF, dark: 0x1C1C1E)
     /// Grey wells: search bars, the AI composer, suggestion cards, time boxes.
-    public static let fill = dynamic(light: 0xEFF3F4, dark: 0x202327)
-    public static let textPrimary = dynamic(light: 0x0F1419, dark: 0xE7E9EA)
-    public static let textSecondary = dynamic(light: 0x536471, dark: 0x71767B)
-    public static let separator = dynamic(light: 0xEFF3F4, dark: 0x2F3336)
+    public static let fill = dynamic(light: 0xEEEEEE, dark: 0x262628)
+    public static let textPrimary = dynamic(light: 0x000000, dark: 0xF2F2F2)
+    public static let textSecondary = dynamic(light: 0x5E5E5E, dark: 0x9A9A9E)
+    public static let separator = dynamic(light: 0xE8E8E8, dark: 0x2C2C2E)
     /// Outlined buttons and chips.
-    public static let stroke = dynamic(light: 0xCFD9DE, dark: 0x536471)
-    /// Primary call to action: black on Day, white on Night, like X.
-    public static let ink = dynamic(light: 0x0F1419, dark: 0xEFF3F4)
-    public static let onInk = dynamic(light: 0xFFFFFF, dark: 0x0F1419)
+    public static let stroke = dynamic(light: 0xD6D6D6, dark: 0x3A3A3C)
+    /// Primary call to action: black on Day, white on Night.
+    public static let ink = dynamic(light: 0x000000, dark: 0xFFFFFF)
+    public static let onInk = dynamic(light: 0xFFFFFF, dark: 0x000000)
     public static let cardShadow = Color.black.opacity(0.08)
     public static let success = dynamic(light: 0x00875A, dark: 0x00BA7C)
     public static let warningText = Color(hex: 0xB26A00)
@@ -53,8 +54,10 @@ public enum Theme {
     }
 
     public static let cornerTile: CGFloat = 16
-    public static let cornerButton: CGFloat = 26
-    public static let buttonHeight: CGFloat = 52
+    public static let cornerButton: CGFloat = 12
+    public static let buttonHeight: CGFloat = 56
+    /// Sheet and panel titles.
+    public static let sheetTitle = Font.system(size: 22, weight: .semibold)
     public static let avatar: CGFloat = 80
     public static let hairline: CGFloat = 0.5
 

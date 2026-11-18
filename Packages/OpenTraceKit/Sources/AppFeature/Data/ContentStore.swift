@@ -300,6 +300,76 @@ final class ContentStore {
         }
     }
 
+    enum UploadOutcome: Equatable, Sendable {
+        case live
+        case review
+        case failed(String)
+    }
+
+    /// Uploads one of the user's routes to the community. Safe text is approved and shows on Home
+    /// for everyone; flagged text waits for a moderator.
+    func upload(_ plan: Itinerary, chinese: Bool) async -> UploadOutcome {
+        guard let client, userID != nil else {
+            return .failed(AppDataError.signedOut.localizedDescription)
+        }
+        if !myRoutes.contains(where: { $0.id == plan.id }) {
+            await saveOwn(plan)
+        }
+        guard myRoutes.contains(where: { $0.id == plan.id }) else {
+            return .failed(chinese ? zh("未能儲存路線，請稍後再試。") : "Couldn't save the route. Try again in a moment.")
+        }
+        struct Body: Encodable {
+            let route_id: UUID
+            let title: String
+            let description: String
+            let stops: [ItineraryStop]
+            let legs: [ItineraryLeg]
+            let distance_m: Int
+            let duration_min: Int
+            let visibility = "public"
+            let guidelines_accepted = true
+        }
+        struct Reply: Decodable { let moderation_status: String }
+        struct Failure: Decodable { let error: String; let message: String? }
+        do {
+            let reply: Reply = try await client.functions.invoke(
+                "publish-route",
+                options: FunctionInvokeOptions(body: Body(
+                    route_id: plan.id,
+                    title: String(plan.title.prefix(120)),
+                    description: plan.summary,
+                    stops: Array(plan.stops.prefix(20)),
+                    legs: plan.legs,
+                    distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
+                    duration_min: plan.durationMin
+                ))
+            )
+            async let mine: Void = refreshMyRoutes()
+            async let home: Void = refreshFeed()
+            _ = await (mine, home)
+            return reply.moderation_status == "approved" ? .live : .review
+        } catch FunctionsError.httpError(_, let data) {
+            let failure = try? JSONDecoder().decode(Failure.self, from: data)
+            return .failed(Self.uploadMessage(failure?.error, chinese: chinese))
+        } catch {
+            Log.error("route upload to community failed: \(error.localizedDescription)")
+            return .failed(Self.uploadMessage(nil, chinese: chinese))
+        }
+    }
+
+    private static func uploadMessage(_ code: String?, chinese: Bool) -> String {
+        switch code {
+        case "content_rejected":
+            chinese ? zh("路線文字未符合社群守則，請修改標題或描述後再試。") : "The route text doesn't meet the community guidelines. Edit the title or description and try again."
+        case "rate_limited":
+            chinese ? zh("今天上傳次數已達上限，明天再試。") : "You've reached today's upload limit. Try again tomorrow."
+        case "duplicate_route":
+            chinese ? zh("你已上傳過相同站點的路線。") : "You've already uploaded a route with the same stops."
+        default:
+            chinese ? zh("暫時未能上傳，請稍後再試。") : "Couldn't upload just now. Try again in a moment."
+        }
+    }
+
     func setShared(_ id: UUID, _ shared: Bool) async {
         guard let client, userID != nil, let index = myRoutes.firstIndex(where: { $0.id == id }) else { return }
         let before = myRoutes[index]

@@ -505,10 +505,26 @@ struct PlannerScreen: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(brief.ordered) { pick in
-                    XChip(brief.title(of: pick, chinese: asksInChinese), symbol: "xmark", selected: true) {
+                    Button {
                         UISelectionFeedbackGenerator().selectionChanged()
                         brief.remove(pick)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: pick.option.symbol)
+                                .font(.system(size: 12, weight: .bold))
+                            Text(brief.title(of: pick, chinese: asksInChinese))
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(Theme.brandText)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(Theme.brandSubtle, in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(brief.title(of: pick, chinese: asksInChinese))
                     .accessibilityHint(asksInChinese ? zh("移除") : "Removes this choice")
                 }
             }

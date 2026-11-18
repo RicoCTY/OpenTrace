@@ -7,6 +7,8 @@ struct PlanBrief: Equatable {
         var id: String
         var en: String
         var zhText: String
+        /// SF Symbol shown on the left of the option.
+        var symbol: String
 
         func title(chinese: Bool) -> String { chinese ? zh(zhText) : en }
     }
@@ -43,133 +45,144 @@ struct PlanBrief: Equatable {
             }
         }
 
+        private func choice(_ id: String, _ en: String, _ zhText: String, _ symbol: String) -> Option {
+            Option(id: id, en: en, zhText: zhText, symbol: symbol)
+        }
+
         var options: [Option] {
             switch self {
             case .area: [
-                Option(id: "near", en: "Near me", zhText: "我附近"),
-                Option(id: "central", en: "Central / Sheung Wan", zhText: "中環／上環"),
-                Option(id: "wanchai", en: "Wan Chai / Causeway Bay", zhText: "灣仔／銅鑼灣"),
-                Option(id: "tst", en: "Tsim Sha Tsui / West Kowloon", zhText: "尖沙咀／西九龍"),
-                Option(id: "mongkok", en: "Mong Kok", zhText: "旺角"),
-                Option(id: "ssp", en: "Sham Shui Po", zhText: "深水埗"),
-                Option(id: "kowlooncity", en: "Kowloon City", zhText: "九龍城"),
-                Option(id: "shatin", en: "Sha Tin", zhText: "沙田"),
-                Option(id: "south", en: "Stanley / Repulse Bay", zhText: "赤柱／淺水灣"),
-                Option(id: "saikung", en: "Sai Kung", zhText: "西貢"),
-                Option(id: "islands", en: "Lantau / islands", zhText: "大嶼山／離島"),
-                Option(id: "anywhere", en: "Anywhere in Hong Kong", zhText: "香港任何地方"),
+                choice("near", "Near me", "我附近", "location.fill"),
+                choice("central", "Central / Sheung Wan", "中環／上環", "building.2.fill"),
+                choice("wanchai", "Wan Chai / Causeway Bay", "灣仔／銅鑼灣", "bag.fill"),
+                choice("tst", "Tsim Sha Tsui / West Kowloon", "尖沙咀／西九龍", "sparkles"),
+                choice("mongkok", "Mong Kok", "旺角", "figure.walk"),
+                choice("ssp", "Sham Shui Po", "深水埗", "storefront.fill"),
+                choice("kowlooncity", "Kowloon City", "九龍城", "fork.knife"),
+                choice("shatin", "Sha Tin", "沙田", "tram.fill"),
+                choice("south", "Stanley / Repulse Bay", "赤柱／淺水灣", "beach.umbrella.fill"),
+                choice("saikung", "Sai Kung", "西貢", "leaf.fill"),
+                choice("islands", "Lantau / islands", "大嶼山／離島", "ferry.fill"),
+                choice("anywhere", "Anywhere in Hong Kong", "香港任何地方", "map.fill"),
             ]
             case .length: [
-                Option(id: "1h", en: "1 hour", zhText: "1 小時"),
-                Option(id: "2h", en: "2 hours", zhText: "2 小時"),
-                Option(id: "half", en: "Half day", zhText: "半天"),
-                Option(id: "full", en: "Full day", zhText: "一整天"),
-                Option(id: "evening", en: "Evening only", zhText: "只在晚上"),
+                choice("1h", "1 hour", "1 小時", "clock"),
+                choice("2h", "2 hours", "2 小時", "clock.fill"),
+                choice("half", "Half day", "半天", "sun.horizon.fill"),
+                choice("full", "Full day", "一整天", "sun.max.fill"),
+                choice("evening", "Evening only", "只在晚上", "moon.stars.fill"),
             ]
             case .time: [
-                Option(id: "morning", en: "Morning", zhText: "早上"),
-                Option(id: "afternoon", en: "Afternoon", zhText: "下午"),
-                Option(id: "evening", en: "Evening", zhText: "傍晚"),
-                Option(id: "night", en: "Night", zhText: "夜晚"),
+                choice("morning", "Morning", "早上", "sunrise.fill"),
+                choice("afternoon", "Afternoon", "下午", "sun.max.fill"),
+                choice("evening", "Evening", "傍晚", "sunset.fill"),
+                choice("night", "Night", "夜晚", "moon.fill"),
             ]
             case .people: [
-                Option(id: "1", en: "1 person", zhText: "1 人"),
-                Option(id: "2", en: "2 people", zhText: "2 人"),
-                Option(id: "3-4", en: "3–4 people", zhText: "3–4 人"),
-                Option(id: "5-8", en: "5–8 people", zhText: "5–8 人"),
-                Option(id: "9+", en: "9 or more", zhText: "9 人或以上"),
+                choice("1", "1 person", "1 人", "person.fill"),
+                choice("2", "2 people", "2 人", "person.2.fill"),
+                choice("3-4", "3–4 people", "3–4 人", "person.3.fill"),
+                choice("5-8", "5–8 people", "5–8 人", "person.3.fill"),
+                choice("9+", "9 or more", "9 人或以上", "person.3.sequence.fill"),
             ]
             case .company: [
-                Option(id: "solo", en: "Solo", zhText: "獨自"),
-                Option(id: "partner", en: "Partner", zhText: "伴侶"),
-                Option(id: "friends", en: "Friends", zhText: "朋友"),
-                Option(id: "kids", en: "Family with kids", zhText: "帶小朋友"),
-                Option(id: "seniors", en: "Parents or seniors", zhText: "父母或長者"),
-                Option(id: "colleagues", en: "Colleagues", zhText: "同事"),
+                choice("solo", "Solo", "獨自", "person.fill"),
+                choice("partner", "Partner", "伴侶", "heart.fill"),
+                choice("friends", "Friends", "朋友", "person.2.fill"),
+                choice("kids", "Family with kids", "帶小朋友", "figure.and.child.holdinghands"),
+                choice("seniors", "Parents or seniors", "父母或長者", "figure.walk"),
+                choice("colleagues", "Colleagues", "同事", "briefcase.fill"),
             ]
             case .purpose: [
-                Option(id: "date", en: "Date", zhText: "約會"),
-                Option(id: "hangout", en: "Hang out", zhText: "閒逛聚會"),
-                Option(id: "family", en: "Family day", zhText: "家庭日"),
-                Option(id: "sightseeing", en: "Sightseeing", zhText: "觀光"),
-                Option(id: "photos", en: "Photos", zhText: "拍照"),
-                Option(id: "food", en: "Food crawl", zhText: "搵食"),
-                Option(id: "shopping", en: "Shopping", zhText: "購物"),
-                Option(id: "firsttime", en: "First time in Hong Kong", zhText: "第一次來香港"),
-                Option(id: "rainy", en: "Rainy day", zhText: "雨天"),
-                Option(id: "nightout", en: "Night out", zhText: "夜遊"),
+                choice("date", "Date", "約會", "heart.fill"),
+                choice("hangout", "Hang out", "閒逛聚會", "bubble.left.and.bubble.right.fill"),
+                choice("family", "Family day", "家庭日", "figure.2.and.child.holdinghands"),
+                choice("sightseeing", "Sightseeing", "觀光", "binoculars.fill"),
+                choice("photos", "Photos", "拍照", "camera.fill"),
+                choice("food", "Food crawl", "搵食", "fork.knife"),
+                choice("shopping", "Shopping", "購物", "bag.fill"),
+                choice("firsttime", "First time in Hong Kong", "第一次來香港", "star.fill"),
+                choice("rainy", "Rainy day", "雨天", "cloud.rain.fill"),
+                choice("nightout", "Night out", "夜遊", "moon.stars.fill"),
             ]
             case .activities: [
-                Option(id: "views", en: "Views", zhText: "景觀"),
-                Option(id: "history", en: "History", zhText: "歷史"),
-                Option(id: "hidden_gems", en: "Hidden gems", zhText: "秘境"),
-                Option(id: "photo_spots", en: "Photo spots", zhText: "打卡"),
-                Option(id: "food_markets", en: "Markets", zhText: "美食市集"),
-                Option(id: "nature", en: "Nature", zhText: "大自然"),
-                Option(id: "family", en: "Family", zhText: "親子"),
-                Option(id: "shopping", en: "Shopping", zhText: "購物"),
-                Option(id: "restaurant", en: "A sit-down meal", zhText: "坐下吃一餐"),
+                choice("views", "Views", "景觀", "mountain.2.fill"),
+                choice("history", "History", "歷史", "building.columns.fill"),
+                choice("hidden_gems", "Hidden gems", "秘境", "sparkles"),
+                choice("photo_spots", "Photo spots", "打卡", "camera.fill"),
+                choice("food_markets", "Markets", "美食市集", "basket.fill"),
+                choice("nature", "Nature", "大自然", "leaf.fill"),
+                choice("family", "Family", "親子", "figure.and.child.holdinghands"),
+                choice("shopping", "Shopping", "購物", "bag.fill"),
+                choice("restaurant", "A sit-down meal", "坐下吃一餐", "fork.knife"),
             ]
             case .setting: [
-                Option(id: "outside", en: "Mostly outside", zhText: "以戶外為主"),
-                Option(id: "inside", en: "Mostly inside or covered", zhText: "以室內或有蓋為主"),
-                Option(id: "mix", en: "A mix", zhText: "室內戶外都可以"),
+                choice("outside", "Mostly outside", "以戶外為主", "sun.max.fill"),
+                choice("inside", "Mostly inside or covered", "以室內或有蓋為主", "building.fill"),
+                choice("mix", "A mix", "室內戶外都可以", "square.split.2x1"),
             ]
             case .budget: [
-                Option(id: "free", en: "Free", zhText: "免費"),
-                Option(id: "low", en: "Under HK$100", zhText: "HK$100 以下"),
-                Option(id: "mid", en: "HK$100–300", zhText: "HK$100–300"),
-                Option(id: "high", en: "HK$300 or more", zhText: "HK$300 以上"),
-                Option(id: "any", en: "No limit", zhText: "不限"),
+                choice("free", "Free", "免費", "gift.fill"),
+                choice("low", "Under HK$100", "HK$100 以下", "dollarsign"),
+                choice("mid", "HK$100–300", "HK$100–300", "dollarsign.circle.fill"),
+                choice("high", "HK$300 or more", "HK$300 以上", "creditcard.fill"),
+                choice("any", "No limit", "不限", "infinity"),
             ]
             case .transport: [
-                Option(id: "walk", en: "Walk only", zhText: "只步行"),
-                Option(id: "mtr", en: "MTR is fine", zhText: "可以搭港鐵"),
-                Option(id: "bus", en: "Bus is fine", zhText: "可以搭巴士"),
+                choice("walk", "Walk only", "只步行", "figure.walk"),
+                choice("mtr", "MTR is fine", "可以搭港鐵", "tram.fill"),
+                choice("bus", "Bus is fine", "可以搭巴士", "bus.fill"),
             ]
             case .pace: [
-                Option(id: "slow", en: "Slow, with seats", zhText: "慢慢走，有座位"),
-                Option(id: "normal", en: "Normal", zhText: "正常"),
-                Option(id: "brisk", en: "Keep moving", zhText: "節奏緊湊"),
+                choice("slow", "Slow, with seats", "慢慢走，有座位", "tortoise.fill"),
+                choice("normal", "Normal", "正常", "figure.walk"),
+                choice("brisk", "Keep moving", "節奏緊湊", "hare.fill"),
             ]
             case .comfort: [
-                Option(id: "stairs", en: "Few stairs", zhText: "少樓梯"),
-                Option(id: "seats", en: "Somewhere to sit", zhText: "有座位"),
-                Option(id: "toilets", en: "Toilets", zhText: "有廁所"),
-                Option(id: "aircon", en: "Air-con", zhText: "有冷氣"),
-                Option(id: "quiet", en: "Quieter streets", zhText: "較清靜"),
+                choice("stairs", "Few stairs", "少樓梯", "figure.stairs"),
+                choice("seats", "Somewhere to sit", "有座位", "chair.fill"),
+                choice("toilets", "Toilets", "有廁所", "toilet.fill"),
+                choice("aircon", "Air-con", "有冷氣", "snowflake"),
+                choice("quiet", "Quieter streets", "較清靜", "speaker.slash.fill"),
             ]
             case .eat: [
-                Option(id: "dimsum", en: "Dim sum", zhText: "點心"),
-                Option(id: "noodles", en: "Noodles", zhText: "麵食"),
-                Option(id: "chachaanteng", en: "Cha chaan teng", zhText: "茶餐廳"),
-                Option(id: "seafood", en: "Seafood", zhText: "海鮮"),
-                Option(id: "dessert", en: "Dessert", zhText: "甜品"),
-                Option(id: "snacks", en: "Street snacks", zhText: "街頭小食"),
-                Option(id: "coffee", en: "Coffee", zhText: "咖啡"),
-                Option(id: "hotpot", en: "Hotpot", zhText: "火鍋"),
-                Option(id: "vegetarian", en: "Vegetarian", zhText: "素食"),
+                choice("dimsum", "Dim sum", "點心", "takeoutbag.and.cup.and.straw.fill"),
+                choice("noodles", "Noodles", "麵食", "fork.knife"),
+                choice("chachaanteng", "Cha chaan teng", "茶餐廳", "cup.and.saucer.fill"),
+                choice("seafood", "Seafood", "海鮮", "fish.fill"),
+                choice("dessert", "Dessert", "甜品", "birthday.cake.fill"),
+                choice("snacks", "Street snacks", "街頭小食", "popcorn.fill"),
+                choice("coffee", "Coffee", "咖啡", "cup.and.saucer.fill"),
+                choice("hotpot", "Hotpot", "火鍋", "flame.fill"),
+                choice("vegetarian", "Vegetarian", "素食", "leaf.fill"),
             ]
             case .avoid: [
-                Option(id: "beef", en: "No beef", zhText: "不吃牛肉"),
-                Option(id: "pork", en: "No pork", zhText: "不吃豬肉"),
-                Option(id: "seafood", en: "No seafood", zhText: "不吃海鮮"),
-                Option(id: "vegetarian", en: "Vegetarian", zhText: "素食者"),
-                Option(id: "vegan", en: "Vegan", zhText: "純素"),
-                Option(id: "halal", en: "Halal", zhText: "清真"),
-                Option(id: "spicy", en: "No spicy", zhText: "不吃辣"),
-                Option(id: "alcohol", en: "No alcohol", zhText: "不喝酒"),
-                Option(id: "nuts", en: "Nut allergy", zhText: "果仁過敏"),
+                choice("beef", "No beef", "不吃牛肉", "fork.knife"),
+                choice("pork", "No pork", "不吃豬肉", "fork.knife.circle"),
+                choice("seafood", "No seafood", "不吃海鮮", "fish.fill"),
+                choice("vegetarian", "Vegetarian", "素食者", "leaf.fill"),
+                choice("vegan", "Vegan", "純素", "leaf.circle.fill"),
+                choice("halal", "Halal", "清真", "checkmark.seal.fill"),
+                choice("spicy", "No spicy", "不吃辣", "flame.fill"),
+                choice("alcohol", "No alcohol", "不喝酒", "wineglass.fill"),
+                choice("nuts", "Nut allergy", "果仁過敏", "allergens"),
             ]
             case .mbti:
-                ["INTJ", "INTP", "ENTJ", "ENTP", "INFJ", "INFP", "ENFJ", "ENFP",
-                 "ISTJ", "ISFJ", "ESTJ", "ESFJ", "ISTP", "ISFP", "ESTP", "ESFP"]
-                    .map { Option(id: $0, en: $0, zhText: $0) }
+                [
+                    ("INTJ", "brain.head.profile"), ("INTP", "lightbulb.fill"),
+                    ("ENTJ", "chart.bar.fill"), ("ENTP", "bubble.left.and.bubble.right.fill"),
+                    ("INFJ", "moon.stars.fill"), ("INFP", "paintbrush.fill"),
+                    ("ENFJ", "person.2.fill"), ("ENFP", "sparkles"),
+                    ("ISTJ", "checklist"), ("ISFJ", "house.fill"),
+                    ("ESTJ", "briefcase.fill"), ("ESFJ", "heart.fill"),
+                    ("ISTP", "wrench.and.screwdriver.fill"), ("ISFP", "camera.fill"),
+                    ("ESTP", "flame.fill"), ("ESFP", "music.note"),
+                ].map { choice($0.0, $0.0, $0.0, $0.1) }
             }
         }
     }
 
-    /// One screen of Plan mode. The last step has no groups and asks for anything else.
+    /// One screen of Plan mode. Five screens cover every choice; the last one also asks for a note.
     struct Step: Identifiable {
         var id: Int
         var titleEn: String
@@ -183,36 +196,21 @@ struct PlanBrief: Equatable {
     }
 
     static let steps: [Step] = [
-        Step(id: 0, titleEn: "Where do you want to go?", titleZh: "想去哪一區？",
-             subtitleEn: "Pick an area, or let the AI choose.", subtitleZh: "選一個地區，或交給 AI 決定。",
-             groups: [.area]),
-        Step(id: 1, titleEn: "When, and for how long?", titleZh: "甚麼時候去？去多久？",
-             subtitleEn: "The AI fits the stops to your time.", subtitleZh: "AI 會按時間安排站點。",
-             groups: [.time, .length]),
-        Step(id: 2, titleEn: "Who's coming?", titleZh: "和誰一起去？",
-             subtitleEn: "So the route suits everyone.", subtitleZh: "讓路線適合每一位同行者。",
-             groups: [.company, .people]),
-        Step(id: 3, titleEn: "What's the trip for?", titleZh: "這次出行的目的是？",
-             subtitleEn: "Pick the one that fits best.", subtitleZh: "選最貼近的一項。",
-             groups: [.purpose]),
-        Step(id: 4, titleEn: "What do you want to do?", titleZh: "想做些甚麼？",
-             subtitleEn: "Pick as many as you like.", subtitleZh: "可以選多項。",
-             groups: [.activities, .setting]),
-        Step(id: 5, titleEn: "What's the budget?", titleZh: "每人預算多少？",
-             subtitleEn: "Per person. The AI uses it as a rough guide.", subtitleZh: "以每人計算，AI 會作大概參考。",
-             groups: [.budget]),
-        Step(id: 6, titleEn: "What do you want to eat?", titleZh: "想吃甚麼？",
-             subtitleEn: "Food you don't eat is always kept off the route.", subtitleZh: "你不吃的食物一定不會安排。",
-             groups: [.eat, .avoid]),
-        Step(id: 7, titleEn: "How do you like to get around?", titleZh: "想怎樣走？",
-             subtitleEn: "Transport, pace and comfort on the way.", subtitleZh: "交通、節奏及沿途舒適度。",
-             groups: [.transport, .pace, .comfort]),
-        Step(id: 8, titleEn: "What's your MBTI?", titleZh: "你的 MBTI 是？",
-             subtitleEn: "Optional. Only a style hint, it never changes your other choices.", subtitleZh: "可略過。只作風格參考，不會改變其他設定。",
+        Step(id: 0, titleEn: "Where and when?", titleZh: "去哪裡、甚麼時候？",
+             subtitleEn: "Area, time of day, and how long you have.", subtitleZh: "地區、時段，以及你有多少時間。",
+             groups: [.area, .time, .length]),
+        Step(id: 1, titleEn: "Who's coming?", titleZh: "和誰一起去？",
+             subtitleEn: "Who is with you, how many, and what the trip is for.", subtitleZh: "同行的人、人數，以及這次出行的目的。",
+             groups: [.company, .people, .purpose]),
+        Step(id: 2, titleEn: "What kind of day?", titleZh: "想過怎樣的一天？",
+             subtitleEn: "What you want to do, the pace, and a rough budget.", subtitleZh: "想做的事、節奏、舒適度，以及大概預算。",
+             groups: [.activities, .setting, .pace, .comfort, .budget]),
+        Step(id: 3, titleEn: "Food and getting around", titleZh: "飲食和交通",
+             subtitleEn: "What to eat, what to leave out, and how you travel.", subtitleZh: "想吃的、不吃的，以及怎樣前往。",
+             groups: [.eat, .avoid, .transport]),
+        Step(id: 4, titleEn: "Anything else?", titleZh: "還有其他要求嗎？",
+             subtitleEn: "A style hint is optional. Add a place or a wish, then plan the route.", subtitleZh: "風格參考可略過。可加入想去的地方或要求，然後規劃路線。",
              groups: [.mbti]),
-        Step(id: 9, titleEn: "Anything else?", titleZh: "還有其他要求嗎？",
-             subtitleEn: "Add a place or a wish, then plan the route.", subtitleZh: "可加入想去的地方或要求，然後規劃路線。",
-             groups: []),
     ]
 
     static func step(for group: Group) -> Int {

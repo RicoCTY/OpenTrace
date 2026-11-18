@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import WTCore
 import WTDesignSystem
+import WTMap
 import WTTransit
 
 private enum VoicePhase: Equatable {
@@ -23,6 +24,11 @@ struct PlannerScreen: View {
     var onShowHistory: () -> Void = {}
     var onNewChat: () -> Void = {}
     var onPromptConsumed: () -> Void = {}
+    var savedRoutes: [SavedRoute] = []
+    var onUploadRoute: (Itinerary) async -> ContentStore.UploadOutcome = { _ in .review }
+    var onRemoveRouteFromCommunity: (SavedRoute) -> Void = { _ in }
+    var onDeleteRoute: (SavedRoute) -> Void = { _ in }
+    var onExploreRoutes: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -48,6 +54,11 @@ struct PlannerScreen: View {
     @State private var brief = PlanBrief()
     @State private var mode: PlannerMode = .chat
     @State private var planStep = 0
+    @State private var guidePresented = false
+    @State private var guideNote = ""
+    @State private var offers: [Itinerary] = []
+    @State private var offering = false
+    @State private var offerNote: String?
     @Environment(\.scenePhase) private var scenePhase
 
     private var asksInChinese: Bool {
@@ -58,19 +69,10 @@ struct PlannerScreen: View {
         ZStack {
             VStack(spacing: 0) {
                 header
-                if mode == .plan {
-                    PlanSteps(
-                        brief: $brief,
-                        step: $planStep,
-                        note: $draft,
-                        chinese: asksInChinese,
-                        planning: planning,
-                        onFinish: finishPlan
-                    )
-                    .transition(.opacity)
+                if mode == .saved {
+                    savedPage
                 } else {
                     chatBody
-                        .transition(.opacity)
                 }
             }
 
@@ -89,7 +91,7 @@ struct PlannerScreen: View {
                     .allowsHitTesting(false)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.surface.ignoresSafeArea())
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
@@ -130,11 +132,12 @@ struct PlannerScreen: View {
             if wants { Task { await locateForBrief() } }
         }
         .onChange(of: mode) { _, next in
-            guard next == .plan else { return }
+            guard next == .saved else { return }
             cancelHold()
             if voiceMode { exitVoiceMode() }
             composerFocused = false
             if locating { abandonLocate() }
+            guidePresented = false
         }
         .onDisappear {
             cancelHold()
@@ -144,10 +147,10 @@ struct PlannerScreen: View {
 
     private var header: some View {
         XHeader {
-            AvatarButton(action: onOpenMenu)
+            Color.clear.frame(width: 44, height: 44)
         } center: {
             PlannerModeSwitch(mode: $mode, chinese: asksInChinese)
-                .disabled(planning)
+                .disabled(planning || offering)
         } trailing: {
             if !turns.isEmpty || planning {
                 XIconButton("square.and.pencil", label: asksInChinese ? zh("新對話") : "New chat", action: onNewChat)
@@ -159,7 +162,11 @@ struct PlannerScreen: View {
     private var chatBody: some View {
         VStack(spacing: 0) {
             Group {
-                if turns.isEmpty && !planning {
+                if guidePresented {
+                    guideView
+                } else if offering || !offers.isEmpty || offerNote != nil {
+                    offerDeck
+                } else if turns.isEmpty && !planning {
                     emptyHero
                 } else {
                     transcript
@@ -169,42 +176,265 @@ struct PlannerScreen: View {
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
 
-            if turns.isEmpty && !planning {
-                promptButtons
-                    .opacity(promptsShown ? 1 : 0)
-                    .frame(height: promptsShown ? 98 : 0, alignment: .top)
-                    .clipped()
-                    .allowsHitTesting(promptsShown && voicePhase == .idle)
-                    .accessibilityHidden(!promptsShown || voicePhase != .idle)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: promptsShown)
+            if !guidePresented {
+                composer
             }
-
-            composer
         }
+    }
+
+    private var guideView: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 24)
+            GuideCard(
+                brief: $brief,
+                note: $guideNote,
+                chinese: asksInChinese,
+                planning: offering,
+                onFinish: finishPlan,
+                onClose: closeGuide
+            )
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private func closeGuide() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { guidePresented = false }
+        brief = PlanBrief()
+        guideNote = ""
+    }
+
+    private var savedPage: some View {
+        MyRoutesScreen(
+            routes: savedRoutes,
+            onOpenMenu: {},
+            onOpen: onOpenPlan,
+            onUpload: onUploadRoute,
+            onRemoveFromCommunity: onRemoveRouteFromCommunity,
+            onDelete: onDeleteRoute,
+            onNewRoute: onNewChat,
+            onExplore: onExploreRoutes,
+            showsHeader: false
+        )
+    }
+
+    private func openGuide(company: String? = nil) {
+        guard !offering, !planning else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        planStep = 0
+        guideNote = ""
+        brief = PlanBrief()
+        if let company {
+            brief.toggle(.company, company)
+        }
+        mode = .chat
+        composerFocused = false
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { guidePresented = true }
     }
 
     private func finishPlan() {
-        guard !planning else { return }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { mode = .chat }
+        guard !offering else { return }
+        let note = guideNote
+        guideNote = ""
         planStep = 0
-        send(draft)
+        guidePresented = false
+        if mode != .chat { mode = .chat }
+        requestOffers(note: note)
     }
 
-    private var emptyHero: some View {
-        VStack(spacing: 14) {
-            AppLogoMark(size: 76)
-            Text(asksInChinese ? zh("今天想去哪裡？") : "Where to in Hong Kong?")
-                .font(.title2.weight(.heavy))
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.center)
-            Text(asksInChinese ? zh("告訴我時間、心情和想去的地方，我會為你規劃路線，並考慮沿途的廁所和空調地點。") : "Tell me the time, the mood and the area. I'll plan the route, with toilets and air-con on the way.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+    private func requestOffers(note: String) {
+        let text = [note.trimmingCharacters(in: .whitespacesAndNewlines), brief.text(chinese: asksInChinese)]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+        guard !text.isEmpty else { return }
+        brief = PlanBrief()
+        offers = []
+        offerNote = nil
+        offering = true
+        if catalog.isEmpty { catalog = PlaceCatalog.load() }
+        let places = catalog
+        let configuration = AppConfiguration.load()
+        let chinese = asksInChinese || RouteText.containsChinese(text)
+        Task {
+            let drafted = await DeepSeekPlanner(
+                apiKey: configuration.deepSeekAPIKey,
+                model: configuration.deepSeekModel
+            ).plans(brief: text, catalog: places, chinese: chinese)
+            var ruled: [Itinerary] = []
+            for plan in drafted {
+                let result = await TravelRule.apply(to: plan, from: Self.lastKnownOrigin(), chinese: chinese)
+                ruled.append(result.plan)
+            }
+            offers = ruled
+            offering = false
+            if ruled.isEmpty {
+                offerNote = chinese
+                    ? zh("暫時未能規劃路線，請再試一次。")
+                    : "Couldn't plan routes just now. Try again."
+            }
         }
-        .padding(.horizontal, 36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+
+    @ViewBuilder
+    private var emptyHero: some View {
+        if keyboardUp || composerFocused {
+            AppLogoMark(size: 76)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        } else {
+            VStack(spacing: 14) {
+                HStack(spacing: 6) {
+                    AppLogoMark(size: 24)
+                    Text(asksInChinese ? zh("告訴我同行的人，我就給你適合的路線") : "Tell me who is coming, and I'll shape the route")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                .padding(.horizontal, 28)
+                VStack(spacing: 18) {
+                    Text(asksInChinese ? zh("和誰一起") : "Who's coming")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.brandText)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(GuideTopic.allCases) { topic in
+                                guideTopicCard(topic)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                }
+                .padding(.top, 24)
+                .padding(.bottom, 28)
+                .frame(maxWidth: .infinity)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                .padding(.horizontal, 24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        }
+    }
+
+    private func guideTopicCard(_ topic: GuideTopic) -> some View {
+        Button {
+            openGuide(company: topic.companyID)
+        } label: {
+            Image(topic.imageName, bundle: .main)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 128, height: 252)
+                .overlay(alignment: .topLeading) {
+                    Text(topic.title(chinese: asksInChinese))
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+                        .padding(12)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(XPress())
+        .accessibilityLabel(topic.title(chinese: asksInChinese))
+    }
+
+    private var offerDeck: some View {
+        VStack(spacing: 16) {
+            if offering {
+                ProgressView()
+                Text(asksInChinese ? zh("正在規劃幾條路線…") : "Planning a few routes…")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+            } else if offers.isEmpty {
+                Text(offerNote ?? "")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                Button { openGuide() } label: {
+                    Text(asksInChinese ? zh("再試一次") : "Try again")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(Theme.onBrand)
+                        .padding(.horizontal, 28)
+                        .frame(height: 48)
+                        .background(Theme.brand, in: Capsule())
+                }
+                .buttonStyle(XPress())
+            } else {
+                Text(asksInChinese ? zh("選一條路線") : "Choose a route")
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                TabView {
+                    ForEach(offers) { plan in
+                        offerCard(plan)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 28)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .frame(maxHeight: 520)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func offerCard(_ plan: Itinerary) -> some View {
+        let chinese = RouteText.usesChinese(plan, localeChinese: asksInChinese)
+        let stop = plan.stops.first
+        let known = catalog.first { $0.id == stop?.id }?.photo
+        return VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if let stop {
+                    PlacePhoto(
+                        key: "offer-\(plan.id.uuidString)",
+                        name: stop.nameEn,
+                        latitude: stop.latitude,
+                        longitude: stop.longitude,
+                        known: known
+                    )
+                } else {
+                    Theme.fill
+                }
+            }
+            .frame(height: 180)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            VStack(alignment: .leading, spacing: 8) {
+                Text(RouteText.duration(plan.durationMin, chinese: chinese))
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.brandText)
+                Text(plan.title)
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !plan.summary.isEmpty {
+                    Text(plan.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    offers = []
+                    offerNote = nil
+                    onOpenPlan(plan)
+                } label: {
+                    Text(chinese ? zh("選擇這個計劃") : "Choose this plan")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(Theme.onBrand)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(Theme.brand, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(XPress())
+                .padding(.top, 4)
+            }
+            .padding(16)
+        }
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.separator, lineWidth: 1))
     }
 
     private var promptButtons: some View {
@@ -257,7 +487,7 @@ struct PlannerScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background(Theme.surface)
             .geometryGroup()
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
             .onChange(of: turns.count) { _, _ in scroll(proxy) }
@@ -346,13 +576,10 @@ struct PlannerScreen: View {
                     .padding(.bottom, 14)
                     .allowsHitTesting(false)
             }
-            if voicePhase == .idle, !brief.isEmpty {
-                briefRow
-            }
             composerBar
         }
         .frame(maxWidth: .infinity)
-        .background(Theme.background)
+        .background(Theme.surface)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: voicePhase)
     }
 
@@ -499,40 +726,6 @@ struct PlannerScreen: View {
         }
         .disabled(planning)
         .accessibilityLabel(asksInChinese ? zh("加入地點") : "Add a place")
-    }
-
-    private var briefRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(brief.ordered) { pick in
-                    Button {
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        brief.remove(pick)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: pick.option.symbol)
-                                .font(.system(size: 12, weight: .bold))
-                            Text(brief.title(of: pick, chinese: asksInChinese))
-                                .font(.subheadline.weight(.semibold))
-                                .lineLimit(1)
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .bold))
-                        }
-                        .foregroundStyle(Theme.brandText)
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
-                        .background(Theme.brandSubtle, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(brief.title(of: pick, chinese: asksInChinese))
-                    .accessibilityHint(asksInChinese ? zh("移除") : "Removes this choice")
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .disabled(planning)
     }
 
     private func addPlace(_ name: String) {
@@ -911,6 +1104,10 @@ struct PlannerScreen: View {
         draft = ""
         brief = PlanBrief()
         planStep = 0
+        offers = []
+        offerNote = nil
+        offering = false
+        guidePresented = false
         composerFocused = false
         discardVoice()
         abandonLocate()
@@ -946,6 +1143,8 @@ struct PlannerScreen: View {
         voiceNote = nil
         draft = ""
         brief = PlanBrief()
+        offers = []
+        offerNote = nil
         composerFocused = false
         let chatID = conversationID
         turns.append(ChatMessage(id: UUID(), role: .user, text: text))
@@ -1034,6 +1233,26 @@ private struct VoiceWaveform: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 54)
+    }
+}
+
+private enum GuideTopic: String, CaseIterable, Identifiable {
+    case solo, partner, friends, kids, seniors, colleagues
+
+    var id: String { rawValue }
+    var companyID: String { rawValue }
+
+    var imageName: String { GuideArt.image(forCompany: rawValue) ?? "" }
+
+    func title(chinese: Bool) -> String {
+        switch self {
+        case .solo: chinese ? zh("獨自") : "Solo"
+        case .partner: chinese ? zh("情侶") : "Couple"
+        case .friends: chinese ? zh("朋友") : "Friends"
+        case .kids: chinese ? zh("帶小朋友") : "With kids"
+        case .seniors: chinese ? zh("父母") : "Parents"
+        case .colleagues: chinese ? zh("同事") : "Colleagues"
+        }
     }
 }
 

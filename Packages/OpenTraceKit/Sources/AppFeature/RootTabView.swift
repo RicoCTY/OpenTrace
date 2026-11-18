@@ -242,7 +242,12 @@ public struct RootTabView: View {
                     onOpenMenu: openYou,
                     onShowHistory: { push(.chatHistory) },
                     onNewChat: newPlan,
-                    onPromptConsumed: { prompt = nil }
+                    onPromptConsumed: { prompt = nil },
+                    savedRoutes: savedRoutes,
+                    onUploadRoute: uploadRoute,
+                    onRemoveRouteFromCommunity: { removeFromCommunity($0.plan) },
+                    onDeleteRoute: deleteRoute,
+                    onExploreRoutes: { switchTo(.home) }
                 )
                 .geometryGroup()
             }

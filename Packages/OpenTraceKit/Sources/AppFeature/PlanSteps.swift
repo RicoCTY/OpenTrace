@@ -5,26 +5,26 @@ import WTDesignSystem
 
 enum PlannerMode: CaseIterable, Identifiable {
     case chat
-    case plan
+    case saved
 
     var id: Self { self }
 
     var symbol: String {
         switch self {
         case .chat: "bubble.left"
-        case .plan: "checklist"
+        case .saved: "point.topleft.down.to.point.bottomright.curvepath"
         }
     }
 
     func title(chinese: Bool) -> String {
         switch self {
         case .chat: chinese ? zh("聊天") : "Chat"
-        case .plan: chinese ? zh("規劃") : "Plan"
+        case .saved: chinese ? zh("路線") : "Routes"
         }
     }
 }
 
-/// The Chat / Plan switch in the middle of the AI tab's header.
+/// The Chat / saved-routes switch in the middle of the AI tab's header.
 struct PlannerModeSwitch: View {
     @Binding var mode: PlannerMode
     var chinese: Bool
@@ -66,7 +66,7 @@ struct PlannerModeSwitch: View {
     }
 }
 
-/// Plan mode: five screens of choices, laid out like the home cards, ending with a request to plan.
+/// Plan mode asks for the route in order: who, why, personality, time, place, limits, then a review.
 struct PlanSteps: View {
     @Binding var brief: PlanBrief
     @Binding var step: Int
@@ -90,6 +90,17 @@ struct PlanSteps: View {
     var body: some View {
         VStack(spacing: 0) {
             progress
+            Text(current.title(chinese: chinese))
+                .font(.title2.weight(.heavy))
+                .foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
+                .background(Theme.surface)
+                .animation(nil, value: current.id)
             ZStack {
                 page(current)
                     .id(current.id)
@@ -99,7 +110,7 @@ struct PlanSteps: View {
             .clipped()
             footer
         }
-        .background(Theme.background)
+        .background(Theme.surface)
     }
 
     private var pageTransition: AnyTransition {
@@ -110,41 +121,39 @@ struct PlanSteps: View {
         )
     }
 
+    /// One segment per page, centred. The step count is not shown.
     private var progress: some View {
-        HStack(spacing: 10) {
-            XIconButton("chevron.left", label: chinese ? zh("上一步") : "Back", size: 18) { go(to: current.id - 1) }
-                .opacity(current.id == 0 ? 0 : 1)
-                .disabled(current.id == 0)
+        ZStack {
             HStack(spacing: 5) {
                 ForEach(steps) { item in
                     Capsule()
                         .fill(item.id <= current.id ? Theme.brand : Theme.stroke)
-                        .frame(height: 4)
+                        .frame(width: 28, height: 4)
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(chinese ? zh("第 \(current.id + 1) 步，共 \(steps.count) 步") : "Step \(current.id + 1) of \(steps.count)")
-            Text("\(current.id + 1)/\(steps.count)")
-                .font(.footnote.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Theme.textSecondary)
-                .frame(minWidth: 36, alignment: .trailing)
-                .padding(.trailing, 14)
-                .accessibilityHidden(true)
+            HStack {
+                XIconButton("chevron.left", label: chinese ? zh("上一步") : "Back", size: 18) { go(to: current.id - 1) }
+                    .opacity(current.id == 0 ? 0 : 1)
+                    .disabled(current.id == 0)
+                Spacer(minLength: 0)
+            }
         }
-        .padding(.leading, 6)
+        .padding(.horizontal, 6)
         .padding(.top, 4)
     }
 
     private func page(_ item: PlanBrief.Step) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                pageHeader(item)
-                ForEach(item.groups) { group in
-                    groupCard(group)
+        let groups = item.groups.filter { brief.shows($0) }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(groups) { group in
+                    groupCard(group, showsTitle: item.groups.count > 1)
                 }
                 if item.id == steps.count - 1 {
+                    reviewTable { go(to: PlanBrief.step(for: $0)) }
                     noteCard
-                    summaryCard
                 }
             }
             .padding(.horizontal, 16)
@@ -155,118 +164,72 @@ struct PlanSteps: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private func pageHeader(_ item: PlanBrief.Step) -> some View {
-        HStack(alignment: .center, spacing: 14) {
-            AppLogoMark(size: 52)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title(chinese: chinese))
-                    .font(.title2.weight(.heavy))
-                    .foregroundStyle(Theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text(item.subtitle(chinese: chinese))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 2)
-    }
-
-    private func groupCard(_ group: PlanBrief.Group) -> some View {
+    private func groupCard(_ group: PlanBrief.Group, showsTitle: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(group.title(chinese: chinese))
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: 8)
-                if group.multi {
-                    Text(chinese ? zh("可多選") : "Pick any")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.brandText)
+            if showsTitle || group.multi {
+                HStack(spacing: 8) {
+                    if showsTitle {
+                        Text(group.title(chinese: chinese))
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    Spacer(minLength: 8)
+                    if group.multi {
+                        Text(chinese ? zh("可多選") : "Pick any")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.brandText)
+                    }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(showsTitle ? .isHeader : [])
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            let columns = columnCount(group)
-            if columns == 1 {
-                VStack(spacing: 8) {
-                    ForEach(group.options) { option in
-                        optionTile(group, option, columns: columns)
-                    }
-                }
-            } else {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns),
-                    spacing: 8
-                ) {
-                    ForEach(group.options) { option in
-                        optionTile(group, option, columns: columns)
-                    }
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                spacing: 8
+            ) {
+                ForEach(brief.options(for: group)) { option in
+                    optionTile(group, option)
                 }
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous))
-        .homeCardShadow()
     }
 
-    /// Short labels sit in a grid. Longer place and food names stay one row so they can wrap.
-    private func columnCount(_ group: PlanBrief.Group) -> Int {
-        switch group {
-        case .mbti: 4
-        case .time, .length, .people, .budget, .transport, .pace: 2
-        default: 1
-        }
-    }
-
-    private func optionTile(_ group: PlanBrief.Group, _ option: PlanBrief.Option, columns: Int) -> some View {
+    private func optionTile(_ group: PlanBrief.Group, _ option: PlanBrief.Option) -> some View {
         let selected = brief.isSelected(group, option.id)
         let title = brief.title(of: PlanBrief.Pick(group: group, option: option), chinese: chinese)
-        let compact = columns > 2
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
-            brief.toggle(group, option.id)
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                brief.toggle(group, option.id)
+            }
         } label: {
-            HStack(spacing: compact ? 4 : 10) {
+            HStack(spacing: 8) {
                 Image(systemName: option.symbol)
-                    .font(.system(size: compact ? 12 : 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.brandText)
-                    .frame(width: compact ? 16 : 34, height: compact ? 16 : 34)
-                    .background {
-                        if !compact {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(selected ? Theme.surface : Theme.brandSubtle)
-                        }
-                    }
+                    .frame(width: 18, height: 18)
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(compact ? .caption.weight(.bold) : .subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(compact ? 1 : 2)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if selected, columns == 1 {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.brand)
-                        .accessibilityHidden(true)
-                }
             }
-            .padding(.horizontal, compact ? 6 : 10)
-            .padding(.vertical, compact ? 0 : 8)
-            .frame(maxWidth: .infinity, minHeight: compact ? 44 : 52, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .background(
-                selected ? Theme.brandSubtle : Theme.fill,
-                in: RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous)
+                selected ? Theme.brandSubtle : Theme.surface,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous)
-                    .stroke(selected ? Theme.brand : Color.clear, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(selected ? Theme.brand : Theme.stroke, lineWidth: selected ? 1.5 : 1)
             }
         }
         .buttonStyle(XPress())
@@ -279,7 +242,7 @@ struct PlanSteps: View {
 
     private var noteCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(chinese ? zh("其他要求") : "A note")
+            Text(chinese ? zh("還想加上甚麼？") : "Anything else?")
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
@@ -292,59 +255,70 @@ struct PlanSteps: View {
             .lineLimit(3...6)
             .focused($noteFocused)
             .padding(14)
-            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.stroke, lineWidth: 1)
+            }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous))
-        .homeCardShadow()
     }
 
-    private var summaryCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(chinese ? zh("你的選擇") : "Your choices")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            if brief.isEmpty {
-                Text(chinese ? zh("未有選擇。你可以返回上一步，或直接寫下要求。") : "Nothing picked yet. Go back a step, or just write what you want.")
+    private func reviewTable(edit: @escaping (PlanBrief.Group) -> Void) -> some View {
+        let rows = brief.reviewRows(chinese: chinese)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Text(chinese ? zh("項目") : "Choice")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(chinese ? zh("你的選擇") : "Yours")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(width: 12)
+            }
+            .font(.caption.weight(.bold))
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.bottom, 4)
+            .accessibilityHidden(true)
+            if rows.isEmpty {
+                Text(chinese ? zh("未有選擇。你可以返回上一步，或在下面寫下要求。") : "Nothing picked yet. Go back a step, or write what you want below.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
             } else {
-                ChipFlow(spacing: 8) {
-                    ForEach(brief.ordered) { pick in
-                        choicePill(pick)
+                ForEach(rows) { row in
+                    VStack(spacing: 0) {
+                        Button {
+                            edit(row.group)
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Text(row.title)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(row.value)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.textPrimary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Theme.brandText)
+                            }
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(XPress())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint(chinese ? zh("返回修改") : "Goes back to change this")
+                        if row.id != rows.last?.id {
+                            Hairline()
+                        }
                     }
                 }
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: HomeShape.tile, style: .continuous))
-        .homeCardShadow()
-    }
-
-    private func choicePill(_ pick: PlanBrief.Pick) -> some View {
-        let title = brief.title(of: pick, chinese: chinese)
-        return Button {
-            go(to: PlanBrief.step(for: pick.group))
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: pick.option.symbol)
-                    .font(.system(size: 12, weight: .bold))
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(Theme.brandText)
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(Theme.brandSubtle, in: Capsule())
-        }
-        .buttonStyle(XPress())
-        .accessibilityLabel(title)
-        .accessibilityHint(chinese ? zh("返回修改") : "Goes back to change this")
     }
 
     private var footer: some View {
@@ -378,7 +352,7 @@ struct PlanSteps: View {
             .padding(.top, 12)
             .padding(.bottom, 12)
         }
-        .background(Theme.background)
+        .background(Theme.surface)
     }
 
     private func planButton(
@@ -432,51 +406,4 @@ struct PlanSteps: View {
     @Previewable @State var step = 0
     @Previewable @State var note = ""
     PlanSteps(brief: $brief, step: $step, note: $note, chinese: false, planning: false, onFinish: {})
-}
-
-/// Lays chips left to right and wraps them onto new rows.
-struct ChipFlow: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
-        let height = rows.last.map { $0.y + $0.height } ?? 0
-        let width = rows.map(\.width).max() ?? 0
-        return CGSize(width: proposal.width ?? width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for row in arrange(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-        }
-    }
-
-    private struct Row {
-        var indices: [Int] = []
-        var y: CGFloat = 0
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-    }
-
-    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = []
-        var row = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            if !row.indices.isEmpty, row.width + spacing + size.width > width {
-                rows.append(row)
-                row = Row(y: row.y + row.height + spacing)
-            }
-            row.width = row.indices.isEmpty ? size.width : row.width + spacing + size.width
-            row.height = max(row.height, size.height)
-            row.indices.append(index)
-        }
-        if !row.indices.isEmpty { rows.append(row) }
-        return rows
-    }
 }

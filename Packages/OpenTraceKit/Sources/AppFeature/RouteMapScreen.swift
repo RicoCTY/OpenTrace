@@ -313,6 +313,16 @@ struct RouteMapScreen: View {
                     focus(stop)
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
+                        PlacePhoto(
+                            key: "stop-\(stop.id)",
+                            name: stop.nameEn,
+                            latitude: stop.latitude,
+                            longitude: stop.longitude,
+                            known: catalog.first { $0.id == stop.id }?.photo
+                        )
+                        .frame(height: 120)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         if let category {
                             CategoryLabel(
                                 title: CatalogCategory.title(category, chinese: chinese),

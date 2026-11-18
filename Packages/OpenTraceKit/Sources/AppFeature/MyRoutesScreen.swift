@@ -12,6 +12,7 @@ struct MyRoutesScreen: View {
     var onDelete: (SavedRoute) -> Void
     var onNewRoute: () -> Void
     var onExplore: () -> Void
+    var showsHeader = true
 
     @Environment(\.locale) private var locale
     @State private var tab = 0
@@ -24,12 +25,14 @@ struct MyRoutesScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            XHeader {
-                AvatarButton(action: onOpenMenu)
-            } center: {
-                XHeaderTitle(chinese ? zh("路線") : "Routes")
-            } trailing: {
-                XIconButton("plus", label: chinese ? zh("用 AI 規劃新路線") : "Plan a new route", action: onNewRoute)
+            if showsHeader {
+                XHeader {
+                    AvatarButton(action: onOpenMenu)
+                } center: {
+                    XHeaderTitle(chinese ? zh("路線") : "Routes")
+                } trailing: {
+                    XIconButton("plus", label: chinese ? zh("用 AI 規劃新路線") : "Plan a new route", action: onNewRoute)
+                }
             }
             XTopTabs(items: chinese ? [zh("已儲存"), zh("已上傳")] : ["Saved", "Uploaded"], selection: $tab)
             TabView(selection: $tab) {

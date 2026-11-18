@@ -57,18 +57,73 @@ struct DeepSeekPlanner: Sendable {
         }
     }
 
-    private func complete(apiKey: String, model: String, system: String, history: [(role: String, text: String)]) async throws -> String {
+    /// Three different routes from one trip brief. Fewer than three can come back if some cannot be read.
+    func plans(brief: String, catalog: [CatalogPlace], chinese: Bool) async -> [Itinerary] {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.hasPrefix("$("), !catalog.isEmpty else { return [] }
+        let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
+        let ask = brief.trimmingCharacters(in: .whitespacesAndNewlines)
+        let user = ask.isEmpty
+            ? (chinese ? zh("請給我三條不同的香港步行路線。") : "Give me three different Hong Kong walks.")
+            : ask
+        do {
+            let content = try await complete(
+                apiKey: key,
+                model: chosenModel,
+                system: Self.manyPrompt(catalog: catalog, chinese: chinese),
+                history: [("user", user)],
+                temperature: 0.8,
+                maxTokens: 8192
+            )
+            return Array(ItineraryParser.parseMany(content, catalog: catalog).prefix(3))
+        } catch {
+            return []
+        }
+    }
+
+    private func complete(
+        apiKey: String,
+        model: String,
+        system: String,
+        history: [(role: String, text: String)],
+        temperature: Double = 0.4,
+        maxTokens: Int = 4096
+    ) async throws -> String {
         for _ in 0..<2 {
             do {
-                return try await send(apiKey: apiKey, model: model, system: system, history: history, jsonMode: true)
+                return try await send(
+                    apiKey: apiKey,
+                    model: model,
+                    system: system,
+                    history: history,
+                    jsonMode: true,
+                    temperature: temperature,
+                    maxTokens: maxTokens
+                )
             } catch PlannerError.formatRejected {
                 continue
             }
         }
-        return try await send(apiKey: apiKey, model: model, system: system, history: history, jsonMode: false)
+        return try await send(
+            apiKey: apiKey,
+            model: model,
+            system: system,
+            history: history,
+            jsonMode: false,
+            temperature: temperature,
+            maxTokens: maxTokens
+        )
     }
 
-    func send(apiKey: String, model: String, system: String, history: [(role: String, text: String)], jsonMode: Bool) async throws -> String {
+    func send(
+        apiKey: String,
+        model: String,
+        system: String,
+        history: [(role: String, text: String)],
+        jsonMode: Bool,
+        temperature: Double = 0.4,
+        maxTokens: Int = 4096
+    ) async throws -> String {
         var request = URLRequest(url: URL(string: "https://api.deepseek.com/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 45
@@ -76,7 +131,7 @@ struct DeepSeekPlanner: Sendable {
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         var messages = [APIMessage(role: "system", content: system)]
         messages.append(contentsOf: history.map { APIMessage(role: $0.role, content: $0.text) })
-        let body = APIRequest(model: model, messages: messages, temperature: 0.4, maxTokens: 4096, jsonMode: jsonMode)
+        let body = APIRequest(model: model, messages: messages, temperature: temperature, maxTokens: maxTokens, jsonMode: jsonMode)
         request.httpBody = try JSONEncoder().encode(body)
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -106,14 +161,22 @@ struct DeepSeekPlanner: Sendable {
         Respect the time, group, interests, and weather the user mentions.
         A message may carry a trip brief headed "Trip brief" or "行程設定". Its lines are the user's own choices: keep stops in the chosen area, fit the number of stops and dwell_min to the chosen length and time of day, and follow the group, purpose, pace, comfort, indoor or outdoor, and transport choices.
         "Don't eat" is mandatory: never pick a food stop known for food the user avoids, and add a tip at any food stop saying what to skip or ask for.
-        Budget is per person. The catalog has no prices, so treat budget as a bias: Free favours views, parks, temples, promenades and free museums; under HK$100 favours markets and street food and skips paid attractions such as Ocean Park, Disneyland and Ngong Ping 360. When a budget is set, say in the summary that costs are a rough guess.
-        MBTI is only a style hint (E busier, I quieter, N hidden gems, S well-known sights, J tighter schedule, P looser). It never overrides any other choice.
+        Budget is per person, in Hong Kong dollars. The catalog has no prices, so treat it as a bias. Free favours views, parks, temples, promenades and free museums. Under HK$200 favours markets, street food and cheap snacks, and skips paid attractions such as Ocean Park, Disneyland and Ngong Ping 360. HK$200–500 can include a casual meal and small paid stops. HK$500–1,000 can include a sit-down meal or one paid attraction. HK$1,000 or more can include the pricier attractions. When a budget is set, say in the summary that costs are a rough guess.
         \(language)
         EXAMPLE JSON OUTPUT:
         {"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]}
         mode is walk, mtr, or bus.
         Catalog:
         \(lines)
+        """
+    }
+
+    private static func manyPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
+        let single = systemPrompt(catalog: catalog, chinese: chinese)
+        return """
+        Reply with {"plans":[ plan, plan, plan ]} only. Do not reply with a single plan object.
+        \(single)
+        The three plans must use different stops and different titles. Each still obeys the trip brief.
         """
     }
 

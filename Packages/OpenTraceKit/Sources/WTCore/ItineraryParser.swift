@@ -25,8 +25,10 @@ public struct CatalogPlace: Codable, Sendable, Equatable, Identifiable {
     public var latitude: Double
     public var longitude: Double
     public var photo: PhotoRef?
+    public var blurbEn: String
+    public var blurbZh: String
 
-    public init(id: String, nameEn: String, nameZh: String, category: String, latitude: Double, longitude: Double, photo: PhotoRef? = nil) {
+    public init(id: String, nameEn: String, nameZh: String, category: String, latitude: Double, longitude: Double, photo: PhotoRef? = nil, blurbEn: String = "", blurbZh: String = "") {
         self.id = id
         self.nameEn = nameEn
         self.nameZh = nameZh
@@ -34,6 +36,38 @@ public struct CatalogPlace: Codable, Sendable, Equatable, Identifiable {
         self.latitude = latitude
         self.longitude = longitude
         self.photo = photo
+        self.blurbEn = blurbEn
+        self.blurbZh = blurbZh
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, nameEn, nameZh, category, latitude, longitude, photo, blurbEn, blurbZh
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        nameEn = try container.decode(String.self, forKey: .nameEn)
+        nameZh = try container.decodeIfPresent(String.self, forKey: .nameZh) ?? ""
+        category = try container.decodeIfPresent(String.self, forKey: .category) ?? ""
+        latitude = try container.decode(Double.self, forKey: .latitude)
+        longitude = try container.decode(Double.self, forKey: .longitude)
+        photo = try container.decodeIfPresent(PhotoRef.self, forKey: .photo)
+        blurbEn = try container.decodeIfPresent(String.self, forKey: .blurbEn) ?? ""
+        blurbZh = try container.decodeIfPresent(String.self, forKey: .blurbZh) ?? ""
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(nameEn, forKey: .nameEn)
+        try container.encode(nameZh, forKey: .nameZh)
+        try container.encode(category, forKey: .category)
+        try container.encode(latitude, forKey: .latitude)
+        try container.encode(longitude, forKey: .longitude)
+        try container.encodeIfPresent(photo, forKey: .photo)
+        try container.encode(blurbEn, forKey: .blurbEn)
+        try container.encode(blurbZh, forKey: .blurbZh)
     }
 }
 

@@ -280,18 +280,6 @@ struct RouteMapScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.warningFill.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "toilet")
-                    .foregroundStyle(Theme.brand)
-                Text(chinese ? zh("每個站點附近的廁所、空調及座位，可在「地圖」的快捷按鈕中找到。") : "Toilets, air-con and seats near each stop are one tap away on the Map tab.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.brandSubtle, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 

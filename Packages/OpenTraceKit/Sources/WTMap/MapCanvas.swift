@@ -97,6 +97,7 @@ public struct MapCanvas: UIViewRepresentable {
         map.delegate = context.coordinator
         map.showsUserLocation = true
         map.showsCompass = false
+        map.overrideUserInterfaceStyle = .light
         map.pointOfInterestFilter = .excludingAll
         let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         map.preferredConfiguration = config
@@ -413,13 +414,12 @@ private enum MapMarkers {
 
     /// A small symbol with the place name beside it. The offset keeps the symbol on the coordinate.
     static func marker(symbol: String, title: String, selected: Bool, traits: UITraitCollection) -> (image: UIImage, offset: CGPoint) {
-        let dark = traits.userInterfaceStyle == .dark
         let brand = brand(traits)
-        let fill = selected ? brand : (dark ? UIColor(white: 0.1, alpha: 1) : .white)
-        let glyph = selected ? UIColor.white : (dark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1))
-        let border = selected ? brand : (dark ? UIColor(white: 0.35, alpha: 1) : UIColor(red: 207 / 255, green: 217 / 255, blue: 222 / 255, alpha: 1))
-        let nameColor = selected ? brand : (dark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1))
-        let halo = dark ? UIColor.black : UIColor.white
+        let fill = selected ? brand : UIColor.white
+        let glyph = selected ? UIColor.white : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1)
+        let border = selected ? brand : UIColor(red: 207 / 255, green: 217 / 255, blue: 222 / 255, alpha: 1)
+        let nameColor = selected ? brand : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1)
+        let halo = UIColor.white
         let diameter: CGFloat = selected ? 22 : 18
         let font = UIFont.systemFont(ofSize: 11, weight: .semibold)
         let label = trimmed(title)

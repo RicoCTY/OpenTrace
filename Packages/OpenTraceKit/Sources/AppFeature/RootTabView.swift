@@ -48,6 +48,11 @@ public struct RootTabView: View {
     public init() {}
 
     private var chinese: Bool { locale.prefersChinese }
+    /// The home tab bar stays off the post page. It returns when that page is dismissed.
+    private var viewingNote: Bool {
+        if case .note = paths[.home]?.last { return true }
+        return false
+    }
     private var appearanceMode: AppearanceMode { AppearanceMode(rawValue: appearance) ?? .system }
     private var savedRoutes: [SavedRoute] { content.savedRoutes(chinese: chinese) }
     private var savedRouteIDs: Set<UUID> { Set(savedRoutes.map(\.id)) }
@@ -120,7 +125,7 @@ public struct RootTabView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // On Home the bar floats over the feed so sliding it away never resizes the page.
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if tab == .home, !keyboardVisible {
+                    if tab == .home, !keyboardVisible, !viewingNote {
                         HomeBottomBar(chrome: homeChrome, distance: 100) {
                             XTabBar(selected: tab, onSelect: selectTab)
                         }

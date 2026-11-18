@@ -9,7 +9,6 @@ public struct RouteMapImage: View {
     let id: String
     let points: [Coordinate]
 
-    @Environment(\.colorScheme) private var colorScheme
     @State private var image: UIImage?
 
     public init(id: String, points: [Coordinate]) {
@@ -17,7 +16,7 @@ public struct RouteMapImage: View {
         self.points = points
     }
 
-    private var key: String { "\(id)-walk-blue-\(colorScheme == .dark ? "dark" : "light")" }
+    private var key: String { "\(id)-walk-blue-light" }
 
     public var body: some View {
         GeometryReader { geo in
@@ -39,8 +38,7 @@ public struct RouteMapImage: View {
                     return
                 }
                 image = nil
-                let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
-                let loaded = await RouteMapImageStore.shared.image(key: key, points: points, size: geo.size, style: style)
+                let loaded = await RouteMapImageStore.shared.image(key: key, points: points, size: geo.size, style: .light)
                 withAnimation(.easeOut(duration: 0.25)) { image = loaded }
             }
         }
@@ -66,7 +64,7 @@ final class RouteMapImageStore {
         options.traitCollection = UITraitCollection(userInterfaceStyle: style)
         options.pointOfInterestFilter = .excludingAll
         guard let snapshot = try? await MKMapSnapshotter(options: options).start() else { return nil }
-        let image = Self.draw(walked, stops: points, on: snapshot, dark: style == .dark)
+        let image = Self.draw(walked, stops: points, on: snapshot)
         images[key] = image
         return image
     }
@@ -102,7 +100,7 @@ final class RouteMapImageStore {
     }
 
     /// A thin brand-blue walking line, with a ringed blue dot at every stop.
-    private static func draw(_ route: [CLLocationCoordinate2D], stops: [Coordinate], on snapshot: MKMapSnapshotter.Snapshot, dark: Bool) -> UIImage {
+    private static func draw(_ route: [CLLocationCoordinate2D], stops: [Coordinate], on snapshot: MKMapSnapshotter.Snapshot) -> UIImage {
         let base = snapshot.image
         let projected = route.map { snapshot.point(for: $0) }
         let stopPoints = stops.map {
@@ -123,7 +121,7 @@ final class RouteMapImageStore {
                 path.lineWidth = 3
                 path.stroke()
             }
-            let ring = dark ? UIColor(white: 0.12, alpha: 1) : UIColor.white
+            let ring = UIColor.white
             for point in stopPoints {
                 let side: CGFloat = 16
                 let outer = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)

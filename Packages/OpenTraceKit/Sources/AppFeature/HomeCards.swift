@@ -146,14 +146,6 @@ struct RouteCard: View {
                    label: saved ? (chinese ? zh("已加到我的路線") : "Saved to My Routes") : (chinese ? zh("加到我的路線") : "Save to My Routes"),
                    perform: onSave)
             Spacer(minLength: 0)
-            ShareLink(item: RouteText.shareText(plan, chinese: chinese)) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 17))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(chinese ? zh("分享") : "Share")
         }
     }
 

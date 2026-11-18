@@ -15,6 +15,12 @@
             "state" : "translated",
             "value" : "OpenTrace"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenTrace"
+          }
         }
       }
     },
@@ -28,6 +34,12 @@
           }
         },
         "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenTrace"
+          }
+        },
+        "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "OpenTrace"
@@ -47,7 +59,13 @@
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OpenTrace 會在你步行時使用位置，標記你走過的街道，並顯示附近的洗手間、座位和有冷氣的地方。"
+            "value" : "OpenTrace 會在你步行時使用位置，標記你走過的街道，並顯示附近的洗手間、座位和有空調的地方。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenTrace 会在你步行时使用位置，标记你走过的街道，并显示附近的洗手间、座位和有空调的地方。"
           }
         }
       }
@@ -64,7 +82,13 @@
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OpenTrace 使用麥克風，讓你講出路線，由 AI 規劃。"
+            "value" : "OpenTrace 使用麥克風，讓你以語音說出路線要求，由 AI 規劃。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenTrace 使用麦克风，让你以语音说出路线要求，由 AI 规划。"
           }
         }
       }
@@ -81,7 +105,13 @@
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OpenTrace 會將你的說話轉成路線要求，方便 AI 規劃步行。"
+            "value" : "OpenTrace 會將你的語音轉換為路線要求，方便 AI 規劃步行路線。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenTrace 会将你的语音转换为路线要求，方便 AI 规划步行路线。"
           }
         }
       }

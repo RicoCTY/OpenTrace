@@ -62,11 +62,11 @@ let package = Package(
         .target(
             name: "AppFeature",
             dependencies: [
-                "WTCore", "WTDesignSystem", "WTBackend", "WTMap",
+                "WTCore", "WTDesignSystem", "WTBackend", "WTMap", "WTTransit",
                 "FeatureOnboarding", "FeatureExplore", "FeatureAmenities",
-                "FeatureRoutes", "FeatureModeration", "FeatureAccount",
+                "FeatureRoutes", "FeatureModeration", "FeatureAccount", "WTPersistence",
+                .product(name: "Supabase", package: "supabase-swift"),
             ],
-            resources: [.process("Resources")],
             linkerSettings: [
                 .linkedFramework("Speech"),
                 .linkedFramework("AVFoundation"),

@@ -1,0 +1,575 @@
+import Foundation
+import Observation
+import Supabase
+import WTCore
+
+/// Everything the app shows from the database. Lists load from the on-device cache first, then refresh
+/// from Supabase; likes, saves, follows and route edits update the screen at once and roll back if the
+/// server refuses them.
+@Observable
+@MainActor
+final class ContentStore {
+    enum Phase: Equatable { case idle, loading, loaded, failed }
+
+    private(set) var places: [CatalogPlace] = []
+    private(set) var feed: [RemoteRoute] = []
+    private(set) var feedPhase = Phase.idle
+    private(set) var feedHasMore = true
+    private(set) var guides: [GuideProfile] = []
+    private(set) var myRoutes: [RemoteRoute] = []
+    private(set) var profile: UserProfile?
+    private var profileRoutes: [UUID: [RemoteRoute]] = [:]
+    /// AI plans saved on this device that the server hasn't confirmed yet.
+    private var pending: [UUID: Itinerary] = [:]
+    /// AI plans the user removed, so chats don't add them back.
+    private var dismissed: Set<UUID> = []
+    var errorMessage: String?
+
+    private let client: SupabaseClient?
+    private let cache: LocalCache
+    private var userID: UUID?
+    /// Follows for people who are not in the guides list, so a post's Follow button can flip.
+    private var extraFollows: Set<UUID> = []
+    /// Latest like tap for each route, so an older reply cannot undo a newer tap.
+    private var likeGeneration: [UUID: Int] = [:]
+    private var scope: String { userID?.uuidString ?? "anon" }
+
+    init(services: AppServices) {
+        client = services.client
+        cache = services.cache
+        if let cached = cache.read([CatalogPlace].self, key: "places") {
+            places = cached.value
+            PlaceCatalog.replace(cached.value)
+        }
+    }
+
+    // MARK: Session
+
+    /// Shows the signed-in user's cached content straight away, then refreshes everything.
+    func activate(userID: UUID?) async {
+        self.userID = userID
+        feed = cache.read([RemoteRoute].self, key: "feed.\(scope)")?.value ?? []
+        guides = cache.read([GuideProfile].self, key: "guides.\(scope)")?.value ?? []
+        if let userID {
+            myRoutes = cache.read([RemoteRoute].self, key: "myRoutes.\(userID)")?.value ?? []
+            profile = cache.read(UserProfile.self, key: "profile.\(userID)")?.value
+            dismissed = Set(cache.read([UUID].self, key: "dismissed.\(userID)")?.value ?? [])
+            applyProfileToDevice()
+        }
+        await refreshAll()
+    }
+
+    func deactivate() {
+        if let userID {
+            for key in ["myRoutes.\(userID)", "profile.\(userID)", "dismissed.\(userID)", "feed.\(userID)", "guides.\(userID)"] {
+                cache.remove(key)
+            }
+        }
+        userID = nil
+        feed = []
+        guides = []
+        myRoutes = []
+        profile = nil
+        pending = [:]
+        dismissed = []
+        extraFollows = []
+        likeGeneration = [:]
+        profileRoutes = [:]
+        feedPhase = .idle
+        LocalProfile.clear()
+    }
+
+    func refreshAll() async {
+        async let places: Void = refreshPlaces()
+        async let feed: Void = refreshFeed()
+        async let guides: Void = refreshGuides()
+        async let mine: Void = refreshMyRoutes()
+        async let profile: Void = refreshProfile()
+        _ = await (places, feed, guides, mine, profile)
+    }
+
+    // MARK: Reads
+
+    func refreshPlaces() async {
+        guard let client else { return }
+        do {
+            let fresh: [CatalogPlace] = try await client.call("get_place_catalog")
+            guard !fresh.isEmpty else { return }
+            places = fresh
+            PlaceCatalog.replace(fresh)
+            cache.write(fresh, key: "places")
+        } catch {
+            Log.error("places refresh failed: \(error.localizedDescription)")
+        }
+    }
+
+    func refreshFeed() async {
+        guard let client else {
+            feedPhase = feed.isEmpty ? .failed : .loaded
+            return
+        }
+        if feed.isEmpty { feedPhase = .loading }
+        do {
+            struct Params: Encodable { let p_before: Date?; let p_limit: Int }
+            let fresh: [RemoteRoute] = try await client.call("get_home_feed", Params(p_before: nil, p_limit: 20))
+            feed = fresh
+            feedHasMore = fresh.count == 20
+            feedPhase = .loaded
+            cache.write(fresh, key: "feed.\(scope)")
+        } catch {
+            feedPhase = feed.isEmpty ? .failed : .loaded
+            Log.error("feed refresh failed: \(error.localizedDescription)")
+        }
+    }
+
+    func loadMoreFeed() async {
+        guard let client, feedHasMore, feedPhase == .loaded, let oldest = feed.last?.publishedAt else { return }
+        do {
+            struct Params: Encodable { let p_before: Date?; let p_limit: Int }
+            let page: [RemoteRoute] = try await client.call("get_home_feed", Params(p_before: oldest, p_limit: 20))
+            let known = Set(feed.map(\.id))
+            feed += page.filter { !known.contains($0.id) }
+            feedHasMore = page.count == 20
+        } catch {
+            Log.error("feed page failed: \(error.localizedDescription)")
+        }
+    }
+
+    func refreshGuides() async {
+        guard let client else { return }
+        do {
+            let fresh: [GuideProfile] = try await client.call("get_guides")
+            guides = fresh
+            cache.write(fresh, key: "guides.\(scope)")
+        } catch {
+            Log.error("guides refresh failed: \(error.localizedDescription)")
+        }
+    }
+
+    func route(id: UUID) -> RemoteRoute? {
+        if let route = feed.first(where: { $0.id == id }) { return route }
+        if let route = myRoutes.first(where: { $0.id == id }) { return route }
+        for routes in profileRoutes.values {
+            if let route = routes.first(where: { $0.id == id }) { return route }
+        }
+        return nil
+    }
+
+    func routes(byGuide id: UUID) -> [RemoteRoute] {
+        profileRoutes[id] ?? feed.filter { $0.author.id == id }
+    }
+
+    func refreshRoutes(byGuide id: UUID) async {
+        guard let client else { return }
+        do {
+            struct Params: Encodable { let p_user_id: UUID }
+            profileRoutes[id] = try await client.call("get_profile_routes", Params(p_user_id: id))
+        } catch {
+            Log.error("profile routes failed: \(error.localizedDescription)")
+        }
+    }
+
+    func refreshMyRoutes() async {
+        guard let client, let userID else { return }
+        do {
+            let fresh: [RemoteRoute] = try await client.call("get_my_routes")
+            myRoutes = fresh
+            pending = pending.filter { id, _ in !fresh.contains { $0.id == id } }
+            cache.write(fresh, key: "myRoutes.\(userID)")
+            await uploadPending()
+        } catch {
+            Log.error("my routes refresh failed: \(error.localizedDescription)")
+        }
+    }
+
+    func refreshProfile() async {
+        guard let client, let userID else { return }
+        do {
+            let row: UserProfile = try await client.from("profiles")
+                .select("id, handle, display_name, bio, created_at")
+                .eq("id", value: userID)
+                .single()
+                .execute()
+                .value
+            profile = row
+            cache.write(row, key: "profile.\(userID)")
+            applyProfileToDevice()
+        } catch {
+            Log.error("profile refresh failed: \(error.localizedDescription)")
+        }
+    }
+
+    func nearby(_ kind: String, latitude: Double, longitude: Double, radius: Double = 800) async -> [NearbyAmenity] {
+        guard let client else { return [] }
+        struct Params: Encodable {
+            let p_lat: Double, p_lon: Double, p_kind: String, p_radius_m: Double, p_limit: Int
+        }
+        do {
+            return try await client.call("amenities_near", Params(p_lat: latitude, p_lon: longitude, p_kind: kind, p_radius_m: radius, p_limit: 40))
+        } catch {
+            Log.error("amenities_near failed: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    // MARK: My routes
+
+    /// Saved and own routes for My Routes, newest first, including plans still uploading.
+    func savedRoutes(chinese: Bool) -> [SavedRoute] {
+        let remote = myRoutes.map { $0.saved(chinese: chinese) }
+        let local = pending.values
+            .filter { plan in !remote.contains { $0.id == plan.id } }
+            .map { SavedRoute(id: $0.id, plan: $0, savedAt: $0.createdAt, sharedAt: nil, mine: true) }
+        return (remote + local).sorted { $0.savedAt > $1.savedAt }
+    }
+
+    func isInMyRoutes(_ id: UUID) -> Bool {
+        pending[id] != nil || myRoutes.contains { $0.id == id }
+    }
+
+    /// Plans that appear in a chat are kept in My Routes, unless the user removed them.
+    func remember(_ plan: Itinerary) {
+        guard userID != nil, !dismissed.contains(plan.id), !isInMyRoutes(plan.id) else { return }
+        Task { await saveOwn(plan) }
+    }
+
+    /// Saves a public route to My Routes, or stores one of the user's own plans.
+    func save(_ plan: Itinerary) async {
+        if let route = feedRoute(plan.id), route.ownerID != userID {
+            if !route.saved { await toggleSave(route.id) }
+        } else {
+            undismiss(plan.id)
+            await saveOwn(plan)
+        }
+    }
+
+    /// Stores an edited route; someone else's route becomes the user's own copy.
+    @discardableResult
+    func saveEdited(_ plan: Itinerary) async -> Itinerary {
+        var copy = plan
+        if let route = feedRoute(plan.id) ?? myRoutes.first(where: { $0.id == plan.id }), route.ownerID != userID {
+            copy.id = UUID()
+        }
+        await saveOwn(copy)
+        return copy
+    }
+
+    private func saveOwn(_ plan: Itinerary) async {
+        guard let client, let userID else {
+            errorMessage = AppDataError.signedOut.localizedDescription
+            return
+        }
+        pending[plan.id] = plan
+        struct Params: Encodable {
+            let p_id: UUID
+            let p_title: String
+            let p_description: String
+            let p_stops: [ItineraryStop]
+            let p_legs: [ItineraryLeg]
+            let p_distance_m: Int
+            let p_duration_min: Int
+            let p_tags: [String]
+        }
+        do {
+            let saved: RemoteRoute = try await client.call("upsert_my_route", Params(
+                p_id: plan.id,
+                p_title: String(plan.title.prefix(120)),
+                p_description: plan.summary,
+                p_stops: Array(plan.stops.prefix(20)),
+                p_legs: plan.legs,
+                p_distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
+                p_duration_min: plan.durationMin,
+                p_tags: []
+            ))
+            pending[plan.id] = nil
+            myRoutes.removeAll { $0.id == saved.id }
+            myRoutes.insert(saved, at: 0)
+            cache.write(myRoutes, key: "myRoutes.\(userID)")
+        } catch {
+            Log.error("route upload failed, will retry: \(error.localizedDescription)")
+        }
+    }
+
+    private func uploadPending() async {
+        for plan in pending.values { await saveOwn(plan) }
+    }
+
+    func delete(_ id: UUID) async {
+        guard let client, let userID else { return }
+        let before = myRoutes
+        myRoutes.removeAll { $0.id == id }
+        pending[id] = nil
+        dismissed.insert(id)
+        cache.write(Array(dismissed), key: "dismissed.\(userID)")
+        if let index = feed.firstIndex(where: { $0.id == id }), feed[index].saved {
+            feed[index].saved = false
+            feed[index].saveCount = max(0, feed[index].saveCount - 1)
+        }
+        do {
+            struct Params: Encodable { let p_id: UUID }
+            try await client.perform("delete_my_route", Params(p_id: id))
+            cache.write(myRoutes, key: "myRoutes.\(userID)")
+        } catch {
+            myRoutes = before
+            errorMessage = AuthMessage(error).english
+        }
+    }
+
+    enum UploadOutcome: Equatable, Sendable {
+        case live
+        case review
+        case failed(String)
+    }
+
+    /// Uploads one of the user's routes to the community. Safe text is approved and shows on Home
+    /// for everyone; flagged text waits for a moderator.
+    func upload(_ plan: Itinerary, chinese: Bool) async -> UploadOutcome {
+        guard let client, userID != nil else {
+            return .failed(AppDataError.signedOut.localizedDescription)
+        }
+        if !myRoutes.contains(where: { $0.id == plan.id }) {
+            await saveOwn(plan)
+        }
+        guard myRoutes.contains(where: { $0.id == plan.id }) else {
+            return .failed(chinese ? zh("未能儲存路線，請稍後再試。") : "Couldn't save the route. Try again in a moment.")
+        }
+        struct Body: Encodable {
+            let route_id: UUID
+            let title: String
+            let description: String
+            let stops: [ItineraryStop]
+            let legs: [ItineraryLeg]
+            let distance_m: Int
+            let duration_min: Int
+            let visibility = "public"
+            let guidelines_accepted = true
+        }
+        struct Reply: Decodable { let moderation_status: String }
+        struct Failure: Decodable { let error: String; let message: String? }
+        do {
+            let reply: Reply = try await client.functions.invoke(
+                "publish-route",
+                options: FunctionInvokeOptions(body: Body(
+                    route_id: plan.id,
+                    title: String(plan.title.prefix(120)),
+                    description: plan.summary,
+                    stops: Array(plan.stops.prefix(20)),
+                    legs: plan.legs,
+                    distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
+                    duration_min: plan.durationMin
+                ))
+            )
+            async let mine: Void = refreshMyRoutes()
+            async let home: Void = refreshFeed()
+            _ = await (mine, home)
+            return reply.moderation_status == "approved" ? .live : .review
+        } catch FunctionsError.httpError(_, let data) {
+            let failure = try? JSONDecoder().decode(Failure.self, from: data)
+            return .failed(Self.uploadMessage(failure?.error, chinese: chinese))
+        } catch {
+            Log.error("route upload to community failed: \(error.localizedDescription)")
+            return .failed(Self.uploadMessage(nil, chinese: chinese))
+        }
+    }
+
+    private static func uploadMessage(_ code: String?, chinese: Bool) -> String {
+        switch code {
+        case "content_rejected":
+            chinese ? zh("路線文字未符合社群守則，請修改標題或描述後再試。") : "The route text doesn't meet the community guidelines. Edit the title or description and try again."
+        case "rate_limited":
+            chinese ? zh("今天上傳次數已達上限，明天再試。") : "You've reached today's upload limit. Try again tomorrow."
+        case "duplicate_route":
+            chinese ? zh("你已上傳過相同站點的路線。") : "You've already uploaded a route with the same stops."
+        default:
+            chinese ? zh("暫時未能上傳，請稍後再試。") : "Couldn't upload just now. Try again in a moment."
+        }
+    }
+
+    func setShared(_ id: UUID, _ shared: Bool) async {
+        guard let client, userID != nil, let index = myRoutes.firstIndex(where: { $0.id == id }) else { return }
+        let before = myRoutes[index]
+        myRoutes[index].visibility = shared ? "public" : "private"
+        myRoutes[index].status = shared ? "published" : "draft"
+        myRoutes[index].publishedAt = shared ? (before.publishedAt ?? Date()) : before.publishedAt
+        do {
+            struct Params: Encodable { let p_id: UUID; let p_shared: Bool }
+            try await client.perform("set_route_shared", Params(p_id: id, p_shared: shared))
+        } catch {
+            if let current = myRoutes.firstIndex(where: { $0.id == id }) { myRoutes[current] = before }
+            errorMessage = AuthMessage(error).english
+        }
+    }
+
+    func clearMyRoutes() async {
+        for route in myRoutes { await delete(route.id) }
+    }
+
+    private func undismiss(_ id: UUID) {
+        guard let userID, dismissed.remove(id) != nil else { return }
+        cache.write(Array(dismissed), key: "dismissed.\(userID)")
+    }
+
+    // MARK: Likes, saves, follows
+
+    func feedRoute(_ id: UUID) -> RemoteRoute? {
+        feed.first { $0.id == id } ?? profileRoutes.values.lazy.flatMap { $0 }.first { $0.id == id }
+    }
+
+    func toggleLike(_ id: UUID) async {
+        guard let client, userID != nil else {
+            errorMessage = AppDataError.signedOut.localizedDescription
+            return
+        }
+        let generation = (likeGeneration[id] ?? 0) + 1
+        likeGeneration[id] = generation
+        updateRoute(id) { route in
+            route.liked.toggle()
+            route.likeCount = max(0, route.likeCount + (route.liked ? 1 : -1))
+        }
+        do {
+            struct Params: Encodable { let p_route_id: UUID }
+            let liked: Bool = try await client.call("toggle_like", Params(p_route_id: id))
+            guard likeGeneration[id] == generation else { return }
+            updateRoute(id) { route in
+                if route.liked != liked {
+                    route.liked = liked
+                    route.likeCount = max(0, route.likeCount + (liked ? 1 : -1))
+                }
+            }
+        } catch {
+            guard likeGeneration[id] == generation else { return }
+            updateRoute(id) { route in
+                route.liked.toggle()
+                route.likeCount = max(0, route.likeCount + (route.liked ? 1 : -1))
+            }
+        }
+    }
+
+    func toggleSave(_ id: UUID) async {
+        guard let client, let userID else {
+            errorMessage = AppDataError.signedOut.localizedDescription
+            return
+        }
+        updateRoute(id) { route in
+            route.saved.toggle()
+            route.saveCount = max(0, route.saveCount + (route.saved ? 1 : -1))
+        }
+        do {
+            struct Params: Encodable { let p_route_id: UUID }
+            let saved: Bool = try await client.call("toggle_save", Params(p_route_id: id))
+            if saved, let route = feedRoute(id) {
+                var entry = route
+                entry.mine = false
+                entry.savedAt = Date()
+                myRoutes.removeAll { $0.id == id }
+                myRoutes.insert(entry, at: 0)
+            } else {
+                myRoutes.removeAll { $0.id == id }
+            }
+            cache.write(myRoutes, key: "myRoutes.\(userID)")
+        } catch {
+            updateRoute(id) { route in
+                route.saved.toggle()
+                route.saveCount = max(0, route.saveCount + (route.saved ? 1 : -1))
+            }
+        }
+    }
+
+    func isFollowing(_ id: UUID) -> Bool {
+        if let guide = guides.first(where: { $0.id == id }) { return guide.following }
+        return extraFollows.contains(id)
+    }
+
+    func toggleFollow(_ guideID: UUID) async {
+        guard let client, userID != nil else {
+            if userID == nil { errorMessage = AppDataError.signedOut.localizedDescription }
+            return
+        }
+        guard let index = guides.firstIndex(where: { $0.id == guideID }) else {
+            await toggleExtraFollow(guideID)
+            return
+        }
+        guides[index].following.toggle()
+        guides[index].followerCount += guides[index].following ? 1 : -1
+        do {
+            struct Params: Encodable { let p_user_id: UUID }
+            let following: Bool = try await client.call("toggle_follow", Params(p_user_id: guideID))
+            if let current = guides.firstIndex(where: { $0.id == guideID }), guides[current].following != following {
+                guides[current].following = following
+            }
+            cache.write(guides, key: "guides.\(scope)")
+        } catch {
+            if let current = guides.firstIndex(where: { $0.id == guideID }) {
+                guides[current].following.toggle()
+                guides[current].followerCount += guides[current].following ? 1 : -1
+            }
+        }
+    }
+
+    private func toggleExtraFollow(_ guideID: UUID) async {
+        guard let client else { return }
+        let wasFollowing = extraFollows.contains(guideID)
+        if wasFollowing { extraFollows.remove(guideID) } else { extraFollows.insert(guideID) }
+        do {
+            struct Params: Encodable { let p_user_id: UUID }
+            let following: Bool = try await client.call("toggle_follow", Params(p_user_id: guideID))
+            if following { extraFollows.insert(guideID) } else { extraFollows.remove(guideID) }
+        } catch {
+            if wasFollowing { extraFollows.insert(guideID) } else { extraFollows.remove(guideID) }
+        }
+    }
+
+    private func updateRoute(_ id: UUID, _ change: (inout RemoteRoute) -> Void) {
+        if let index = feed.firstIndex(where: { $0.id == id }) { change(&feed[index]) }
+        for (owner, routes) in profileRoutes {
+            if let index = routes.firstIndex(where: { $0.id == id }) { change(&profileRoutes[owner]![index]) }
+        }
+        if let index = myRoutes.firstIndex(where: { $0.id == id }) {
+            var route = myRoutes[index]
+            change(&route)
+            route.mine = myRoutes[index].mine
+            route.savedAt = myRoutes[index].savedAt
+            myRoutes[index] = route
+        }
+        cache.write(feed, key: "feed.\(scope)")
+    }
+
+    // MARK: Profile
+
+    func updateProfile(name: String, handle: String, bio: String) async throws {
+        guard let client, let userID else { throw AppDataError.signedOut }
+        struct Changes: Encodable {
+            let display_name: String
+            let handle: String?
+            let bio: String?
+        }
+        let cleanHandle = handle.trimmingCharacters(in: .whitespaces).lowercased()
+        let changes = Changes(
+            display_name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            handle: cleanHandle.isEmpty ? nil : cleanHandle,
+            bio: bio.isEmpty ? nil : String(bio.prefix(280))
+        )
+        let row: UserProfile = try await client.from("profiles")
+            .update(changes)
+            .eq("id", value: userID)
+            .select("id, handle, display_name, bio, created_at")
+            .single()
+            .execute()
+            .value
+        profile = row
+        cache.write(row, key: "profile.\(userID)")
+        applyProfileToDevice()
+    }
+
+    /// Screens read the name, handle and bio from AppStorage; keep those in step with the database.
+    private func applyProfileToDevice() {
+        guard let profile else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(profile.displayName ?? "", forKey: LocalProfile.nameKey)
+        defaults.set(profile.handle ?? "", forKey: LocalProfile.handleKey)
+        defaults.set(profile.bio ?? "", forKey: LocalProfile.bioKey)
+        if let created = profile.createdAt {
+            defaults.set(created.timeIntervalSince1970, forKey: LocalProfile.joinedKey)
+        }
+    }
+}

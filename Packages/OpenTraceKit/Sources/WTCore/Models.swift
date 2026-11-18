@@ -240,8 +240,10 @@ public struct ItineraryLeg: Codable, Sendable, Equatable, Identifiable {
     public var lineColorHex: String?
     public var fromName: String
     public var toName: String
+    /// Ways to make a hop too long to walk, fastest first. The leg itself follows the first one.
+    public var options: [TransitOption]?
 
-    public init(id: String, mode: String, instruction: String, minutes: Int, distanceMeters: Int, lineCode: String? = nil, lineColorHex: String? = nil, fromName: String = "", toName: String = "") {
+    public init(id: String, mode: String, instruction: String, minutes: Int, distanceMeters: Int, lineCode: String? = nil, lineColorHex: String? = nil, fromName: String = "", toName: String = "", options: [TransitOption]? = nil) {
         self.id = id
         self.mode = mode
         self.instruction = instruction
@@ -251,6 +253,31 @@ public struct ItineraryLeg: Codable, Sendable, Equatable, Identifiable {
         self.lineColorHex = lineColorHex
         self.fromName = fromName
         self.toName = toName
+        self.options = options
+    }
+}
+
+/// One MTR or bus suggestion for a long hop, e.g. "Tsuen Wan line" · "Central → Mong Kok · 4 stops".
+public struct TransitOption: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var mode: String
+    public var title: String
+    public var detail: String
+    /// The whole option as a sentence for the chat reply, e.g. "the Tsuen Wan line from Central to Mong Kok".
+    public var sentence: String
+    public var minutes: Int
+    public var lineCode: String?
+    public var lineColorHex: String?
+
+    public init(id: String, mode: String, title: String, detail: String, sentence: String, minutes: Int, lineCode: String? = nil, lineColorHex: String? = nil) {
+        self.id = id
+        self.mode = mode
+        self.title = title
+        self.detail = detail
+        self.sentence = sentence
+        self.minutes = minutes
+        self.lineCode = lineCode
+        self.lineColorHex = lineColorHex
     }
 }
 

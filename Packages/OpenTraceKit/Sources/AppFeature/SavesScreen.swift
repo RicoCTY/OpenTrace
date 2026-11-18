@@ -1,0 +1,358 @@
+import SwiftUI
+import UIKit
+import WTDesignSystem
+import WTCore
+
+struct SavesScreen: View {
+    var links: [SavedLink]
+    var pending: [PendingLink]
+    var notice: String
+    var onAdd: (String) -> Void
+    var onShowOnMap: (SavedLink) -> Void
+    var onPlan: (SavedLink) -> Void
+    var onDelete: (SavedLink) -> Void
+
+    @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var filter: Filter = .all
+    @State private var addSheet = false
+    @FocusState private var fieldFocused: Bool
+
+    private var chinese: Bool { locale.prefersChinese }
+
+    private enum Filter: Hashable, CaseIterable {
+        case all, food, cafe, places, unpinned
+
+        func title(chinese: Bool) -> String {
+            switch self {
+            case .all: chinese ? zh("全部") : "All"
+            case .food: PlaceKind.food.title(chinese: chinese)
+            case .cafe: PlaceKind.cafe.title(chinese: chinese)
+            case .places: PlaceKind.attraction.title(chinese: chinese)
+            case .unpinned: chinese ? zh("未定位") : "Not pinned"
+            }
+        }
+
+        func matches(_ link: SavedLink) -> Bool {
+            switch self {
+            case .all: true
+            case .food: link.kind == .food
+            case .cafe: link.kind == .cafe
+            case .places: link.kind == .attraction || link.kind == .nature || link.kind == .shopping
+            case .unpinned: !link.pinned
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            XHeader {
+                XIconButton("chevron.left", label: chinese ? zh("返回") : "Back") { dismiss() }
+            } center: {
+                XHeaderTitle(chinese ? zh("收藏地點") : "Saved places")
+            } trailing: {
+                XIconButton("plus", label: chinese ? zh("加入連結") : "Add a link") { addSheet = true }
+            }
+            Hairline()
+            if links.isEmpty && pending.isEmpty {
+                XWelcome(
+                    title: chinese ? zh("收藏在社交媒體\n看到的好去處") : "Save places you\nsee on social",
+                    rows: welcomeRows,
+                    primaryTitle: chinese ? zh("加入連結") : "Add a link",
+                    secondaryTitle: notice.isEmpty ? (chinese ? zh("支援 IG、小紅書、YouTube 等平台") : "Works with IG, RedNote, YouTube and more") : notice,
+                    onPrimary: { addSheet = true }
+                )
+            } else {
+                list
+            }
+        }
+        .background(Theme.background)
+        .sheet(isPresented: $addSheet) {
+            AddLinkSheet(chinese: chinese) { text in
+                addSheet = false
+                onAdd(text)
+            }
+            .presentationDetents([.height(360)])
+            .presentationCornerRadius(32)
+            .presentationBackground(Theme.surfaceElevated)
+        }
+    }
+
+    private var welcomeRows: [XWelcome.Row] {
+        [
+            XWelcome.Row(
+                symbol: "link",
+                title: chinese ? zh("貼上任何連結") : "Paste any link",
+                subtitle: chinese ? zh("Instagram、小紅書、YouTube、TikTok、OpenRice，或任何網頁。") : "Instagram, RedNote, YouTube, TikTok, OpenRice or any website."
+            ),
+            XWelcome.Row(
+                symbol: "sparkles",
+                title: chinese ? zh("AI 為你找出地點") : "AI finds the spot",
+                subtitle: chinese ? zh("分析帖文內容，辨認店舖名稱、所在地區及特色。") : "It reads the post and works out the place, the area and what it's known for."
+            ),
+            XWelcome.Row(
+                symbol: "mappin.and.ellipse",
+                title: chinese ? zh("標示在你的地圖上") : "Pinned on your map",
+                subtitle: chinese ? zh("下次經過時，可在地圖的「收藏」中找回。") : "Find it again under Saved on the Map tab next time you're nearby."
+            ),
+        ]
+    }
+
+    private var list: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                pasteBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                if !notice.isEmpty {
+                    Text(notice)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.danger)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Filter.allCases, id: \.self) { item in
+                            XChip(item.title(chinese: chinese), selected: filter == item) { filter = item }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                Hairline()
+                ForEach(pending) { item in
+                    pendingRow(item)
+                }
+                let shown = links.filter(filter.matches)
+                ForEach(shown) { link in
+                    row(link)
+                }
+                if shown.isEmpty && pending.isEmpty {
+                    Text(chinese ? zh("此分類尚未有收藏。") : "Nothing saved in this filter yet.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(20)
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .scrollIndicators(.hidden)
+    }
+
+    private var pasteBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "link")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+            TextField(chinese ? zh("貼上 IG、小紅書、YouTube 連結") : "Paste an IG, RedNote or YouTube link", text: $draft)
+                .font(.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .submitLabel(.done)
+                .focused($fieldFocused)
+                .onSubmit(submit)
+            if draft.isEmpty {
+                PasteButton(payloadType: String.self) { strings in
+                    guard let text = strings.first else { return }
+                    Task { @MainActor in onAdd(text) }
+                }
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.circle)
+                .tint(Theme.brand)
+                .controlSize(.small)
+            } else {
+                Button(action: submit) {
+                    Image(systemName: "arrow.up")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.onInk)
+                        .frame(width: 30, height: 30)
+                        .background(Theme.ink, in: Circle())
+                }
+                .buttonStyle(XPress())
+                .accessibilityLabel(chinese ? zh("儲存") : "Save")
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .frame(height: 44)
+        .background(Theme.fill, in: Capsule())
+    }
+
+    private func submit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        fieldFocused = false
+        onAdd(text)
+    }
+
+    private func pendingRow(_ item: PendingLink) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Theme.fill)
+                .frame(width: 48, height: 48)
+                .overlay(ProgressView())
+            VStack(alignment: .leading, spacing: 6) {
+                Text(chinese ? zh("AI 正在分析帖文…") : "Reading the post…")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(item.text)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                RoundedRectangle(cornerRadius: 4).fill(Theme.fill).frame(width: 180, height: 10)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Hairline() }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ link: SavedLink) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if link.pinned { onShowOnMap(link) } else { onPlan(link) }
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    platformBadge(link.platform)
+                    VStack(alignment: .leading, spacing: 3) {
+                        CategoryLabel(title: link.kind.title(chinese: chinese), symbol: link.kind.symbol, tint: link.kind.tint)
+                        Text(link.placeName)
+                            .font(.body.weight(.bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if !link.summary.isEmpty {
+                            Text(link.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.textPrimary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        HStack(spacing: 4) {
+                            Image(systemName: link.pinned ? "mappin.circle.fill" : "mappin.slash")
+                                .foregroundStyle(link.pinned ? Theme.brand : Theme.textSecondary)
+                            Text(sourceLine(link))
+                                .lineLimit(1)
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.top, 2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(XPress())
+            .accessibilityHint(link.pinned ? (chinese ? zh("在地圖上顯示") : "Shows it on the map") : (chinese ? zh("請 AI 協助") : "Asks the AI about it"))
+
+            Menu {
+                if link.pinned {
+                    Button { onShowOnMap(link) } label: { Label(chinese ? zh("在地圖上顯示") : "Show on map", systemImage: "map") }
+                }
+                Button { onPlan(link) } label: { Label(chinese ? zh("規劃前往此處的路線") : "Plan a route here", systemImage: "sparkles") }
+                if let url = URL(string: link.url) {
+                    Button { openURL(url) } label: {
+                        Label(chinese ? zh("打開原帖") : "Open original post", systemImage: "arrow.up.right.square")
+                    }
+                }
+                Divider()
+                Button(role: .destructive) { onDelete(link) } label: { Label(chinese ? zh("刪除") : "Delete", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(chinese ? zh("更多") : "More")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Hairline() }
+    }
+
+    private func sourceLine(_ link: SavedLink) -> String {
+        let source = chinese ? zh("來自\(link.platform.name(chinese: true))") : "from \(link.platform.name(chinese: false))"
+        let place = link.pinned ? link.area : (chinese ? zh("未找到地點") : "Place not found")
+        return [place, source, RelativeTime.short(link.savedAt, chinese: chinese)]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    private func platformBadge(_ platform: LinkPlatform) -> some View {
+        Image(systemName: platform.symbol)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 48, height: 48)
+            .background(platform.tint.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityLabel(platform.name(chinese: chinese))
+    }
+}
+
+struct AddLinkSheet: View {
+    var chinese: Bool
+    var onSave: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(chinese ? zh("加入連結") : "Add a link")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                XIconButton("xmark", label: chinese ? zh("關閉") : "Close") { dismiss() }
+                    .padding(.trailing, -10)
+            }
+            .padding(.top, 20)
+            .padding(.bottom, 8)
+            Hairline()
+            Text(chinese ? zh("貼上 Instagram 或小紅書連結，我們會找出地點並儲存到地圖上。") : "Paste an Instagram or RedNote link. We'll find the place and save it on your map.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.top, 14)
+            TextField(chinese ? "https://…" : "https://…", text: $text, axis: .vertical)
+                .font(.body)
+                .lineLimit(2...4)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .padding(14)
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.top, 14)
+            HStack(spacing: 10) {
+                PasteButton(payloadType: String.self) { strings in
+                    guard let first = strings.first else { return }
+                    Task { @MainActor in text = first }
+                }
+                .buttonBorderShape(.capsule)
+                .tint(Theme.brand)
+                Spacer()
+            }
+            .padding(.top, 12)
+            Spacer(minLength: 12)
+            InkButton(chinese ? zh("儲存到地圖") : "Save on map") {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                onSave(trimmed)
+            }
+            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 16)
+        .onAppear { focused = true }
+    }
+}

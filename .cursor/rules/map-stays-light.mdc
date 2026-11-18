@@ -1,0 +1,8 @@
+---
+description: Maps stay on the light style. There is no dark map.
+alwaysApply: true
+---
+
+# Maps stay light
+
+OpenTrace maps do not have a dark version. Map snapshots and `MKMapView` always use the light map, including when the app or the system is in Night mode. Do not add a dark basemap, a dark snapshot, or a dark marker style.

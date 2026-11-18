@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import WTCore
 import WTDesignSystem
+import WTTransit
 
 private enum VoicePhase: Equatable {
     case idle
@@ -10,11 +11,18 @@ private enum VoicePhase: Equatable {
     case willCancel
 }
 
-struct HomeScreen: View {
+/// The AI tab: a Grok-style chat that turns a request into a route.
+struct PlannerScreen: View {
     var loadToken: Int = 0
     var seed: ChatSeed = ChatSeed(id: UUID(), messages: [])
+    var prompt: PromptSeed?
+    var savedPlaces: [String] = []
     var onOpenPlan: (Itinerary) -> Void
     var onConversationChange: (ChatRecord) -> Void = { _ in }
+    var onOpenMenu: () -> Void = {}
+    var onShowHistory: () -> Void = {}
+    var onNewChat: () -> Void = {}
+    var onPromptConsumed: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -46,6 +54,7 @@ struct HomeScreen: View {
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
+                header
                 Group {
                     if turns.isEmpty && !planning {
                         emptyHero
@@ -60,7 +69,7 @@ struct HomeScreen: View {
                 if turns.isEmpty && !planning {
                     promptButtons
                         .opacity(promptsShown ? 1 : 0)
-                        .frame(height: promptsShown ? 48 : 0, alignment: .top)
+                        .frame(height: promptsShown ? 98 : 0, alignment: .top)
                         .clipped()
                         .allowsHitTesting(promptsShown && voicePhase == .idle)
                         .accessibilityHidden(!promptsShown || voicePhase != .idle)
@@ -81,7 +90,7 @@ struct HomeScreen: View {
                     .padding(.vertical, 11)
                     .background(Color(white: 0.43), in: Capsule())
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 48)
+                    .padding(.bottom, 128)
                     .allowsHitTesting(false)
             }
         }
@@ -108,9 +117,13 @@ struct HomeScreen: View {
         }
         .task {
             if catalog.isEmpty { catalog = PlaceCatalog.load() }
+            await KMBDirectory.shared.prepare()
         }
         .onChange(of: loadToken, initial: true) { previous, token in
             applySeed(resetActivity: previous != token)
+        }
+        .onChange(of: prompt?.id, initial: true) { _, _ in
+            applyPrompt()
         }
         .onChange(of: seed) { _, incoming in
             adoptReply(incoming)
@@ -124,69 +137,59 @@ struct HomeScreen: View {
         }
     }
 
+    private var header: some View {
+        XHeader {
+            AvatarButton(action: onOpenMenu)
+        } center: {
+            EmptyView()
+        } trailing: {
+            if !turns.isEmpty || planning {
+                XIconButton("square.and.pencil", label: asksInChinese ? zh("新對話") : "New chat", action: onNewChat)
+            }
+            XIconButton("clock.arrow.circlepath", label: asksInChinese ? zh("對話紀錄") : "Chat history", action: onShowHistory)
+        }
+    }
+
     private var emptyHero: some View {
-        VStack(spacing: 18) {
-            Image("AppLogo", bundle: .main)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 88, height: 88)
-                .accessibilityHidden(true)
-            Text(asksInChinese ? "今日想去邊？" : "Where do you want to go?")
-                .font(.title2.bold())
+        VStack(spacing: 14) {
+            AppLogoMark(size: 76)
+            Text(asksInChinese ? zh("今天想去哪裡？") : "Where to in Hong Kong?")
+                .font(.title2.weight(.heavy))
                 .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
+            Text(asksInChinese ? zh("告訴我時間、心情和想去的地方，我會為你規劃路線，並考慮沿途的廁所和空調地點。") : "Tell me the time, the mood and the area. I'll plan the route, with toilets and air-con on the way.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, 36)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var promptButtons: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 ForEach(HomePrompt.allCases) { prompt in
                     promptButton(prompt)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
         }
         .scrollBounceBehavior(.basedOnSize)
         .geometryGroup()
     }
 
     private func promptButton(_ prompt: HomePrompt) -> some View {
-        let accent = prompt.accent
         let busy = prompt == .nearby && locating
         let title = prompt.title(chinese: asksInChinese)
-        return Button {
+        return SuggestionCard(symbol: prompt.symbol, title: title, busy: busy) {
             use(prompt)
-        } label: {
-            HStack(spacing: 6) {
-                ZStack {
-                    Image(systemName: prompt.symbol)
-                        .font(.system(size: 15, weight: .semibold))
-                        .opacity(busy ? 0 : 1)
-                    if busy {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(Theme.brand)
-                    }
-                }
-                .frame(width: 16, height: 16)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(accent ? Theme.brand : Theme.textPrimary)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(accent ? Theme.brandSubtle : Theme.surface, in: Capsule())
         }
-        .buttonStyle(SoftPress())
         .disabled(planning || busy)
         .opacity(planning ? 0.45 : 1)
-        .accessibilityLabel(title)
-        .accessibilityValue(busy ? (asksInChinese ? "正在定位" : "Finding your location") : "")
+        .accessibilityValue(busy ? (asksInChinese ? zh("正在定位") : "Finding your location") : "")
         .accessibilityHint(prompt.hint(chinese: asksInChinese))
     }
 
@@ -200,11 +203,11 @@ struct HomeScreen: View {
                     if planning {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text(asksInChinese ? "排緊路線…" : "Planning the route…")
+                            Text(asksInChinese ? zh("正在規劃路線…") : "Planning the route…")
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.textSecondary)
                         }
-                        .accessibilityLabel(asksInChinese ? "排緊路線" : "Planning the route")
+                        .accessibilityLabel(asksInChinese ? zh("正在規劃路線") : "Planning the route")
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
@@ -235,8 +238,8 @@ struct HomeScreen: View {
                     .padding(.vertical, turn.role == .user ? 10 : 0)
                     .background {
                         if turn.role == .user {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Theme.brandSubtle)
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(Theme.fill)
                         }
                     }
                 if turn.role == .assistant { Spacer(minLength: 28) }
@@ -249,42 +252,46 @@ struct HomeScreen: View {
     }
 
     private func planCard(_ plan: Itinerary) -> some View {
-        let chinese = Self.usesChinese(plan, localeChinese: asksInChinese)
+        let chinese = RouteText.usesChinese(plan, localeChinese: asksInChinese)
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onOpenPlan(plan)
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 0) {
+                RouteSketch(points: RouteText.points(plan))
+                    .frame(height: 140)
+                Hairline()
+                VStack(alignment: .leading, spacing: 6) {
                     Text(plan.title)
-                        .font(.headline)
+                        .font(.body.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
-                    Spacer(minLength: 8)
-                    Image(systemName: "map")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.brand)
-                }
-                Text(Self.meta(plan, chinese: chinese))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                Text(Self.routeLine(plan, chinese: chinese))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(chinese ? "在地圖查看" : "See on map")
-                    .font(.caption.weight(.semibold))
+                    Text("\(RouteText.stopsCount(plan, chinese: chinese)) · \(RouteText.meta(plan, chinese: chinese))")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(RouteText.routeLine(plan, chinese: chinese))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 4) {
+                        Text(chinese ? zh("在地圖上查看") : "See on map")
+                        Image(systemName: "arrow.right")
+                    }
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(Theme.brandText)
+                    .padding(.top, 2)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .softShadow()
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.separator, lineWidth: 1))
         }
         .buttonStyle(SoftPress())
-        .accessibilityLabel("\(plan.title). \(Self.routeLine(plan, chinese: chinese))")
-        .accessibilityHint(chinese ? "在地圖打開這條路線" : "Opens this route on the map")
+        .accessibilityLabel("\(plan.title). \(RouteText.routeLine(plan, chinese: chinese))")
+        .accessibilityHint(chinese ? zh("在地圖上開啟這條路線") : "Opens this route on the map")
     }
 
     private var composer: some View {
@@ -306,10 +313,8 @@ struct HomeScreen: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: voicePhase)
     }
 
-    /// Tall multiline layout only while typing with the keyboard. Voice mode stays a single 54pt bar.
-    private var composerExpanded: Bool {
-        keyboardUp && !voiceMode
-    }
+    /// Voice mode keeps the typing well's height so the dock doesn't jump.
+    private static let composerHeight: CGFloat = 96
 
     private var composerBar: some View {
         ZStack {
@@ -324,48 +329,43 @@ struct HomeScreen: View {
                 voiceComposer
             }
         }
-        .frame(minHeight: composerExpanded ? 0 : 54)
-        .frame(height: voiceMode ? 54 : nil)
+        .frame(minHeight: Self.composerHeight)
+        .frame(height: voiceMode ? Self.composerHeight : nil)
         .clipped()
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 27, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 27, style: .continuous)
-                .stroke(Theme.separator, lineWidth: 1)
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, composerExpanded ? 10 : 8)
+        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 
     private var typingComposer: some View {
-        HStack(alignment: composerExpanded ? .bottom : .center, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             composerField
-                .padding(.leading, 18)
-                .padding(.trailing, 4)
-                .padding(.top, composerExpanded ? 14 : 0)
-                .padding(.bottom, composerExpanded ? 12 : 0)
-                .frame(maxWidth: .infinity, minHeight: composerExpanded ? 76 : nil, alignment: .topLeading)
-            HStack(spacing: 0) {
-                micButton
-                sendButton
-                    .opacity(composerExpanded ? 1 : 0)
-                    .frame(width: composerExpanded ? 40 : 0, height: 40, alignment: .center)
-                    .allowsHitTesting(composerExpanded)
-                    .accessibilityHidden(!composerExpanded)
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            HStack(spacing: 8) {
+                attachMenu
+                Spacer(minLength: 0)
+                if canSend {
+                    sendButton
+                } else {
+                    speakButton
+                }
             }
-            .padding(.trailing, 10)
-            .padding(.bottom, composerExpanded ? 8 : 0)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
         }
     }
 
     private var voiceComposer: some View {
         ZStack {
             if voicePhase == .idle {
-                Text(asksInChinese ? "按住說話" : "Hold to speak")
+                Text(asksInChinese ? zh("按住說話") : "Hold to speak")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                     .padding(.horizontal, 48)
-                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .frame(maxWidth: .infinity, minHeight: Self.composerHeight)
                     .opacity(planning ? 0.45 : 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -377,7 +377,7 @@ struct HomeScreen: View {
             }
             HStack(spacing: 0) {
                 Color.clear
-                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .frame(maxWidth: .infinity, minHeight: Self.composerHeight)
                     .overlay {
                         PressDrag(
                             onBegan: beginHold,
@@ -390,12 +390,12 @@ struct HomeScreen: View {
                         .accessibilityHidden(true)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(voicePhase == .idle ? (asksInChinese ? "按住說話" : "Hold to speak") : holdHint)
+                    .accessibilityLabel(voicePhase == .idle ? (asksInChinese ? zh("按住說話") : "Hold to speak") : holdHint)
                     .accessibilityValue(speech.transcript)
-                    .accessibilityHint(asksInChinese ? "按住講，鬆開發送，向上滑取消" : "Hold to talk. Release to send. Swipe up to cancel.")
+                    .accessibilityHint(asksInChinese ? zh("按住說話，鬆開發送，向上滑動取消") : "Hold to talk. Release to send. Swipe up to cancel.")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(.default) { toggleHoldForAccessibility() }
-                    .accessibilityAction(named: Text(asksInChinese ? "取消" : "Cancel")) { cancelHold() }
+                    .accessibilityAction(named: Text(asksInChinese ? zh("取消") : "Cancel")) { cancelHold() }
                 if voicePhase == .idle {
                     keyboardButton
                         .padding(.leading, 4)
@@ -403,7 +403,7 @@ struct HomeScreen: View {
                 }
             }
         }
-        .frame(minHeight: 54)
+        .frame(minHeight: Self.composerHeight)
     }
 
     private var voiceHint: Color { Color(white: 0.64) }
@@ -411,37 +411,79 @@ struct HomeScreen: View {
 
     private var holdHint: String {
         if voicePhase == .willCancel {
-            return asksInChinese ? "鬆開取消" : "Release to cancel"
+            return asksInChinese ? zh("鬆開取消") : "Release to cancel"
         }
         if voicePhase == .recording, !holdOpen {
-            return asksInChinese ? "聽緊…" : "Listening…"
+            return asksInChinese ? zh("正在聆聽…") : "Listening…"
         }
-        return asksInChinese ? "鬆開發送 · 上滑取消" : "Release to send · Swipe up to cancel"
+        return asksInChinese ? zh("鬆開發送 · 上滑取消") : "Release to send · Swipe up to cancel"
     }
 
     private var composerField: some View {
         TextField(
-            asksInChinese ? "講下想點行" : "Describe the walk you want",
+            asksInChinese ? zh("問我任何問題") : "Ask anything",
             text: $draft,
             axis: .vertical
         )
         .font(.body)
-        .lineLimit(composerExpanded ? 1...6 : 1...1)
+        .lineLimit(1...5)
         .focused($composerFocused)
     }
 
-    private var micButton: some View {
-        Image(systemName: "mic")
-            .font(.body.weight(.medium))
-            .foregroundStyle(Theme.textPrimary)
-            .frame(width: 32, height: 32)
-            .overlay(MicControl(action: enterVoiceMode))
-            .opacity(planning ? 0.45 : 1)
-            .allowsHitTesting(!planning)
-            .accessibilityLabel(asksInChinese ? "語音輸入" : "Voice input")
-            .accessibilityHint(asksInChinese ? "切換到按住說話" : "Switches to hold to speak")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default, enterVoiceMode)
+    /// Pulls a place saved from social media into the request.
+    private var attachMenu: some View {
+        Menu {
+            if savedPlaces.isEmpty {
+                Text(asksInChinese ? zh("在「收藏」貼上 IG 或小紅書連結，即可在此加入地點") : "Save places from IG or RedNote in Saves to add them here")
+            } else {
+                Section(asksInChinese ? zh("加入收藏地點") : "Add a saved place") {
+                    ForEach(savedPlaces.prefix(10), id: \.self) { name in
+                        Button(name) { addPlace(name) }
+                    }
+                }
+            }
+            Button {
+                use(.nearby)
+            } label: {
+                Label(asksInChinese ? zh("從我附近出發") : "Start near me", systemImage: "location")
+            }
+        } label: {
+            Image(systemName: "paperclip")
+                .font(.body.weight(.medium))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 36, height: 36)
+                .background(Theme.background.opacity(0.6), in: Circle())
+        }
+        .disabled(planning)
+        .accessibilityLabel(asksInChinese ? zh("加入地點") : "Add a place")
+    }
+
+    private func addPlace(_ name: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let addition = asksInChinese ? zh("順道前往\(name)。") : "Include \(name)."
+        let existing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = existing.isEmpty ? addition : "\(existing) \(addition)"
+        composerFocused = true
+    }
+
+    private var speakButton: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "waveform")
+            Text(asksInChinese ? zh("說話") : "Speak")
+        }
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle(Theme.onInk)
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background(Theme.ink, in: Capsule())
+        .overlay(MicControl(action: enterVoiceMode))
+        .opacity(planning ? 0.45 : 1)
+        .allowsHitTesting(!planning)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(asksInChinese ? zh("語音輸入") : "Voice input")
+        .accessibilityHint(asksInChinese ? zh("切換到按住說話") : "Switches to hold to speak")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, enterVoiceMode)
     }
 
     private var keyboardButton: some View {
@@ -449,12 +491,12 @@ struct HomeScreen: View {
             Image(systemName: "keyboard")
                 .font(.body.weight(.medium))
                 .foregroundStyle(Theme.textPrimary)
-                .frame(width: 32, height: 32)
+                .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(asksInChinese ? "鍵盤" : "Keyboard")
-        .accessibilityHint(asksInChinese ? "返回打字" : "Back to typing")
+        .accessibilityLabel(asksInChinese ? zh("鍵盤") : "Keyboard")
+        .accessibilityHint(asksInChinese ? zh("返回鍵盤輸入") : "Back to typing")
     }
 
     private var sendButton: some View {
@@ -463,13 +505,13 @@ struct HomeScreen: View {
         } label: {
             Image(systemName: "arrow.up")
                 .font(.body.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(canSend ? Theme.brand : Theme.separator, in: Circle())
+                .foregroundStyle(Theme.onInk)
+                .frame(width: 36, height: 36)
+                .background(Theme.ink, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!canSend)
-        .accessibilityLabel(asksInChinese ? "送出" : "Send")
+        .accessibilityLabel(asksInChinese ? zh("送出") : "Send")
     }
 
     private func showVoiceNote(_ message: String) {
@@ -584,10 +626,10 @@ struct HomeScreen: View {
         let speechLocale = locale
         let epoch = speechEpoch
         let denied = asksInChinese
-            ? "請允許麥克風同語音識別"
+            ? zh("請允許使用麥克風及語音辨識")
             : "Allow the microphone and speech recognition to speak a route."
         let unavailable = asksInChinese
-            ? "而家用唔到語音識別"
+            ? zh("目前無法使用語音辨識")
             : "Speech recognition isn't available right now."
         speech.enqueue {
             let allowed = await self.speech.authorize()
@@ -635,7 +677,7 @@ struct HomeScreen: View {
             voicePhase = .idle
         }
         let epoch = speechEpoch
-        let missed = asksInChinese ? "未偵測到說話，請再試一次" : "No speech detected, please try again"
+        let missed = asksInChinese ? zh("未偵測到說話，請再試一次") : "No speech detected, please try again"
         speech.enqueue {
             if shouldCancel {
                 self.speech.cancel()
@@ -712,28 +754,28 @@ struct HomeScreen: View {
         let location = await locator.locate()
         guard generation == locateGeneration, !planning else { return }
         guard let location, location.horizontalAccuracy >= 0 else {
-            showVoiceNote(asksInChinese ? "請允許定位，或者打一個地區" : "Allow location, or type an area.")
+            showVoiceNote(asksInChinese ? zh("請允許定位，或輸入一個地區") : "Allow location, or type an area.")
             fill(.nearby, place: nil, focus: false)
             return
         }
         let coordinate = location.coordinate
         guard HongKong.contains(latitude: coordinate.latitude, longitude: coordinate.longitude) else {
-            showVoiceNote(asksInChinese ? "呢個位置唔喺香港，請打一個地區" : "That spot isn't in Hong Kong. Type an area.")
+            showVoiceNote(asksInChinese ? zh("此位置不在香港，請輸入一個地區") : "That spot isn't in Hong Kong. Type an area.")
             fill(.nearby, place: nil, focus: false)
             return
         }
         // A fuzzy fix would name the wrong block, so leave the area for the user to type.
         guard location.horizontalAccuracy <= 1_500 else {
-            showVoiceNote(asksInChinese ? "定位唔夠準，你可以打地區" : "That location is too rough. You can type an area.")
+            showVoiceNote(asksInChinese ? zh("定位不夠準確，你可以輸入地區") : "That location is too rough. You can type an area.")
             fill(.nearby, place: nil, focus: false)
             return
         }
         guard let place = nearestPlace(to: location) else {
-            showVoiceNote(asksInChinese ? "附近未有熟悉的地方，你可以打地區" : "No familiar place is nearby. You can type an area.")
+            showVoiceNote(asksInChinese ? zh("附近沒有已知的地點，你可以輸入地區") : "No familiar place is nearby. You can type an area.")
             fill(.nearby, place: nil, focus: false)
             return
         }
-        fill(.nearby, place: asksInChinese ? place.nameZh : place.nameEn)
+        fill(.nearby, place: asksInChinese ? zh(place.nameZh) : place.nameEn)
     }
 
     private func nearestPlace(to location: CLLocation) -> CatalogPlace? {
@@ -779,6 +821,16 @@ struct HomeScreen: View {
         composerFocused = false
         discardVoice()
         abandonLocate()
+        applyPrompt()
+    }
+
+    /// A new chat and its prompt can arrive in the same update, so the reset above must not wipe the prompt.
+    private func applyPrompt() {
+        guard let prompt, !planning else { return }
+        if voiceMode || holdOpen { exitVoiceMode() }
+        draft = prompt.text
+        composerFocused = true
+        onPromptConsumed()
     }
 
     /// A reply can land after this screen was rebuilt. Keep it when it continues the open chat.
@@ -805,14 +857,21 @@ struct HomeScreen: View {
         if catalog.isEmpty { catalog = PlaceCatalog.load() }
         let places = catalog
         let configuration = AppConfiguration.load()
-        let chinese = asksInChinese || Self.containsChinese(text)
+        let chinese = asksInChinese || RouteText.containsChinese(text)
         let snapshot = turns
         Task {
             let reply = await DeepSeekPlanner(
                 apiKey: configuration.deepSeekAPIKey,
                 model: configuration.deepSeekModel
             ).reply(history: history, catalog: places, chinese: chinese)
-            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: reply.text, plan: reply.plan)]
+            var text = reply.text
+            var plan = reply.plan
+            if let drafted = plan {
+                let ruled = await TravelRule.apply(to: drafted, from: Self.lastKnownOrigin(), chinese: chinese)
+                plan = ruled.plan
+                text += "\n\n" + ruled.note
+            }
+            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: text, plan: plan)]
             if chatID == conversationID, turns.map(\.id) == snapshot.map(\.id) {
                 turns = updated
                 planning = false
@@ -843,6 +902,17 @@ struct HomeScreen: View {
         }
     }
 
+    /// The phone's last fix, without asking for a new one, when it is in Hong Kong.
+    private static func lastKnownOrigin() -> CLLocationCoordinate2D? {
+        let manager = CLLocationManager()
+        guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus),
+              let location = manager.location,
+              location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 1_500,
+              Date().timeIntervalSince(location.timestamp) < 30 * 60,
+              HongKong.contains(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude) else { return nil }
+        return location.coordinate
+    }
+
     private static func apiHistory(_ turns: [ChatMessage]) -> [(role: String, text: String)] {
         turns.suffix(8).map { turn in
             var text = turn.text
@@ -850,48 +920,6 @@ struct HomeScreen: View {
                 text += "\nstops: " + plan.stops.map(\.id).joined(separator: ", ")
             }
             return (turn.role == .user ? "user" : "assistant", text)
-        }
-    }
-
-    static func usesChinese(_ plan: Itinerary, localeChinese: Bool) -> Bool {
-        containsChinese(plan.title + plan.summary) || localeChinese
-    }
-
-    static func routeLine(_ plan: Itinerary, chinese: Bool) -> String {
-        plan.stops.map { chinese ? $0.nameZh : $0.nameEn }.joined(separator: " → ")
-    }
-
-    static func meta(_ plan: Itinerary, chinese: Bool) -> String {
-        let time = duration(plan.durationMin, chinese: chinese)
-        let modes = plan.legs.map(\.mode).reduce(into: [String]()) { result, mode in
-            if !result.contains(mode) { result.append(mode) }
-        }
-        let modeText = modes.map { modeName($0, chinese: chinese) }.joined(separator: chinese ? "＋" : " + ")
-        return modeText.isEmpty ? time : "\(time) · \(modeText)"
-    }
-
-    static func containsChinese(_ text: String) -> Bool {
-        text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
-    }
-
-    private static func duration(_ minutes: Int, chinese: Bool) -> String {
-        let hours = minutes / 60
-        let remainder = minutes % 60
-        if chinese {
-            if hours > 0, remainder > 0 { return "\(hours)小時\(remainder)分鐘" }
-            if hours > 0 { return "\(hours)小時" }
-            return "\(remainder)分鐘"
-        }
-        if hours > 0, remainder > 0 { return "\(hours)h \(remainder)m" }
-        if hours > 0 { return "\(hours)h" }
-        return "\(remainder) min"
-    }
-
-    private static func modeName(_ mode: String, chinese: Bool) -> String {
-        switch mode {
-        case "mtr": chinese ? "港鐵" : "MTR"
-        case "bus": chinese ? "巴士" : "Bus"
-        default: chinese ? "步行" : "Walk"
         }
     }
 }
@@ -916,9 +944,10 @@ private enum HomePrompt: CaseIterable, Identifiable {
     case food
     case photo
     case easy
+    case rainy
+    case cool
 
     var id: Self { self }
-    var accent: Bool { self == .nearby }
 
     var symbol: String {
         switch self {
@@ -926,28 +955,36 @@ private enum HomePrompt: CaseIterable, Identifiable {
         case .food: "fork.knife"
         case .photo: "camera.fill"
         case .easy: "figure.walk"
+        case .rainy: "cloud.rain"
+        case .cool: "snowflake"
         }
     }
 
     func title(chinese: Bool) -> String {
         switch self {
-        case .nearby: chinese ? "附近行" : "Nearby"
-        case .food: chinese ? "搵食" : "Food"
-        case .photo: chinese ? "影相" : "Photos"
-        case .easy: chinese ? "輕鬆行" : "Easy walk"
+        case .nearby: chinese ? zh("從附近出發") : "Start near me"
+        case .food: chinese ? zh("美食路線") : "Food walk"
+        case .photo: chinese ? zh("攝影路線") : "Photo spots"
+        case .easy: chinese ? zh("輕鬆行") : "Easy walk"
+        case .rainy: chinese ? zh("雨天") : "Rainy day"
+        case .cool: chinese ? zh("涼快又有座位") : "Cool & seated"
         }
     }
 
     func hint(chinese: Bool) -> String {
         switch self {
         case .nearby:
-            chinese ? "用你嘅位置填一條由附近起步的路線" : "Fills a walk starting near you"
+            chinese ? zh("根據你的位置，填入一條從附近出發的路線") : "Fills a walk starting near you"
         case .food:
-            chinese ? "填一條沿路食嘢的路線" : "Fills a walk with food along the way"
+            chinese ? zh("填入一條沿途品嘗美食的路線") : "Fills a walk with food along the way"
         case .photo:
-            chinese ? "填一條影相同睇風景的路線" : "Fills a walk for photos and views"
+            chinese ? zh("填入一條拍照及欣賞風景的路線") : "Fills a walk for photos and views"
         case .easy:
-            chinese ? "填一條約兩小時、少上台階的路線" : "Fills an easy walk of about two hours"
+            chinese ? zh("填入一條約兩小時、少走樓梯的路線") : "Fills an easy walk of about two hours"
+        case .rainy:
+            chinese ? zh("填入一條經室內及有蓋通道、不會淋濕的路線") : "Fills a route that stays indoors or under cover"
+        case .cool:
+            chinese ? zh("填入一條沿途有空調、座位及廁所的路線") : "Fills a route with air-con, seats and toilets on the way"
         }
     }
 
@@ -956,24 +993,32 @@ private enum HomePrompt: CaseIterable, Identifiable {
         case .nearby:
             if let place, !place.isEmpty {
                 return chinese
-                    ? "我喺\(place)附近，想由呢度行出去，以步行為主。"
+                    ? zh("我在\(place)附近，想從這裡出發，以步行為主。")
                     : "I'm near \(place). Plan a walk from here, mostly on foot."
             }
             return chinese
-                ? "我想由附近起步，以步行為主。"
+                ? zh("我想從附近出發，以步行為主。")
                 : "Plan a walk starting nearby, mostly on foot."
         case .food:
             return chinese
-                ? "想行一條美食路線，經過街市或者小食，行一段食一段。"
+                ? zh("我想走一條美食路線，途經街市或小食店，邊走邊吃。")
                 : "Plan a food walk with markets or snacks along the way."
         case .photo:
             return chinese
-                ? "想行影相路線，優先風景同適合影相的地方。"
+                ? zh("我想走一條攝影路線，優先安排風景優美、適合拍照的地點。")
                 : "Plan a photo walk, with views and good places to take pictures."
         case .easy:
             return chinese
-                ? "想輕鬆行大約兩小時，節奏慢，少上台階。"
+                ? zh("我想輕鬆步行約兩小時，節奏較慢，少走樓梯。")
                 : "Plan an easy walk of about two hours, slow pace, few stairs."
+        case .rainy:
+            return chinese
+                ? zh("今天下雨，我想走一條室內或有蓋的路線，可經過商場及天橋。")
+                : "It's raining. Plan a route that stays indoors or under cover, through malls and footbridges."
+        case .cool:
+            return chinese
+                ? zh("我想走一條輕鬆的路線，沿途有空調地點、座位及廁所。")
+                : "Plan an easy route with air-conditioned stops, places to sit and toilets along the way."
         }
     }
 
@@ -981,84 +1026,20 @@ private enum HomePrompt: CaseIterable, Identifiable {
         switch self {
         case .nearby:
             if let place, !place.isEmpty {
-                return chinese ? "由\(place)附近起步" : "starting near \(place)"
+                return chinese ? zh("從\(place)附近出發") : "starting near \(place)"
             }
-            return chinese ? "由附近起步" : "starting nearby"
+            return chinese ? zh("從附近出發") : "starting nearby"
         case .food:
-            return chinese ? "沿路搵食" : "with food along the way"
+            return chinese ? zh("沿途品嘗美食") : "with food along the way"
         case .photo:
-            return chinese ? "順路影相同睇風景" : "with photo stops and views"
+            return chinese ? zh("順道拍照及欣賞風景") : "with photo stops and views"
         case .easy:
-            return chinese ? "大約兩小時，行得輕鬆，少上台階" : "about two easy hours with few stairs"
+            return chinese ? zh("約兩小時，步調輕鬆，少走樓梯") : "about two easy hours with few stairs"
+        case .rainy:
+            return chinese ? zh("盡量經室內及有蓋通道") : "staying indoors or under cover"
+        case .cool:
+            return chinese ? zh("沿途有空調、座位及廁所") : "with air-con, seats and toilets on the way"
         }
-    }
-}
-
-@MainActor
-private final class OneShotLocation: NSObject, CLLocationManagerDelegate {
-    private let manager = CLLocationManager()
-    private var continuation: CheckedContinuation<CLLocation?, Never>?
-    private var waitingForAuth = false
-
-    func locate() async -> CLLocation? {
-        if continuation != nil { finish(nil) }
-        let status = manager.authorizationStatus
-        if status == .denied || status == .restricted { return nil }
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        return await withCheckedContinuation { continuation in
-            self.continuation = continuation
-            if status == .notDetermined {
-                waitingForAuth = true
-                manager.requestWhenInUseAuthorization()
-            } else {
-                waitingForAuth = false
-                manager.requestLocation()
-            }
-        }
-    }
-
-    func cancel() {
-        waitingForAuth = false
-        manager.stopUpdatingLocation()
-        finish(nil)
-    }
-
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
-        Task { @MainActor in
-            guard self.waitingForAuth, self.continuation != nil else { return }
-            switch status {
-            case .authorizedWhenInUse, .authorizedAlways:
-                self.waitingForAuth = false
-                self.manager.requestLocation()
-            case .denied, .restricted:
-                self.waitingForAuth = false
-                self.finish(nil)
-            default:
-                break
-            }
-        }
-    }
-
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let location = locations.last
-        Task { @MainActor in
-            self.finish(location)
-        }
-    }
-
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        _ = error
-        Task { @MainActor in
-            self.finish(nil)
-        }
-    }
-
-    private func finish(_ location: CLLocation?) {
-        waitingForAuth = false
-        continuation?.resume(returning: location)
-        continuation = nil
     }
 }
 
@@ -1071,5 +1052,5 @@ private struct SoftPress: ButtonStyle {
 }
 
 #Preview {
-    HomeScreen(onOpenPlan: { _ in })
+    PlannerScreen(onOpenPlan: { _ in })
 }

@@ -3,6 +3,7 @@ import Observation
 import Speech
 import SwiftUI
 import UIKit
+import WTCore
 
 @MainActor
 @Observable
@@ -206,7 +207,7 @@ final class SpeechCapture {
 
     private static func recognitionLocales(preferringChinese: Bool, locale: Locale) -> [Locale] {
         let identifiers = preferringChinese
-            ? ["zh-HK", "zh-CN", "en-US"]
+            ? ChineseScript.speechLocales
             : ["en-US", "zh-HK", "zh-CN"]
         let current = locale.identifier(.bcp47)
         var ordered = identifiers

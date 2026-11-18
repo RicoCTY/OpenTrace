@@ -75,9 +75,8 @@ public struct CapsuleSearchField: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 52)
-        .background(Theme.surfaceElevated, in: Capsule())
-        .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+        .frame(minHeight: 44)
+        .background(Theme.fill, in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { onTap?() }
         .accessibilityElement(children: .combine)
@@ -95,15 +94,7 @@ public struct ChipBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(items, id: \.self) { item in
-                    let selected = item == selection
-                    Button(item) { selection = item }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
-                        .background(selected ? Theme.brand : Theme.surface, in: Capsule())
-                        .overlay(Capsule().stroke(selected ? Color.clear : Theme.separator, lineWidth: 1))
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    XChip(item, selected: item == selection) { selection = item }
                 }
             }
             .padding(.horizontal, 2)
@@ -300,13 +291,13 @@ public struct PrimaryButton: View {
     public var body: some View {
         Button(action: action) {
             Group {
-                if isLoading { ProgressView().tint(Theme.onBrand) }
+                if isLoading { ProgressView().tint(Theme.onInk) }
                 else { Text(title).font(.headline) }
             }
             .frame(maxWidth: .infinity)
             .frame(height: Theme.buttonHeight)
-            .foregroundStyle(Theme.onBrand)
-            .background(Theme.brand, in: Capsule())
+            .foregroundStyle(Theme.onInk)
+            .background(Theme.ink, in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(isLoading)
@@ -360,15 +351,28 @@ public enum PanelDetent: String, CaseIterable, Sendable {
 
 public struct BottomPanel<Content: View>: View {
     @Binding var detent: PanelDetent
+    /// When set, only the handle resizes the sheet, so the content can scroll.
+    var dragOnlyHandle: Bool
+    /// The parent moves the sheet with the finger and snaps it itself.
+    var ownsDrag: Bool
+    var onHandleTap: (() -> Void)?
     @ViewBuilder var content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    public init(detent: Binding<PanelDetent>, @ViewBuilder content: @escaping () -> Content) {
+    public init(detent: Binding<PanelDetent>, dragOnlyHandle: Bool = false, ownsDrag: Bool = false, onHandleTap: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
         _detent = detent
+        self.dragOnlyHandle = dragOnlyHandle
+        self.ownsDrag = ownsDrag
+        self.onHandleTap = onHandleTap
         self.content = content
     }
     public var body: some View {
         VStack(spacing: 8) {
-            Capsule().fill(Theme.separator).frame(width: 36, height: 5).padding(.top, 8)
+            Capsule().fill(Theme.separator).frame(width: 36, height: 5)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+                .onTapGesture { onHandleTap?() }
+                .gesture(resizeDrag, isEnabled: !ownsDrag)
                 .accessibilityHidden(true)
             content()
         }
@@ -376,7 +380,7 @@ public struct BottomPanel<Content: View>: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .top)
         .background(Theme.surface)
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
         .background(alignment: .bottom) {
             Theme.surface
                 .frame(height: 80)
@@ -384,15 +388,19 @@ public struct BottomPanel<Content: View>: View {
                 .allowsHitTesting(false)
         }
         .shadow(color: Theme.cardShadow, radius: 18, y: -4)
-        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-            let next: PanelDetent = value.translation.height < -30 ? step(up: true) : step(up: false)
-            if reduceMotion { detent = next } else { withAnimation(Motion.spring) { detent = next } }
-        })
+        .gesture(resizeDrag, isEnabled: !ownsDrag && !dragOnlyHandle)
         .accessibilityAdjustableAction { direction in
             detent = direction == .increment ? step(up: true) : step(up: false)
         }
         .accessibilityLabel("Panel")
         .accessibilityValue(detent.rawValue)
+    }
+
+    private var resizeDrag: some Gesture {
+        DragGesture(minimumDistance: 12).onEnded { value in
+            let next: PanelDetent = value.translation.height < -30 ? step(up: true) : step(up: false)
+            if reduceMotion { detent = next } else { withAnimation(Motion.spring) { detent = next } }
+        }
     }
     private func step(up: Bool) -> PanelDetent {
         switch (detent, up) {

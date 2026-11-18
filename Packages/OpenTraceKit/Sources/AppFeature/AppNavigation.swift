@@ -29,6 +29,7 @@ enum AppRoute: Hashable {
     case profile
     case chatHistory
     case guide(UUID)
+    case note(UUID)
     case photoCredits
 }
 

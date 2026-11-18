@@ -189,8 +189,9 @@ public struct RootTabView: View {
                     linkStatus: linkStatus,
                     onSaveLink: { addLink($0, revealOnMap: true) },
                     onOpenPlan: openPlan,
+                    onOpenNote: { push(.note($0)) },
                     onShowPlace: showPlace,
-                    onOpenGuide: { push(.guide($0)) },
+                    onOpenGuide: openAuthor,
                     chrome: homeChrome
                 )
             }
@@ -328,8 +329,13 @@ public struct RootTabView: View {
         case .guide(let id):
             GuideProfileScreen(
                 guideID: id,
-                onOpenPlan: openPlan
+                onOpenPlan: openPlan,
+                onOpenAuthor: openAuthor
             )
+        case .note(let id):
+            if let route = content.route(id: id) {
+                NotePostScreen(route: route, onOpenAuthor: openAuthor)
+            }
         case .photoCredits:
             PhotoCreditsScreen()
         case .chatHistory:
@@ -365,6 +371,14 @@ public struct RootTabView: View {
         dismissKeyboard()
         homeChrome.reveal(animated: false)
         paths[tab, default: []].append(route)
+    }
+
+    private func openAuthor(_ id: UUID) {
+        if id == session.userID {
+            push(.profile)
+        } else {
+            push(.guide(id))
+        }
     }
 
     private func openYou() {

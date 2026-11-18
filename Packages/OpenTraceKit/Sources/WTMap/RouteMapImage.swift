@@ -4,7 +4,7 @@ import UIKit
 import WTCore
 import WTDesignSystem
 
-/// A real map picture with the route and numbered stops drawn on it, with a skeleton while it renders.
+/// A real map picture. The line follows the walking streets in a thin blue stroke.
 public struct RouteMapImage: View {
     let id: String
     let points: [Coordinate]
@@ -17,7 +17,7 @@ public struct RouteMapImage: View {
         self.points = points
     }
 
-    private var key: String { "\(id)-\(colorScheme == .dark ? "dark" : "light")" }
+    private var key: String { "\(id)-walk-blue-\(colorScheme == .dark ? "dark" : "light")" }
 
     public var body: some View {
         GeometryReader { geo in
@@ -58,56 +58,83 @@ final class RouteMapImageStore {
 
     func image(key: String, points: [Coordinate], size: CGSize, style: UIUserInterfaceStyle) async -> UIImage? {
         guard size.width > 1, size.height > 1, !points.isEmpty else { return nil }
+        let walked = await Self.walkingRoute(points)
+        guard !walked.isEmpty else { return nil }
         let options = MKMapSnapshotter.Options()
-        options.region = Self.region(fitting: points, aspect: size.width / size.height)
+        options.region = Self.region(fitting: walked.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) }, aspect: size.width / size.height)
         options.size = size
         options.traitCollection = UITraitCollection(userInterfaceStyle: style)
         options.pointOfInterestFilter = .excludingAll
         guard let snapshot = try? await MKMapSnapshotter(options: options).start() else { return nil }
-        let image = Self.draw(points, on: snapshot)
+        let image = Self.draw(walked, stops: points, on: snapshot, dark: style == .dark)
         images[key] = image
         return image
     }
 
-    private static func draw(_ points: [Coordinate], on snapshot: MKMapSnapshotter.Snapshot) -> UIImage {
+    /// Walking directions along the streets. A leg that cannot be routed falls back to a straight join.
+    private static func walkingRoute(_ points: [Coordinate]) async -> [CLLocationCoordinate2D] {
+        let stops = points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        guard stops.count > 1 else { return stops }
+        var path: [CLLocationCoordinate2D] = []
+        for (start, end) in zip(stops, stops.dropFirst()) {
+            let leg = await walkingLeg(from: start, to: end)
+            if path.isEmpty {
+                path.append(contentsOf: leg)
+            } else {
+                path.append(contentsOf: leg.dropFirst())
+            }
+        }
+        return path
+    }
+
+    private static func walkingLeg(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) async -> [CLLocationCoordinate2D] {
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: start))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: end))
+        request.transportType = .walking
+        if let route = try? await MKDirections(request: request).calculate().routes.first {
+            let count = route.polyline.pointCount
+            var coordinates = Array(repeating: CLLocationCoordinate2D(), count: count)
+            route.polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: count))
+            if !coordinates.isEmpty { return coordinates }
+        }
+        return [start, end]
+    }
+
+    /// A thin brand-blue walking line, with a ringed blue dot at every stop.
+    private static func draw(_ route: [CLLocationCoordinate2D], stops: [Coordinate], on snapshot: MKMapSnapshotter.Snapshot, dark: Bool) -> UIImage {
         let base = snapshot.image
-        let projected = points.map {
+        let projected = route.map { snapshot.point(for: $0) }
+        let stopPoints = stops.map {
             snapshot.point(for: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude))
         }
         let format = UIGraphicsImageRendererFormat()
         format.scale = base.scale
-        return UIGraphicsImageRenderer(size: base.size, format: format).image { context in
+        let blue = UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 1)
+        return UIGraphicsImageRenderer(size: base.size, format: format).image { _ in
             base.draw(at: .zero)
-            let cg = context.cgContext
             if projected.count > 1 {
                 let path = UIBezierPath()
                 path.move(to: projected[0])
                 for point in projected.dropFirst() { path.addLine(to: point) }
                 path.lineCapStyle = .round
                 path.lineJoinStyle = .round
-                UIColor.white.setStroke()
-                path.lineWidth = 7
-                path.stroke()
-                UIColor(red: 0x1D / 255, green: 0x9B / 255, blue: 0xF0 / 255, alpha: 1).setStroke()
-                path.lineWidth = 4
+                blue.withAlphaComponent(0.95).setStroke()
+                path.lineWidth = 3
                 path.stroke()
             }
-            let side: CGFloat = 22
-            for (index, point) in projected.enumerated() {
-                let rect = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
-                cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.25).cgColor)
-                UIColor.white.setFill()
-                UIBezierPath(ovalIn: rect).fill()
-                cg.setShadow(offset: .zero, blur: 0, color: nil)
-                UIColor(red: 0x1D / 255, green: 0x9B / 255, blue: 0xF0 / 255, alpha: 1).setFill()
-                UIBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2)).fill()
-                let label = "\(index + 1)" as NSString
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 11, weight: .bold),
-                    .foregroundColor: UIColor.white,
-                ]
-                let textSize = label.size(withAttributes: attributes)
-                label.draw(at: CGPoint(x: point.x - textSize.width / 2, y: point.y - textSize.height / 2), withAttributes: attributes)
+            let ring = dark ? UIColor(white: 0.12, alpha: 1) : UIColor.white
+            for point in stopPoints {
+                let side: CGFloat = 16
+                let outer = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
+                ring.setFill()
+                UIBezierPath(ovalIn: outer).fill()
+                let disc = outer.insetBy(dx: 2.5, dy: 2.5)
+                blue.setFill()
+                UIBezierPath(ovalIn: disc).fill()
+                let core = outer.insetBy(dx: 5.5, dy: 5.5)
+                ring.setFill()
+                UIBezierPath(ovalIn: core).fill()
             }
         }
     }

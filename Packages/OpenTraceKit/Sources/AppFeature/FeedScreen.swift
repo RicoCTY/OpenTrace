@@ -13,6 +13,7 @@ struct FeedScreen: View {
     var linkStatus: String
     var onSaveLink: (String) -> Void
     var onOpenPlan: (Itinerary) -> Void
+    var onOpenNote: (UUID) -> Void
     var onShowPlace: (CatalogPlace, [ExplorePlace.Detail]) -> Void
     var onOpenGuide: (UUID) -> Void
     /// Paging between the home tabs is switched off while the side menu is open.
@@ -24,6 +25,7 @@ struct FeedScreen: View {
 
     @Environment(\.locale) private var locale
     @Environment(ContentStore.self) private var content
+    @Environment(SessionStore.self) private var session
     @State private var tab = 0
     @State private var page: Int? = 0
     private var catalog: [CatalogPlace] { content.places }
@@ -31,7 +33,8 @@ struct FeedScreen: View {
     @State private var nearbyState = NearbyState.idle
     @State private var nearbyFilter: String?
     @State private var locator = OneShotLocation()
-    @State private var topBarHeight: CGFloat = 98
+    @State private var headerRowHeight: CGFloat = 52
+    @State private var tabRowHeight: CGFloat = 46
     @State private var bottomInset: CGFloat = 0
     @State private var addSheet = false
 
@@ -54,8 +57,28 @@ struct FeedScreen: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .overlay(alignment: .top) {
-            HomeTopBar(chrome: chrome, height: topBarHeight) { topChrome }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topBarHeight = $0 }
+            HomeTopBar(chrome: chrome, height: headerRowHeight) {
+                headerRow
+                    .background(Theme.surface)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if abs(headerRowHeight - height) > 0.5 { headerRowHeight = height }
+                    }
+            }
+        }
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                Color.clear
+                    .frame(height: headerRowHeight * (1 - chrome.progress))
+                    .allowsHitTesting(false)
+                XTopTabs(
+                    items: chinese ? [zh("為你推薦"), zh("附近")] : ["For you", "Nearby"],
+                    selection: $tab
+                )
+                .background(Theme.surface)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    if abs(tabRowHeight - height) > 0.5 { tabRowHeight = height }
+                }
+            }
         }
         // Scroll views draw into the status bar area, so keep it solid once the header slides away.
         .overlay(alignment: .top) {
@@ -93,8 +116,10 @@ struct FeedScreen: View {
         }
     }
 
-    /// Header plus the For you / Nearby tabs, floating over the lists.
-    private var topChrome: some View {
+    /// Wordmark row plus the pinned tabs. This height never follows the scroll, so the lists do not resize.
+    private var chromeHeight: CGFloat { headerRowHeight + tabRowHeight }
+
+    private var headerRow: some View {
         VStack(spacing: 0) {
             XHeader {
                 weatherBadge
@@ -118,12 +143,7 @@ struct FeedScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
-            XTopTabs(
-                items: chinese ? [zh("為你推薦"), zh("附近")] : ["For you", "Nearby"],
-                selection: $tab
-            )
         }
-        .background(Theme.surface)
     }
 
 
@@ -154,34 +174,30 @@ struct FeedScreen: View {
 
     private var forYou: some View {
         ScrollView {
-            LazyVStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if let warning {
                     warningBanner(warning)
+                        .padding(.horizontal, 8)
                 }
                 if content.feed.isEmpty, content.feedPhase != .failed {
-                    ForEach(0..<3, id: \.self) { _ in
-                        RouteCardSkeleton()
-                    }
+                    noteGrid(placeholders: true)
                 } else if content.feed.isEmpty {
                     feedFailure
-                }
-                ForEach(Array(content.feed.enumerated()), id: \.element.id) { index, route in
-                    postCard(route)
-                        .onAppear {
-                            if index == content.feed.count - 1 { Task { await content.loadMoreFeed() } }
-                        }
-                    if index == 3 || (index == content.feed.count - 1 && content.feed.count <= 3) { guidesModule }
+                        .padding(.horizontal, 8)
+                } else {
+                    noteGrid(placeholders: false)
                 }
                 Color.clear.frame(height: 24)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .offset(y: -chrome.progress * headerRowHeight)
         }
         .scrollIndicators(.visible, axes: .vertical)
-        .safeAreaPadding(.top, topBarHeight)
+        .safeAreaPadding(.top, chromeHeight)
         .safeAreaPadding(.bottom, bottomInset)
         .refreshable { await content.refreshAll() }
-        .tracksHomeChrome(chrome, active: tab == 0, distance: topBarHeight)
+        .tracksHomeChrome(chrome, active: tab == 0, distance: headerRowHeight)
     }
 
     private var feedFailure: some View {
@@ -197,23 +213,48 @@ struct FeedScreen: View {
         .padding(.vertical, 8)
     }
 
-    private func postCard(_ route: RemoteRoute) -> some View {
-        let plan = route.plan(chinese: chinese)
-        return RouteCard(
-            author: route.author.displayName,
-            tint: route.author.tint,
-            time: RelativeTime.short(route.publishedAt ?? Date(), chinese: chinese),
-            topic: route.topic,
-            text: route.text(chinese: chinese),
-            plan: plan,
+    private func noteGrid(placeholders: Bool) -> some View {
+        let left = content.feed.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+        let right = content.feed.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
+        return HStack(alignment: .top, spacing: 8) {
+            LazyVStack(spacing: 14) {
+                if placeholders {
+                    ForEach(0..<3, id: \.self) { index in NoteTileSkeleton(tall: index.isMultiple(of: 2)) }
+                } else {
+                    ForEach(left) { route in
+                        noteTile(route)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .clipped()
+            LazyVStack(spacing: 14) {
+                if placeholders {
+                    ForEach(0..<3, id: \.self) { index in NoteTileSkeleton(tall: !index.isMultiple(of: 2)) }
+                } else {
+                    ForEach(right) { route in
+                        noteTile(route)
+                            .onAppear {
+                                if route.id == content.feed.last?.id { Task { await content.loadMoreFeed() } }
+                            }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .clipped()
+        }
+    }
+
+    private func noteTile(_ route: RemoteRoute) -> some View {
+        NoteTile(
+            route: route,
             chinese: chinese,
-            likes: route.likeCount,
-            saves: route.saveCount,
-            liked: route.liked,
-            saved: route.saved,
-            onOpen: { onOpenPlan(plan) },
-            onLike: { Task { await content.toggleLike(route.id) } },
-            onSave: { Task { await content.toggleSave(route.id) } }
+            onOpen: {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenNote(route.id)
+            },
+            onOpenAuthor: { onOpenGuide(route.author.id) },
+            onLike: { Task { await content.toggleLike(route.id) } }
         )
     }
 
@@ -374,11 +415,12 @@ struct FeedScreen: View {
                 }
                 Color.clear.frame(height: 24)
             }
+            .offset(y: -chrome.progress * headerRowHeight)
         }
         .scrollIndicators(.visible, axes: .vertical)
-        .safeAreaPadding(.top, topBarHeight)
+        .safeAreaPadding(.top, chromeHeight)
         .safeAreaPadding(.bottom, bottomInset)
-        .tracksHomeChrome(chrome, active: tab == 1, distance: topBarHeight)
+        .tracksHomeChrome(chrome, active: tab == 1, distance: headerRowHeight)
         .task {
             if nearbyState == .idle { await loadNearby() }
         }

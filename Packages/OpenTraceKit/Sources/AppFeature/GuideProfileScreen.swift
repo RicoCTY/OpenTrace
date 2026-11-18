@@ -6,21 +6,41 @@ import WTDesignSystem
 struct GuideProfileScreen: View {
     var guideID: UUID
     var onOpenPlan: (Itinerary) -> Void
+    var onOpenAuthor: (UUID) -> Void
 
     @Environment(\.locale) private var locale
     @Environment(ContentStore.self) private var content
+    @Environment(SessionStore.self) private var session
     @State private var loading = true
 
     private var chinese: Bool { locale.prefersChinese }
     private var guide: GuideProfile? { content.guides.first { $0.id == guideID } }
+    /// A poster who is not in the guides list still gets a profile built from their posts.
+    private var shown: GuideProfile? {
+        if let guide { return guide }
+        guard let author = routes.first?.author else { return nil }
+        return GuideProfile(
+            id: author.id,
+            handle: author.handle,
+            displayName: author.displayName,
+            bio: "",
+            bioZh: "",
+            avatarTint: author.avatarTint,
+            following: content.isFollowing(author.id),
+            followerCount: 0,
+            routeCount: routes.count,
+            likeCount: routes.reduce(0) { $0 + $1.likeCount },
+            saveCount: routes.reduce(0) { $0 + $1.saveCount }
+        )
+    }
     private var routes: [RemoteRoute] { content.routes(byGuide: guideID) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 banner
-                if let guide {
-                    header(guide)
+                if let shown {
+                    header(shown, listed: guide != nil)
                         .padding(.horizontal, 16)
                 }
                 Text(chinese ? zh("分享的路線") : "Shared routes")
@@ -51,8 +71,8 @@ struct GuideProfileScreen: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if let guide {
-                    ShareLink(item: "\(guide.displayName) (@\(guide.handle ?? "")) · OpenTrace") {
+                if let shown {
+                    ShareLink(item: "\(shown.displayName) (@\(shown.handle ?? "")) · OpenTrace") {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel(chinese ? zh("分享個人檔案") : "Share profile")
@@ -67,7 +87,7 @@ struct GuideProfileScreen: View {
     }
 
     private var banner: some View {
-        let tint = guide?.tint ?? Theme.brand
+        let tint = shown?.tint ?? Theme.brand
         return LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
             .frame(height: 150)
             .overlay(alignment: .bottomTrailing) {
@@ -80,7 +100,7 @@ struct GuideProfileScreen: View {
             .clipped()
     }
 
-    private func header(_ guide: GuideProfile) -> some View {
+    private func header(_ guide: GuideProfile, listed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom) {
                 XAvatar(size: 84, initial: guide.displayName, tint: guide.tint)
@@ -107,14 +127,18 @@ struct GuideProfileScreen: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
-            Text(guide.bio(chinese: chinese))
-                .font(.body)
-                .foregroundStyle(Theme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !guide.bio(chinese: chinese).isEmpty {
+                Text(guide.bio(chinese: chinese))
+                    .font(.body)
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 16) {
-                stat(guide.routeCount, chinese ? zh("條路線") : "Routes")
-                stat(guide.followerCount, chinese ? zh("位追蹤者") : "Followers")
-                stat(guide.likeCount, chinese ? zh("個讚好") : "Likes")
+                stat(listed ? guide.routeCount : routes.count, chinese ? zh("條路線") : "Routes")
+                if listed {
+                    stat(guide.followerCount, chinese ? zh("位追蹤者") : "Followers")
+                    stat(guide.likeCount, chinese ? zh("個讚好") : "Likes")
+                }
             }
         }
     }
@@ -142,7 +166,6 @@ struct GuideProfileScreen: View {
             author: route.author.displayName,
             tint: route.author.tint,
             time: RelativeTime.short(route.publishedAt ?? Date(), chinese: chinese),
-            topic: route.topic,
             text: route.text(chinese: chinese),
             plan: plan,
             chinese: chinese,
@@ -150,9 +173,16 @@ struct GuideProfileScreen: View {
             saves: route.saveCount,
             liked: route.liked,
             saved: route.saved,
+            following: content.isFollowing(route.author.id),
+            showsFollow: route.author.id != session.userID,
             onOpen: { onOpenPlan(plan) },
+            onOpenAuthor: {
+                guard route.author.id != guideID else { return }
+                onOpenAuthor(route.author.id)
+            },
             onLike: { Task { await content.toggleLike(route.id) } },
-            onSave: { Task { await content.toggleSave(route.id) } }
+            onSave: { Task { await content.toggleSave(route.id) } },
+            onFollow: { Task { await content.toggleFollow(route.author.id) } }
         )
     }
 }

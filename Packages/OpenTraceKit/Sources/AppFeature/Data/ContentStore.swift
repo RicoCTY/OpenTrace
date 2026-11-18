@@ -28,6 +28,10 @@ final class ContentStore {
     private let client: SupabaseClient?
     private let cache: LocalCache
     private var userID: UUID?
+    /// Follows for people who are not in the guides list, so a post's Follow button can flip.
+    private var extraFollows: Set<UUID> = []
+    /// Latest like tap for each route, so an older reply cannot undo a newer tap.
+    private var likeGeneration: [UUID: Int] = [:]
     private var scope: String { userID?.uuidString ?? "anon" }
 
     init(services: AppServices) {
@@ -68,6 +72,8 @@ final class ContentStore {
         profile = nil
         pending = [:]
         dismissed = []
+        extraFollows = []
+        likeGeneration = [:]
         profileRoutes = [:]
         feedPhase = .idle
         LocalProfile.clear()
@@ -138,6 +144,15 @@ final class ContentStore {
         } catch {
             Log.error("guides refresh failed: \(error.localizedDescription)")
         }
+    }
+
+    func route(id: UUID) -> RemoteRoute? {
+        if let route = feed.first(where: { $0.id == id }) { return route }
+        if let route = myRoutes.first(where: { $0.id == id }) { return route }
+        for routes in profileRoutes.values {
+            if let route = routes.first(where: { $0.id == id }) { return route }
+        }
+        return nil
     }
 
     func routes(byGuide id: UUID) -> [RemoteRoute] {
@@ -405,6 +420,8 @@ final class ContentStore {
             errorMessage = AppDataError.signedOut.localizedDescription
             return
         }
+        let generation = (likeGeneration[id] ?? 0) + 1
+        likeGeneration[id] = generation
         updateRoute(id) { route in
             route.liked.toggle()
             route.likeCount = max(0, route.likeCount + (route.liked ? 1 : -1))
@@ -412,6 +429,7 @@ final class ContentStore {
         do {
             struct Params: Encodable { let p_route_id: UUID }
             let liked: Bool = try await client.call("toggle_like", Params(p_route_id: id))
+            guard likeGeneration[id] == generation else { return }
             updateRoute(id) { route in
                 if route.liked != liked {
                     route.liked = liked
@@ -419,6 +437,7 @@ final class ContentStore {
                 }
             }
         } catch {
+            guard likeGeneration[id] == generation else { return }
             updateRoute(id) { route in
                 route.liked.toggle()
                 route.likeCount = max(0, route.likeCount + (route.liked ? 1 : -1))
@@ -456,9 +475,18 @@ final class ContentStore {
         }
     }
 
+    func isFollowing(_ id: UUID) -> Bool {
+        if let guide = guides.first(where: { $0.id == id }) { return guide.following }
+        return extraFollows.contains(id)
+    }
+
     func toggleFollow(_ guideID: UUID) async {
-        guard let client, userID != nil, let index = guides.firstIndex(where: { $0.id == guideID }) else {
+        guard let client, userID != nil else {
             if userID == nil { errorMessage = AppDataError.signedOut.localizedDescription }
+            return
+        }
+        guard let index = guides.firstIndex(where: { $0.id == guideID }) else {
+            await toggleExtraFollow(guideID)
             return
         }
         guides[index].following.toggle()
@@ -475,6 +503,19 @@ final class ContentStore {
                 guides[current].following.toggle()
                 guides[current].followerCount += guides[current].following ? 1 : -1
             }
+        }
+    }
+
+    private func toggleExtraFollow(_ guideID: UUID) async {
+        guard let client else { return }
+        let wasFollowing = extraFollows.contains(guideID)
+        if wasFollowing { extraFollows.remove(guideID) } else { extraFollows.insert(guideID) }
+        do {
+            struct Params: Encodable { let p_user_id: UUID }
+            let following: Bool = try await client.call("toggle_follow", Params(p_user_id: guideID))
+            if following { extraFollows.insert(guideID) } else { extraFollows.remove(guideID) }
+        } catch {
+            if wasFollowing { extraFollows.insert(guideID) } else { extraFollows.remove(guideID) }
         }
     }
 

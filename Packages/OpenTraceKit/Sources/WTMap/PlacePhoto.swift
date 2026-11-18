@@ -72,6 +72,7 @@ public struct PlacePhoto: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
+                            .allowsHitTesting(false)
                     }
                     .transition(.opacity)
             } else if finished {
@@ -85,6 +86,7 @@ public struct PlacePhoto: View {
             }
         }
         .clipped()
+        .contentShape(Rectangle())
         .accessibilityHidden(true)
         .task(id: key) {
             guard photo == nil else { return }

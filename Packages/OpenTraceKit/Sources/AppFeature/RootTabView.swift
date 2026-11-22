@@ -11,6 +11,8 @@ public struct RootTabView: View {
     @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
     @State private var mapState = MapState()
     @State private var tab = AppTab.home
+    /// Whether the next tab sits to the right of the current one, so pages slide in from the right.
+    @State private var slideForward = true
     @State private var paths: [AppTab: [AppRoute]] = [:]
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
@@ -42,6 +44,9 @@ public struct RootTabView: View {
     @State private var searchGeneration = 0
     @State private var keyboardVisible = false
     @State private var homeChrome = HomeChrome()
+    @State private var barShrink = HomeChrome()
+    /// Home-indicator inset. The capsule sits over part of it, lower than the safe-area line.
+    @State private var bottomSafe: CGFloat = 34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
@@ -79,6 +84,10 @@ public struct RootTabView: View {
         .onChange(of: appearance) { _, _ in appearanceMode.apply() }
         .onChange(of: tab) { _, _ in
             homeChrome.reveal(animated: false)
+            barShrink.reveal(animated: false)
+        }
+        .onChange(of: paths) { _, _ in
+            barShrink.reveal()
         }
     }
 
@@ -119,22 +128,34 @@ public struct RootTabView: View {
         }
     }
 
+    /// The capsule stays off the post page and while the keyboard is up. Every other page uses it.
+    private var showsTabBar: Bool { !keyboardVisible && !viewingNote }
+    /// The home feed drives the bar through `homeChrome`, which also slides its header. Every other page uses `barShrink`.
+    private var onHomeFeed: Bool { tab == .home && (paths[.home] ?? []).isEmpty }
+
+    /// The glass bar floats over every page. Each page reserves room for it with `TabBarClearance`,
+    /// so lists scroll under the glass with their last row clear of it, and fixed content
+    /// (the map sheet, the chat box) sits above it.
     private var signedInInterface: some View {
-        VStack(spacing: 0) {
+        ZStack {
             page
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // On Home the bar floats over the feed so sliding it away never resizes the page.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if tab == .home, !keyboardVisible, !viewingNote {
-                        HomeBottomBar(chrome: homeChrome, distance: 100) {
-                            XTabBar(selected: tab, onSelect: selectTab)
-                        }
-                    }
-                }
-            if tab != .home, !keyboardVisible {
-                XTabBar(selected: tab, onSelect: selectTab)
+                .id(tab)
+                .transition(pageSlide)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if showsTabBar {
+                XTabBar(
+                    selected: tab,
+                    compact: onHomeFeed ? homeChrome.progress : barShrink.progress,
+                    onSelect: selectTab
+                )
+                .padding(.bottom, XTabBar.bottomGap)
+                .ignoresSafeArea(edges: .bottom)
             }
         }
+        .background(Theme.surface.ignoresSafeArea())
+        .onAppear { refreshBottomSafe() }
         .fullScreenCover(item: $presentedPlan) { plan in
             let saved = savedRoutes.first { $0.id == plan.id }
             RouteMapScreen(
@@ -281,10 +302,20 @@ public struct RootTabView: View {
     private func stack<Root: View>(_ owner: AppTab, @ViewBuilder root: () -> Root) -> some View {
         NavigationStack(path: pathBinding(owner)) {
             root()
+                .modifier(TabBarClearance(active: showsTabBar, height: tabBarClearance))
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: AppRoute.self) { destination($0) }
+                .navigationDestination(for: AppRoute.self) { route in
+                    destination(route)
+                        .modifier(TabBarClearance(active: showsTabBar, height: tabBarClearance))
+                }
         }
         .tint(Theme.textPrimary)
+        .environment(\.tabBarShrink, barShrink)
+    }
+
+    /// Bottom inset each page keeps for the glass bar: from the safe-area line up to the capsule's top.
+    private var tabBarClearance: CGFloat {
+        max(0, XTabBar.height + XTabBar.bottomGap - bottomSafe)
     }
 
     private func pathBinding(_ owner: AppTab) -> Binding<[AppRoute]> {
@@ -362,19 +393,47 @@ public struct RootTabView: View {
 
     // MARK: Navigation
 
+    private func refreshBottomSafe() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let inset = scenes.flatMap(\.windows).map(\.safeAreaInsets.bottom).max() ?? 0
+        if inset > 0 { bottomSafe = inset }
+    }
+
     private func selectTab(_ next: AppTab) {
         dismissKeyboard()
         homeChrome.reveal()
         if next == tab {
             paths[next] = []
         } else {
-            tab = next
+            slide(to: next)
         }
     }
 
     private func switchTo(_ next: AppTab) {
         paths[next] = []
-        tab = next
+        slide(to: next)
+    }
+
+    private var pageSlide: AnyTransition {
+        .asymmetric(
+            insertion: .move(edge: slideForward ? .trailing : .leading),
+            removal: .move(edge: slideForward ? .leading : .trailing)
+        )
+    }
+
+    /// The outgoing page keeps the transition from its last render, so when the direction flips
+    /// it has to re-render with the new direction before the tab changes.
+    private func slide(to next: AppTab) {
+        guard next != tab else { return }
+        let order = AppTab.allCases
+        let forward = (order.firstIndex(of: next) ?? 0) > (order.firstIndex(of: tab) ?? 0)
+        let change = { withAnimation(reduceMotion ? nil : XTabBar.settle) { tab = next } }
+        if forward == slideForward {
+            change()
+        } else {
+            slideForward = forward
+            DispatchQueue.main.async(execute: change)
+        }
     }
 
     private func push(_ route: AppRoute) {
@@ -1018,7 +1077,7 @@ public struct RootTabView: View {
                 )]
                 areaLabel = item.name ?? typed
                 searchNotice = ""
-                tab = .map
+                slide(to: .map)
             } catch is CancellationError {
                 return
             } catch {

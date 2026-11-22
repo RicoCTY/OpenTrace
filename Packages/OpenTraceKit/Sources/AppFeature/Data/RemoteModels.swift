@@ -28,6 +28,8 @@ struct RemoteRoute: Codable, Equatable, Identifiable, Sendable {
     var description: String
     var descriptionZh: String
     var tags: [String]
+    /// Cover saved with the published route. The post shows this photo and no other.
+    var cover: PhotoRef?
     var stops: [ItineraryStop]
     var legs: [ItineraryLeg]
     var distanceM: Int?

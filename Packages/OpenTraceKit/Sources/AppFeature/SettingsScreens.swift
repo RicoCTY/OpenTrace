@@ -69,6 +69,7 @@ struct AppSettingsScreen: View {
             }
         }
         .scrollDismissesKeyboard(.immediately)
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("設定與私隱") : "Settings and privacy")
     }
 }
@@ -189,6 +190,7 @@ struct AccountInfoScreen: View {
             .padding(20)
         }
         .scrollDismissesKeyboard(.immediately)
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("帳戶") : "Account")
         .onAppear(perform: load)
         .onChange(of: content.profile) { _, _ in if !changed { load(force: true) } }
@@ -283,6 +285,7 @@ struct PrivacyScreen: View {
                     .padding(.top, 8)
             }
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("私隱與安全") : "Privacy and safety")
     }
 
@@ -334,6 +337,7 @@ struct StorageScreen: View {
                     .padding(.top, 8)
             }
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("儲存空間與資料") : "Storage and data")
         .confirmationDialog(
             chinese ? zh("刪除後無法復原。") : "This can't be undone.",
@@ -377,6 +381,7 @@ struct AboutScreen: View {
                 info(chinese ? zh("主頁路線") : "Home routes", chinese ? zh("由導賞員及用戶分享，經審核後顯示。") : "Shared by guides and members, shown once reviewed.")
             }
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("關於 OpenTrace") : "About OpenTrace")
     }
 
@@ -525,6 +530,7 @@ struct PhotoCreditsScreen: View {
             }
             .padding(.bottom, 24)
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("相片來源") : "Photo credits")
     }
 }

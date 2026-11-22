@@ -142,6 +142,7 @@ struct SavesScreen: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .scrollIndicators(.hidden)
+        .shrinksTabBar()
     }
 
     private var pasteBar: some View {

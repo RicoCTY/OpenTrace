@@ -20,7 +20,7 @@ struct FeedScreen: View {
     var pagingEnabled = true
     /// True while For you is the selected home page, so a right swipe from the left edge can open the menu.
     var onForYouVisible: (Bool) -> Void = { _ in }
-    /// The home header and the bottom bar slide away while a feed scrolls down.
+    /// The home header slides away and the tab bar shrinks while a feed scrolls down.
     let chrome: HomeChrome
 
     @Environment(\.locale) private var locale
@@ -53,7 +53,7 @@ struct FeedScreen: View {
         .scrollPosition(id: $page)
         .scrollIndicators(.hidden)
         .scrollDisabled(!pagingEnabled)
-        // The lists run under the bottom bar so it can slide away without resizing them.
+        // The lists run under the glass tab bar; each keeps its last row clear of it.
         .ignoresSafeArea(.container, edges: .bottom)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .overlay(alignment: .top) {

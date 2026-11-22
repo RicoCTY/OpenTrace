@@ -245,6 +245,13 @@ public struct ExploreView: View {
             }
             .frame(height: panelHeight, alignment: .top)
             .clipped()
+            // The sheet runs on down to the screen edge, so the glass tab bar sits on it, not on the map.
+            .background(alignment: .bottom) {
+                Theme.surface
+                    .frame(height: 240)
+                    .offset(y: 240)
+                    .allowsHitTesting(false)
+            }
             .simultaneousGesture(sheetDragGesture(total: geo.size.height))
         }
         .overlay(alignment: .bottomTrailing) {

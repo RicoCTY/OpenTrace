@@ -3,60 +3,177 @@ import UIKit
 import WTCore
 import WTDesignSystem
 
-/// X's bottom bar: five icons, no labels, filled when selected. The centre slot is the OpenTrace logo.
+/// Instagram's liquid-glass tab bar: one capsule of glass, five icons, a grey pill behind the
+/// selected one. Tapping a tab glides the pill over to it. Dragging along the bar carries the
+/// grey pill under the finger; letting go settles it on the nearest tab and opens that page.
+/// While a list scrolls down the whole capsule shrinks; it never leaves the screen.
 struct XTabBar: View {
-    var selected: AppTab
-    var onSelect: (AppTab) -> Void
-    @Environment(\.locale) private var locale
+    static let height: CGFloat = 62
+    /// Gap between the capsule and the screen's bottom edge. The capsule sits over the
+    /// home-indicator area, lower than the safe-area line.
+    static let bottomGap: CGFloat = 20
+    private static let sideMargin: CGFloat = 24
+    private static let inset: CGFloat = 6
+    private static let compactScale: CGFloat = 0.84
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Hairline()
-            HStack(spacing: 0) {
-                ForEach(AppTab.allCases) { tab in
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        onSelect(tab)
-                    } label: {
-                        icon(tab, selected: tab == selected)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tab.title(chinese: locale.prefersChinese))
-                    .accessibilityAddTraits(tab == selected ? [.isSelected, .isButton] : .isButton)
-                }
-            }
-        }
-        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
+    var selected: AppTab
+    /// 0 is the full bar, 1 is the shrunken bar.
+    var compact: CGFloat = 0
+    var onSelect: (AppTab) -> Void
+
+    /// Finger position once it has started dragging along the bar. The pill centres on it.
+    @State private var dragX: CGFloat?
+    /// Tab the resting pill sits on. Matches `selected`, but on a tap or drag release it moves
+    /// first so the pill starts gliding the moment the finger lifts.
+    @State private var restingIndex: Int
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let tabs = AppTab.allCases
+    private var dragging: Bool { dragX != nil }
+
+    init(selected: AppTab, compact: CGFloat = 0, onSelect: @escaping (AppTab) -> Void) {
+        self.selected = selected
+        self.compact = compact
+        self.onSelect = onSelect
+        _restingIndex = State(initialValue: AppTab.allCases.firstIndex(of: selected) ?? 0)
     }
 
+    var body: some View {
+        GeometryReader { geo in
+            let slot = (geo.size.width - Self.inset * 2) / CGFloat(tabs.count)
+            let lit = dragX.map { index(at: $0, slot: slot) } ?? restingIndex
+            ZStack(alignment: .leading) {
+                pill(slot: slot, height: geo.size.height)
+                HStack(spacing: 0) {
+                    ForEach(Array(tabs.enumerated()), id: \.element) { index, tab in
+                        icon(tab, selected: index == lit)
+                            .frame(width: slot, height: geo.size.height)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(tab.title(chinese: locale.prefersChinese))
+                            .accessibilityAddTraits(tab == selected ? [.isSelected, .isButton] : .isButton)
+                            .accessibilityAction { choose(tab) }
+                    }
+                }
+                .padding(.horizontal, Self.inset)
+            }
+            .contentShape(Capsule())
+            .gesture(press(slot: slot))
+            .sensoryFeedback(.selection, trigger: lit)
+        }
+        .frame(height: Self.height)
+        .modifier(TabBarGlass())
+        .scaleEffect(1 - (1 - Self.compactScale) * min(1, max(0, compact)), anchor: .bottom)
+        .padding(.horizontal, Self.sideMargin)
+        .onChange(of: selected) { _, tab in
+            let index = tabs.firstIndex(of: tab) ?? 0
+            guard index != restingIndex else { return }
+            withAnimation(reduceMotion ? nil : Self.settle) { restingIndex = index }
+        }
+    }
+
+    /// Pill tracking the finger: close behind it, no wobble.
+    private static let follow = Animation.interactiveSpring(response: 0.16, dampingFraction: 0.9)
+    /// Pill gliding onto a tab after a tap or a drag: eases in and stops, no overshoot.
+    static let settle = Animation.smooth(duration: 0.3)
+
+    /// One slot wide and inset by the same gap on every side, so its curve runs parallel to the
+    /// bar's. While dragging it centres on the finger and swells slightly.
+    private func pill(slot: CGFloat, height: CGFloat) -> some View {
+        let width = slot
+        let center = dragX.map { clampedCenter($0, slot: slot) } ?? Self.inset + slot * (CGFloat(restingIndex) + 0.5)
+        return Capsule()
+            .fill(Self.pillFill)
+            .frame(width: width, height: height - Self.inset * 2)
+            .scaleEffect(dragging ? 1.05 : 1)
+            .offset(x: center - width / 2)
+            .allowsHitTesting(false)
+    }
+
+    private func index(at x: CGFloat, slot: CGFloat) -> Int {
+        min(tabs.count - 1, max(0, Int((x - Self.inset) / slot)))
+    }
+
+    private func clampedCenter(_ x: CGFloat, slot: CGFloat) -> CGFloat {
+        min(Self.inset + slot * (CGFloat(tabs.count) - 0.5), max(Self.inset + slot * 0.5, x))
+    }
+
+    private func press(slot: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard dragging || abs(value.translation.width) > 8 else { return }
+                withAnimation(reduceMotion ? nil : Self.follow) { dragX = value.location.x }
+            }
+            .onEnded { value in
+                let target = index(at: value.location.x, slot: slot)
+                withAnimation(reduceMotion ? nil : Self.settle) {
+                    dragX = nil
+                    restingIndex = target
+                }
+                choose(tabs[target])
+            }
+    }
+
+    private func choose(_ tab: AppTab) {
+        onSelect(tab)
+    }
+
+    /// Home's light grey, nearly opaque: it reads the same on every page whatever sits behind the glass,
+    /// with only a hint of the frosted content coming through.
+    private static let pillFill = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0.24, alpha: 0.92)
+            : UIColor(white: 0.925, alpha: 0.92)
+    })
     @ViewBuilder
     private func icon(_ tab: AppTab, selected: Bool) -> some View {
         switch tab {
         case .ask:
-            AppLogoMark(size: 30, monochrome: !selected)
-                .padding(4)
-                .background {
+            AppLogoMark(size: 27, monochrome: !selected)
+        case .you:
+            // Selected: the photo shrinks inside a thin black ring, as on Instagram.
+            XAvatar(size: selected ? 25 : 28)
+                .padding(selected ? 2.5 : 1)
+                .overlay {
                     if selected {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.brandSubtle)
+                        Circle().strokeBorder(Theme.textPrimary, lineWidth: 1.5)
                     }
                 }
         default:
-            Image(systemName: selected ? symbol(tab) + ".fill" : symbol(tab))
-                .font(.system(size: 22, weight: selected ? .semibold : .regular))
+            Image(systemName: glyph(tab, selected: selected))
+                .font(.system(size: 23, weight: selected ? .semibold : .regular))
                 .foregroundStyle(Theme.textPrimary)
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: 30, height: 30)
         }
     }
 
-    private func symbol(_ tab: AppTab) -> String {
+    private func glyph(_ tab: AppTab, selected: Bool) -> String {
         switch tab {
-        case .home: "house"
-        case .map: "map"
-        case .ask: ""
+        case .home: selected ? "house.fill" : "house"
+        case .map: selected ? "map.fill" : "map"
         case .routes: "point.topleft.down.to.point.bottomright.curvepath"
-        case .you: "person"
+        case .ask, .you: "circle"
+        }
+    }
+}
+
+private struct TabBarGlass: ViewModifier {
+    /// Frosted white on light pages, as on Instagram: whiter than plain glass, but the colours
+    /// behind still blur through. Plain dark glass on dark pages.
+    private static let tint = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0, alpha: 0.2)
+            : UIColor(white: 1, alpha: 0.6)
+    })
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(Self.tint).interactive(), in: Capsule())
+        } else {
+            content
+                .background(.regularMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         }
     }
 }

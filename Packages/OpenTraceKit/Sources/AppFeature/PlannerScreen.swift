@@ -487,6 +487,7 @@ struct PlannerScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
+            .shrinksTabBar()
             .background(Theme.surface)
             .geometryGroup()
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })

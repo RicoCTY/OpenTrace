@@ -79,6 +79,7 @@ struct MyRoutesScreen: View {
                 .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
+            .shrinksTabBar()
         }
     }
 

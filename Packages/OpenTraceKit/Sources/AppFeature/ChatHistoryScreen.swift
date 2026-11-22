@@ -55,6 +55,7 @@ struct ChatHistoryScreen: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.immediately)
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("對話紀錄") : "Chat History")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

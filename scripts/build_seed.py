@@ -160,11 +160,22 @@ on conflict (id) do update set handle = excluded.handle, display_name = excluded
 """
 
 
-def route_sql(route_key, owner_key, places, stop_ids, title, title_zh, text, text_zh, tags,
+def cover_for(photos, stop_ids):
+    """The published cover is the first stop's catalog photo, stored on the route itself."""
+    if not stop_ids:
+        return None
+    photo = photos.get(stop_ids[0])
+    if not photo:
+        return None
+    return {key: photo[key] for key in ("small", "large", "author", "license", "page") if key in photo}
+
+
+def route_sql(route_key, owner_key, places, photos, stop_ids, title, title_zh, text, text_zh, tags,
               published, hours_ago, likes=0, saves=0, remixes=0):
     route_id = uid(f"route:{route_key}")
     version_id = uid(f"version:{route_key}")
     stops, legs, meters, minutes = itinerary(places, stop_ids)
+    cover = cover_for(photos, stop_ids)
     visibility = "public" if published else "private"
     status = "published" if published else "draft"
     published_at = f"now() - interval '{hours_ago} hours'" if published else "null"
@@ -177,14 +188,14 @@ on conflict (id) do update set visibility = excluded.visibility, status = exclud
   published_at = excluded.published_at;
 
 insert into public.route_versions (id, route_id, version_no, title, title_zh, description, description_zh,
-  stops, legs, distance_m, duration_min, tags, moderation_status, created_by)
+  stops, legs, distance_m, duration_min, tags, cover, moderation_status, created_by)
 values ({sql(version_id)}, {sql(route_id)}, 1, {sql(title)}, {sql(title_zh)}, {sql(text)}, {sql(text_zh)},
-  {sql(stops)}, {sql(legs)}, {meters}, {minutes}, array[{", ".join(sql(t) for t in tags)}]::text[], 'approved',
+  {sql(stops)}, {sql(legs)}, {meters}, {minutes}, array[{", ".join(sql(t) for t in tags)}]::text[], {sql(cover)}, 'approved',
   {sql(uid(f"user:{owner_key}"))})
 on conflict (id) do update set title = excluded.title, title_zh = excluded.title_zh,
   description = excluded.description, description_zh = excluded.description_zh, stops = excluded.stops,
   legs = excluded.legs, distance_m = excluded.distance_m, duration_min = excluded.duration_min,
-  tags = excluded.tags, moderation_status = excluded.moderation_status;
+  tags = excluded.tags, cover = excluded.cover, moderation_status = excluded.moderation_status;
 
 update public.routes set current_version_id = {sql(version_id)} where id = {sql(route_id)};
 """
@@ -218,11 +229,11 @@ on conflict (slug) where slug is not null do update set category = excluded.cate
 
     parts.append("\n-- Guide routes")
     for key, guide, hours, topic, title, title_zh, text, text_zh, stops, likes, saves, remixes in POSTS:
-        parts.append(route_sql(key, guide, places, stops, title, title_zh, text, text_zh, [topic], True, hours, likes, saves, remixes))
+        parts.append(route_sql(key, guide, places, photos, stops, title, title_zh, text, text_zh, [topic], True, hours, likes, saves, remixes))
 
     parts.append("\n-- Demo account's own routes")
     for index, (key, title, text, stops, shared) in enumerate(DEMO_ROUTES):
-        parts.append(route_sql(key, "demo", places, stops, title, None, text, None, [], shared, 40 + index * 30))
+        parts.append(route_sql(key, "demo", places, photos, stops, title, None, text, None, [], shared, 40 + index * 30))
 
     parts.append("\n-- Demo account's follows, likes and saves (counts above already include them)")
     for guide in DEMO_FOLLOWS:

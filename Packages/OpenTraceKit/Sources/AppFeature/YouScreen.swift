@@ -36,6 +36,7 @@ struct YouScreen: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        .shrinksTabBar()
         .background(Theme.surface)
     }
 

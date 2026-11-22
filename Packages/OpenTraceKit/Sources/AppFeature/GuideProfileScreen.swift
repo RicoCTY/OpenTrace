@@ -63,6 +63,7 @@ struct GuideProfileScreen: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+        .shrinksTabBar()
         .background(Theme.background)
         .refreshable { await reload() }
         .task { await reload() }

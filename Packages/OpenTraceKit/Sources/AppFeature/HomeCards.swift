@@ -327,9 +327,17 @@ struct NoteTile: View {
 
     @ViewBuilder
     private var cover: some View {
-        if let stop = route.stops.first {
-            let name = stop.nameEn.isEmpty ? stop.nameZh : stop.nameEn
-            PlacePhoto(key: "note-\(route.id.uuidString)", name: name, latitude: stop.latitude, longitude: stop.longitude)
+        if let photo = route.cover {
+            let stop = route.stops.first
+            let name = [stop?.nameEn, stop?.nameZh, route.title].compactMap { $0 }.first { !$0.isEmpty } ?? route.title
+            PlacePhoto(
+                key: "note-\(route.id.uuidString)",
+                name: name,
+                latitude: stop?.latitude ?? 0,
+                longitude: stop?.longitude ?? 0,
+                known: photo,
+                exact: true
+            )
         } else {
             Theme.fill
         }
@@ -459,9 +467,18 @@ struct NotePostScreen: View {
 
     @ViewBuilder
     private var cover: some View {
-        if let stop = live.stops.first {
-            let name = stop.nameEn.isEmpty ? stop.nameZh : stop.nameEn
-            PlacePhoto(key: "note-\(live.id.uuidString)", name: name, latitude: stop.latitude, longitude: stop.longitude, large: true)
+        if let photo = live.cover {
+            let stop = live.stops.first
+            let name = [stop?.nameEn, stop?.nameZh, live.title].compactMap { $0 }.first { !$0.isEmpty } ?? live.title
+            PlacePhoto(
+                key: "note-\(live.id.uuidString)",
+                name: name,
+                latitude: stop?.latitude ?? 0,
+                longitude: stop?.longitude ?? 0,
+                known: photo,
+                large: true,
+                exact: true
+            )
         } else {
             Theme.fill
         }

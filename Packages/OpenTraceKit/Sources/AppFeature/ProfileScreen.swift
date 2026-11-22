@@ -43,6 +43,7 @@ struct ProfileScreen: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+        .shrinksTabBar()
         .background(Theme.background)
         .task {
             explored = await Task.detached(priority: .userInitiated) {

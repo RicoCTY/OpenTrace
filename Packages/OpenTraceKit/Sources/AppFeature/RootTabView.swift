@@ -44,6 +44,9 @@ public struct RootTabView: View {
     @State private var searchGeneration = 0
     @State private var keyboardVisible = false
     @State private var homeChrome = HomeChrome()
+    @State private var feedMemory = HomeFeedMemory()
+    /// The place opened from Home's Nearby page. Closing it goes back there.
+    @State private var homePlaceID: String?
     @State private var barShrink = HomeChrome()
     /// Home-indicator inset. The capsule sits over part of it, lower than the safe-area line.
     @State private var bottomSafe: CGFloat = 34
@@ -107,6 +110,7 @@ public struct RootTabView: View {
             savedLinks = []
             chatSeed = ChatSeed(id: UUID(), messages: [])
             paths = [:]
+            feedMemory = HomeFeedMemory()
             tab = .home
             clearShortcut()
             return
@@ -218,7 +222,8 @@ public struct RootTabView: View {
                     onOpenNote: { push(.note($0)) },
                     onShowPlace: showPlace,
                     onOpenGuide: openAuthor,
-                    chrome: homeChrome
+                    chrome: homeChrome,
+                    memory: feedMemory
                 )
             }
         case .map:
@@ -402,6 +407,7 @@ public struct RootTabView: View {
     private func selectTab(_ next: AppTab) {
         dismissKeyboard()
         homeChrome.reveal()
+        homePlaceID = nil
         if next == tab {
             paths[next] = []
         } else {
@@ -712,6 +718,7 @@ public struct RootTabView: View {
             longitude: place.longitude
         )
         areaLabel = name
+        homePlaceID = place.id
         switchTo(.map)
         mapState.show(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
@@ -929,6 +936,13 @@ public struct RootTabView: View {
     }
 
     private func closeMapSelection() {
+        if let id = homePlaceID, mapPlace?.id == id {
+            homePlaceID = nil
+            clearShortcut()
+            slide(to: .home)
+            return
+        }
+        homePlaceID = nil
         mapPlace = nil
         if restaurantsActive || activeShortcut != nil {
             mapPins = mapPins.map { pin in

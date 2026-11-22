@@ -22,19 +22,39 @@ struct FeedScreen: View {
     var onForYouVisible: (Bool) -> Void = { _ in }
     /// The home header slides away and the tab bar shrinks while a feed scrolls down.
     let chrome: HomeChrome
+    /// Lives above this screen, so the feeds come back as they were after a trip to the map.
+    @Bindable var memory: HomeFeedMemory
 
     @Environment(\.locale) private var locale
     @Environment(ContentStore.self) private var content
     @Environment(SessionStore.self) private var session
-    @State private var tab = 0
-    @State private var page: Int? = 0
+    private var tab: Int {
+        get { memory.feedTab }
+        nonmutating set { memory.feedTab = newValue }
+    }
+    private var page: Int? {
+        get { memory.feedPage }
+        nonmutating set { memory.feedPage = newValue }
+    }
     private var catalog: [CatalogPlace] { content.places }
-    @State private var nearby: [NearbyPlace] = []
-    @State private var nearbyState = NearbyState.idle
-    @State private var nearbyFilter: String?
+    private var nearby: [NearbyPlace] {
+        get { memory.nearby }
+        nonmutating set { memory.nearby = newValue }
+    }
+    private var nearbyState: NearbyState {
+        get { memory.nearbyState }
+        nonmutating set { memory.nearbyState = newValue }
+    }
+    private var nearbyFilter: String? {
+        get { memory.nearbyFilter }
+        nonmutating set { memory.nearbyFilter = newValue }
+    }
+    @State private var nearbyScroll = ScrollPosition(edge: .top)
+    @State private var nearbyRestored = false
     @State private var locator = OneShotLocation()
     @State private var headerRowHeight: CGFloat = 52
     @State private var tabRowHeight: CGFloat = 46
+    @State private var filterRowHeight: CGFloat = 56
     @State private var bottomInset: CGFloat = 0
     @State private var addSheet = false
 
@@ -50,7 +70,8 @@ struct FeedScreen: View {
             .background(HorizontalBounceLock())
         }
         .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $page)
+        .scrollPosition(id: $memory.feedPage)
+        .defaultScrollAnchor(memory.feedTab == 1 ? .trailing : .leading, for: .initialOffset)
         .scrollIndicators(.hidden)
         .scrollDisabled(!pagingEnabled)
         // The lists run under the glass tab bar; each keeps its last row clear of it.
@@ -72,7 +93,7 @@ struct FeedScreen: View {
                     .allowsHitTesting(false)
                 XTopTabs(
                     items: chinese ? [zh("為你推薦"), zh("附近")] : ["For you", "Nearby"],
-                    selection: $tab
+                    selection: $memory.feedTab
                 )
                 .background(Theme.surface)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
@@ -107,7 +128,16 @@ struct FeedScreen: View {
             if index == 1, nearbyState == .idle { Task { await loadNearby() } }
             onForYouVisible(index == 0)
         }
-        .onAppear { onForYouVisible(tab == 0) }
+        .onAppear {
+            let saved = tab
+            onForYouVisible(saved == 0)
+            guard saved != 0 else { return }
+            // The pager can report page 0 while it first lays out; put the saved page back.
+            Task { @MainActor in
+                if tab != saved { tab = saved }
+                if page != saved { page = saved }
+            }
+        }
         .onChange(of: pagingEnabled) { _, enabled in
             if !enabled { chrome.reveal() }
         }
@@ -356,9 +386,9 @@ struct FeedScreen: View {
 
     // MARK: Nearby
 
-    private enum NearbyState: Equatable { case idle, locating, located, fallback }
+    enum NearbyState: Equatable { case idle, locating, located, fallback }
 
-    private struct NearbyPlace: Identifiable {
+    struct NearbyPlace: Identifiable {
         var place: CatalogPlace
         var meters: Double
         var address: String?
@@ -385,98 +415,118 @@ struct FeedScreen: View {
     private var nearbyList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                nearbyHeader
-                if !nearbyCategories.isEmpty {
-                    nearbyFilters
+                if nearbyState == .fallback {
+                    Text(chinese ? zh("未能定位，暫時以中環為起點") : "Location is off, so this starts from Central")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, 16)
                         .padding(.bottom, 4)
                 }
                 let places = filteredNearby
                 if places.isEmpty, nearbyState == .idle || nearbyState == .locating {
-                    nearbySkeleton
+                    nearbyGrid(placeholders: true, places: [])
                 } else if places.isEmpty {
                     Text(chinese ? zh("這個分類附近暫時沒有地點。") : "Nothing in this category nearby.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 28)
-                } else if let first = places.first {
-                    nearbyHero(first)
-                    if places.count > 1 {
-                        Hairline()
-                        XSectionTitle(chinese ? zh("更多附近地點") : "More nearby", style: .muted)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 14)
-                            .padding(.bottom, 2)
-                        ForEach(Array(places.dropFirst())) { item in
-                            nearbyRow(item)
-                            Hairline()
-                        }
-                    }
+                } else {
+                    nearbyGrid(placeholders: false, places: places)
                 }
                 Color.clear.frame(height: 24)
             }
-            .offset(y: -chrome.progress * headerRowHeight)
+            .offset(y: -chrome.progress * (headerRowHeight + filterRowHeight))
         }
         .scrollIndicators(.visible, axes: .vertical)
-        .safeAreaPadding(.top, chromeHeight)
+        .safeAreaPadding(.top, chromeHeight + filterRowHeight)
         .safeAreaPadding(.bottom, bottomInset)
-        .tracksHomeChrome(chrome, active: tab == 1, distance: headerRowHeight)
+        .tracksHomeChrome(chrome, active: tab == 1, distance: headerRowHeight + filterRowHeight)
+        .overlay(alignment: .top) {
+            // Sits under the home tabs, slides behind them on the way down and back out on the way up.
+            nearbyFilters
+                .background(Theme.surface)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    if abs(filterRowHeight - height) > 0.5 { filterRowHeight = height }
+                }
+                .offset(y: chromeHeight - chrome.progress * (headerRowHeight + filterRowHeight))
+        }
+        .scrollPosition($nearbyScroll)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
+            if nearbyRestored { memory.nearbyOffset = max(0, offset) }
+        }
+        .onAppear {
+            if memory.nearbyOffset > 0 { nearbyScroll.scrollTo(y: memory.nearbyOffset) }
+            nearbyRestored = true
+        }
         .task {
             if nearbyState == .idle { await loadNearby() }
         }
     }
 
-    private var nearbyHeader: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                XSectionTitle(chinese ? zh("你附近") : "Around you")
-                Text(nearbySubtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
+    private var nearbyFilters: some View {
+        HStack(spacing: 0) {
+            if nearbyCategories.isEmpty {
+                Spacer()
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        filterTab(chinese ? zh("全部") : "All", selected: nearbyFilter == nil) { selectFilter(nil) }
+                        ForEach(nearbyCategories, id: \.self) { category in
+                            filterTab(CatalogCategory.title(category, chinese: chinese), selected: nearbyFilter == category) {
+                                selectFilter(category)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            Spacer()
+            Rectangle()
+                .fill(Theme.stroke)
+                .frame(width: 1, height: 24)
+                .padding(.leading, 4)
             if nearbyState == .locating {
                 ProgressView().frame(width: 44, height: 44)
             } else {
-                XIconButton("location", label: chinese ? zh("重新定位") : "Locate again") {
+                Button {
                     Task { await loadNearby() }
+                } label: {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(XPress())
+                .accessibilityLabel(chinese ? zh("重新定位") : "Locate again")
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.trailing, 4)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
     }
 
-    private var nearbyFilters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                XChip(chinese ? zh("全部") : "All", selected: nearbyFilter == nil) { selectFilter(nil) }
-                ForEach(nearbyCategories, id: \.self) { category in
-                    XChip(
-                        CatalogCategory.title(category, chinese: chinese),
-                        symbol: CatalogCategory.symbol(category),
-                        selected: nearbyFilter == category
-                    ) { selectFilter(category) }
-                }
-            }
-            .padding(.horizontal, 16)
+    /// Plain text tabs; the selected one sits in a light blue capsule.
+    private func filterTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(selected ? Theme.brandText : Theme.textPrimary)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(height: 38)
+                .background(selected ? Theme.brandSubtle : .clear, in: Capsule())
+                .contentShape(Capsule())
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .buttonStyle(XPress())
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func selectFilter(_ value: String?) {
         UISelectionFeedbackGenerator().selectionChanged()
         withAnimation(.smooth(duration: 0.25)) { nearbyFilter = value }
-    }
-
-    private var nearbySubtitle: String {
-        switch nearbyState {
-        case .idle, .locating: chinese ? zh("正在尋找你的位置…") : "Finding where you are…"
-        case .located: chinese ? zh("由近至遠") : "Closest first"
-        case .fallback: chinese ? zh("未能定位，暫時以中環為起點") : "Location is off, so this starts from Central"
-        }
     }
 
     private func placeName(_ item: NearbyPlace) -> String {
@@ -498,123 +548,85 @@ struct FeedScreen: View {
         return result
     }
 
-    private func detailRow(_ item: NearbyPlace) -> some View {
-        HStack(spacing: 10) {
-            ForEach(details(item), id: \.self) { detail in
-                Label(detail.text, systemImage: detail.symbol)
+    private func tileRatio(_ item: NearbyPlace) -> CGFloat {
+        let choices: [CGFloat] = [0.75, 1, 0.82, 1.15]
+        let seed = item.id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+        return choices[seed % choices.count]
+    }
+
+    /// Two columns like For you. Each place goes into the shorter column so the columns stay even.
+    private func nearbyColumns(_ places: [NearbyPlace]) -> ([NearbyPlace], [NearbyPlace]) {
+        var left: [NearbyPlace] = [], right: [NearbyPlace] = []
+        var leftHeight: CGFloat = 0, rightHeight: CGFloat = 0
+        for item in places {
+            let height = 1 / tileRatio(item) + 0.4
+            if leftHeight <= rightHeight {
+                left.append(item)
+                leftHeight += height
+            } else {
+                right.append(item)
+                rightHeight += height
             }
         }
-        .labelStyle(CompactLabel())
-        .lineLimit(1)
+        return (left, right)
     }
 
-    private func photoFrame(radius: CGFloat) -> some Shape {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
+    private func nearbyGrid(placeholders: Bool, places: [NearbyPlace]) -> some View {
+        let (left, right) = nearbyColumns(places)
+        return HStack(alignment: .top, spacing: 8) {
+            LazyVStack(spacing: 14) {
+                if placeholders {
+                    ForEach(0..<3, id: \.self) { index in NoteTileSkeleton(tall: index.isMultiple(of: 2)) }
+                } else {
+                    ForEach(left) { nearbyTile($0) }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .clipped()
+            LazyVStack(spacing: 14) {
+                if placeholders {
+                    ForEach(0..<3, id: \.self) { index in NoteTileSkeleton(tall: !index.isMultiple(of: 2)) }
+                } else {
+                    ForEach(right) { nearbyTile($0) }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .clipped()
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 4)
     }
 
-    private func nearbyHero(_ item: NearbyPlace) -> some View {
+    private func nearbyTile(_ item: NearbyPlace) -> some View {
         Button { showOnMap(item) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
-                           known: item.place.photo, large: true)
-                    .frame(height: 280)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(photoFrame(radius: 16))
-                Text(chinese ? zh("離你最近") : "Closest to you")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.brandText)
+            VStack(alignment: .leading, spacing: 8) {
+                Color.clear
+                    .aspectRatio(tileRatio(item), contentMode: .fit)
+                    .overlay {
+                        PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
+                                   known: item.place.photo)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Text(placeName(item))
-                    .font(.title3.weight(.heavy))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                nearbyMeta(item)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                Text([walkText(item), RouteText.distance(Int(item.meters), chinese: chinese)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(XPress())
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
-    }
-
-    /// A timeline row: thumbnail, name, then category and walking distance. Same idea as a post in X.
-    private func nearbyRow(_ item: NearbyPlace) -> some View {
-        Button { showOnMap(item) } label: {
-            HStack(alignment: .top, spacing: 12) {
-                PlacePhoto(key: item.place.id, name: item.place.nameEn, latitude: item.place.latitude, longitude: item.place.longitude,
-                           known: item.place.photo)
-                    .frame(width: 108, height: 108)
-                    .clipShape(photoFrame(radius: 14))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(placeName(item))
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                    nearbyMeta(item)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(XPress())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(chinese ? zh("在地圖上顯示詳情") : "Shows details on the map")
-    }
-
-    private func nearbyMeta(_ item: NearbyPlace) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            nearbyTag(item)
-            detailRow(item)
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-        }
-    }
-
-    /// A small grey pill, the same idea as a topic chip on X.
-    private func nearbyTag(_ item: NearbyPlace) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: CatalogCategory.symbol(item.place.category))
-            Text(CatalogCategory.title(item.place.category, chinese: chinese))
-        }
-        .font(.caption.weight(.bold))
-        .foregroundStyle(Theme.textPrimary)
-        .lineLimit(1)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Theme.fill, in: Capsule())
-    }
-
-    private var nearbySkeleton: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                Skeleton(cornerRadius: 16).frame(height: 280)
-                SkeletonLine(width: 90, height: 10)
-                SkeletonLine(width: 200, height: 18)
-                SkeletonLine(width: 160, height: 12)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            Hairline()
-            ForEach(0..<5, id: \.self) { _ in
-                HStack(alignment: .top, spacing: 12) {
-                    Skeleton(cornerRadius: 14).frame(width: 108, height: 108)
-                    VStack(alignment: .leading, spacing: 8) {
-                        SkeletonLine(height: 14)
-                        SkeletonLine(width: 80, height: 10)
-                        SkeletonLine(width: 120, height: 10)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                Hairline()
-            }
-        }
     }
 
     private func showOnMap(_ item: NearbyPlace) {
@@ -719,4 +731,15 @@ private final class BounceLockView: UIView {
             view = current.superview
         }
     }
+}
+
+/// What the home feeds were showing. The home page is rebuilt each time its tab comes back.
+@MainActor @Observable
+final class HomeFeedMemory {
+    var feedTab = 0
+    var feedPage: Int? = 0
+    var nearby: [FeedScreen.NearbyPlace] = []
+    var nearbyState = FeedScreen.NearbyState.idle
+    var nearbyFilter: String?
+    var nearbyOffset: CGFloat = 0
 }

@@ -84,13 +84,7 @@ struct FeedScreen: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         if abs(headerRowHeight - height) > 0.5 { headerRowHeight = height }
                     }
-            }
-        }
-        .overlay(alignment: .top) {
-            VStack(spacing: 0) {
-                Color.clear
-                    .frame(height: headerRowHeight * (1 - chrome.progress))
-                    .allowsHitTesting(false)
+            } pinned: {
                 XTopTabs(
                     items: chinese ? [zh("為你推薦"), zh("附近")] : ["For you", "Nearby"],
                     selection: $memory.feedTab

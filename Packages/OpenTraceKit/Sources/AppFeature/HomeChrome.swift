@@ -114,18 +114,24 @@ struct TabBarClearance: ViewModifier {
     }
 }
 
-/// The home header slides up out of its own frame. Its frame never changes, so the feed keeps its layout.
-struct HomeTopBar<Content: View>: View {
+/// The home header slides up out of its own frame, and the pinned row under it rides along.
+/// Both move as one view with one offset, so no gap can open between them. The frame never
+/// changes, so the feed keeps its layout.
+struct HomeTopBar<Header: View, Pinned: View>: View {
     let chrome: HomeChrome
     var height: CGFloat
-    @ViewBuilder var content: Content
+    @ViewBuilder var header: Header
+    @ViewBuilder var pinned: Pinned
 
     var body: some View {
         let progress = chrome.progress
-        content
-            .offset(y: -progress * height)
-            .clipped()
-            .allowsHitTesting(progress < 0.5)
-            .accessibilityHidden(progress >= 1)
+        VStack(spacing: 0) {
+            header
+                .allowsHitTesting(progress < 0.5)
+                .accessibilityHidden(progress >= 1)
+            pinned
+        }
+        .offset(y: -progress * height)
+        .clipped()
     }
 }

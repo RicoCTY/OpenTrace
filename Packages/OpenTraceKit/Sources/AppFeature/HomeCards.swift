@@ -511,7 +511,7 @@ struct NotePostScreen: View {
             Color.clear
                 .aspectRatio(4.0 / 3.0, contentMode: .fit)
                 .overlay {
-                    RouteMapImage(id: plan.id.uuidString, points: points)
+                    RouteMapView(points: points, aspect: 4.0 / 3.0)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -782,7 +782,6 @@ struct NotePostScreen: View {
 
     private var actionBar: some View {
         HStack(spacing: 22) {
-            Spacer(minLength: 0)
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 Task { await content.toggleLike(live.id) }
@@ -825,6 +824,7 @@ struct NotePostScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(chinese ? zh("收藏") : "Save")
+            Spacer(minLength: 0)
         }
         .foregroundStyle(Theme.textPrimary)
         .padding(.horizontal, 16)

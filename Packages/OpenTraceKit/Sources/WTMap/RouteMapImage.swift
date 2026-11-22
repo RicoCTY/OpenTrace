@@ -70,7 +70,7 @@ final class RouteMapImageStore {
     }
 
     /// Walking directions along the streets. A leg that cannot be routed falls back to a straight join.
-    private static func walkingRoute(_ points: [Coordinate]) async -> [CLLocationCoordinate2D] {
+    static func walkingRoute(_ points: [Coordinate]) async -> [CLLocationCoordinate2D] {
         let stops = points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         guard stops.count > 1 else { return stops }
         var path: [CLLocationCoordinate2D] = []
@@ -137,7 +137,7 @@ final class RouteMapImageStore {
         }
     }
 
-    private static func region(fitting points: [Coordinate], aspect: CGFloat) -> MKCoordinateRegion {
+    static func region(fitting points: [Coordinate], aspect: CGFloat) -> MKCoordinateRegion {
         let lats = points.map(\.latitude)
         let lons = points.map(\.longitude)
         let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lons.min()! + lons.max()!) / 2)

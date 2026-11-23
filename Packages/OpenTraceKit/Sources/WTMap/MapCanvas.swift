@@ -624,7 +624,7 @@ final class FogOverlay: NSObject, MKOverlay {
     var boundingMapRect: MKMapRect { MKMapRect.world }
 }
 
-/// A light haze over the unexplored city, walked cells in clear blue, and district outlines tinted by progress.
+/// A light haze over the unexplored city, walked cells in clear blue, and walked districts tinted by progress.
 /// The map stays light: the haze is white, never a dark wash.
 final class FogOverlayRenderer: MKOverlayRenderer {
     private static let brand = UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 1)
@@ -642,25 +642,18 @@ final class FogOverlayRenderer: MKOverlayRenderer {
         for cell in visibleCells { context.fill(rect(for: cell)) }
         context.setBlendMode(.normal)
 
-        let line = 1.6 / zoomScale
         for district in snapshot.districts where district.bounds.intersects(mapRect) {
             let path = CGMutablePath()
             for ring in district.rings where ring.count > 2 {
                 path.addLines(between: ring.map { point(for: $0) })
                 path.closeSubpath()
             }
-            if district.fraction > 0 {
-                // Even a little walking shows; a fully walked district is a clear blue.
-                let alpha = (0.08 + 0.22 * min(1, district.fraction * 4)) * strength
-                context.addPath(path)
-                context.setFillColor(Self.brand.withAlphaComponent(alpha).cgColor)
-                context.fillPath()
-            }
+            guard district.fraction > 0 else { continue }
+            // Even a little walking shows; a fully walked district is a clear blue.
+            let alpha = (0.08 + 0.22 * min(1, district.fraction * 4)) * strength
             context.addPath(path)
-            context.setStrokeColor((district.fraction > 0 ? Self.brand : UIColor(white: 0.45, alpha: 1)).withAlphaComponent(0.7 * strength).cgColor)
-            context.setLineWidth(district.fraction > 0 ? line * 1.4 : line)
-            context.setLineJoin(.round)
-            context.strokePath()
+            context.setFillColor(Self.brand.withAlphaComponent(alpha).cgColor)
+            context.fillPath()
         }
 
         context.setFillColor(Self.brand.withAlphaComponent(0.42 * strength).cgColor)

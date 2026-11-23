@@ -116,6 +116,16 @@ public final class AppDatabase: Sendable {
                 );
                 """)
         }
+        migrator.registerMigration("area-photos-v1") { db in
+            try db.create(table: "area_photos") { t in
+                t.column("area_id", .text).primaryKey()
+                t.column("small_url", .text).notNull()
+                t.column("large_url", .text).notNull()
+                t.column("author", .text)
+                t.column("license", .text)
+                t.column("page_url", .text)
+            }
+        }
         return migrator
     }
 
@@ -169,6 +179,26 @@ public final class AppDatabase: Sendable {
                 JOIN visited_cells vc ON vc.cell = ac.cell
                 WHERE ac.area_id = ?
                 """, arguments: [areaID]) ?? 0
+        }
+    }
+
+    /// The fixed photo for each district, chosen once in the data pipeline so it never changes between launches.
+    public func areaPhotos() throws -> [String: PhotoRef] {
+        try db.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT * FROM area_photos")
+            var photos: [String: PhotoRef] = [:]
+            for row in rows {
+                guard let small = URL(string: row["small_url"]), let large = URL(string: row["large_url"]) else { continue }
+                let page: String? = row["page_url"]
+                photos[row["area_id"]] = PhotoRef(
+                    small: small,
+                    large: large,
+                    author: row["author"] ?? "",
+                    license: row["license"] ?? "",
+                    page: page.flatMap(URL.init(string:))
+                )
+            }
+            return photos
         }
     }
 
@@ -293,12 +323,21 @@ public final class AppDatabase: Sendable {
         guard bundledVersion != version else { return }
         let areas = try bundle.read { db in try Row.fetchAll(db, sql: "SELECT * FROM areas") }
         let amenities = try bundle.read { db in try Row.fetchAll(db, sql: "SELECT * FROM amenities") }
+        let photos = try bundle.read { db in
+            try db.tableExists("area_photos") ? Row.fetchAll(db, sql: "SELECT * FROM area_photos") : []
+        }
         try db.write { db in
             for row in areas {
                 try db.execute(sql: """
                     INSERT OR REPLACE INTO areas (id, kind, parent_id, code, name_en, name_zh, geom_json, cell_count, version)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, arguments: [row["id"], row["kind"], row["parent_id"], row["code"], row["name_en"], row["name_zh"], row["geom_json"], row["cell_count"], row["version"]])
+            }
+            for row in photos {
+                try db.execute(sql: """
+                    INSERT OR REPLACE INTO area_photos (area_id, small_url, large_url, author, license, page_url)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, arguments: [row["area_id"], row["small_url"], row["large_url"], row["author"], row["license"], row["page_url"]])
             }
             for row in amenities {
                 try db.execute(sql: """

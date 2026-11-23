@@ -22,7 +22,7 @@ from data_pipeline.paths import DATA_DIR, OFFLINE_SQLITE  # noqa: E402
 
 AREA_CELL_SOFT_CAP = 8000
 TOTAL_CELL_PREF = 80_000
-BUNDLE_VERSION = "1"
+BUNDLE_VERSION = "2"
 
 
 SCHEMA = """
@@ -40,6 +40,14 @@ CREATE TABLE areas(
   geom_json TEXT,
   cell_count INT,
   version INT
+);
+CREATE TABLE area_photos(
+  area_id TEXT PRIMARY KEY,
+  small_url TEXT NOT NULL,
+  large_url TEXT NOT NULL,
+  author TEXT,
+  license TEXT,
+  page_url TEXT
 );
 CREATE TABLE area_cells(
   area_id TEXT,
@@ -181,6 +189,24 @@ def build_areas(conn: sqlite3.Connection) -> tuple[int, bool]:
     conn.executemany("INSERT INTO area_cells(area_id, cell) VALUES (?,?)", cell_rows)
     print(f"Areas: {len(area_rows)}; stored cells: {len(cell_rows)}; sampled={sampled}")
     return len(cell_rows), sampled
+
+
+def build_area_photos(conn: sqlite3.Connection) -> int:
+    """One fixed photo per district from data/areas/district_photos.json (hand-edited; Wikimedia Commons, free licences)."""
+    path = DATA_DIR / "areas" / "district_photos.json"
+    if not path.exists():
+        print("WARN: district_photos.json missing; area_photos table empty")
+        return 0
+    photos = json.loads(path.read_text(encoding="utf-8"))
+    conn.executemany(
+        "INSERT OR REPLACE INTO area_photos(area_id, small_url, large_url, author, license, page_url) VALUES (?,?,?,?,?,?)",
+        [
+            (area_id, p["small"], p["large"], p.get("author", ""), p.get("license", ""), p.get("page", ""))
+            for area_id, p in sorted(photos.items())
+        ],
+    )
+    print(f"Area photos: {len(photos)}")
+    return len(photos)
 
 
 def build_amenities(conn: sqlite3.Connection) -> int:
@@ -326,12 +352,14 @@ def main() -> None:
         conn.executescript(SCHEMA)
         print("Computing area cells...")
         cell_n, sampled = build_areas(conn)
+        build_area_photos(conn)
         build_amenities(conn)
         build_mtr(conn)
         build_pois(conn)
 
         attribution = (
             "District boundaries: Home Affairs Department, HKSAR. "
+            "District photos: Wikimedia Commons contributors (credited per photo). "
             "Amenities: Food and Environmental Hygiene Department / DATA.GOV.HK; "
             "curated mall hours (editorial). "
             "MTR stations: curated seed for OpenTrace. "

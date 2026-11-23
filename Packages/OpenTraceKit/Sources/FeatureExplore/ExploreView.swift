@@ -128,7 +128,6 @@ public struct ExploreView: View {
     @State private var sheetDrag: CGFloat = 0
     @State private var sheetDragActive = false
     @State private var districtMarks: [DistrictMark] = FootprintStory.load(chinese: Locale.current.language.languageCode == .chinese).marks
-    @State private var shareImage: UIImage?
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -337,9 +336,6 @@ public struct ExploreView: View {
         }
         .task(priority: .utility) { await TravelPlanner.warmUp() }
         .task(id: place?.id) { await keepLiveTimesFresh() }
-        .sheet(isPresented: sharePresented) {
-            ActivityShare(items: shareItems)
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             keyboardUp = frame.minY < UIScreen.main.bounds.height - 1
@@ -551,7 +547,7 @@ public struct ExploreView: View {
                 }
                 Group {
                     if footprint {
-                        FootprintBoard(marks: districtMarks, fraction: shownFraction, chinese: asksInChinese, onShare: shareFootprint, onSelectDistrict: showDistrict)
+                        FootprintBoard(marks: districtMarks, fraction: shownFraction, chinese: asksInChinese, onSelectDistrict: showDistrict)
                     } else if let place {
                         placeDetail(place)
                     } else if showingAll {
@@ -1152,26 +1148,6 @@ public struct ExploreView: View {
         return [street, mark.subLocality ?? mark.locality ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    private var sharePresented: Binding<Bool> {
-        Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } })
-    }
-
-    private var shareItems: [Any] {
-        guard let shareImage else { return [] }
-        let percent = FootprintStory.percent(shownFraction)
-        let line = asksInChinese ? zh("我探索了香港的 \(percent)%") : "I've explored \(percent)% of Hong Kong"
-        return [shareImage, line]
-    }
-
-    private func shareFootprint() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        dismissKeyboard()
-        let poster = FootprintPoster(marks: districtMarks, fraction: shownFraction, chinese: asksInChinese)
-        let renderer = ImageRenderer(content: poster)
-        renderer.scale = 3
-        guard let image = renderer.uiImage else { return }
-        shareImage = image
-    }
 
     private func placeRow(_ pin: WTMap.MapPin) -> some View {
         Button {

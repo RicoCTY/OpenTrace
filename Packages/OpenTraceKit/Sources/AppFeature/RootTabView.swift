@@ -16,6 +16,7 @@ public struct RootTabView: View {
     @State private var paths: [AppTab: [AppRoute]] = [:]
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
+    @State private var planSession = PlanSession()
     @State private var session = SessionStore(client: AppServices.shared.client)
     @State private var content = ContentStore(services: .shared)
     @State private var conversations: [ChatRecord] = ChatLibrary.load()
@@ -261,18 +262,13 @@ public struct RootTabView: View {
                     loadToken: chatLoad,
                     seed: chatSeed,
                     prompt: prompt,
-                    savedPlaces: savedPlaceNames,
                     onOpenPlan: openPlan,
                     onConversationChange: upsertConversation,
                     onOpenMenu: openYou,
                     onShowHistory: { push(.chatHistory) },
                     onNewChat: newPlan,
                     onPromptConsumed: { prompt = nil },
-                    savedRoutes: savedRoutes,
-                    onUploadRoute: uploadRoute,
-                    onRemoveRouteFromCommunity: { removeFromCommunity($0.plan) },
-                    onDeleteRoute: deleteRoute,
-                    onExploreRoutes: { switchTo(.home) }
+                    session: planSession
                 )
                 .geometryGroup()
             }
@@ -386,7 +382,6 @@ public struct RootTabView: View {
         case .chatHistory:
             ChatHistoryScreen(
                 conversations: conversations,
-                activeID: chatSeed.id,
                 onOpen: openConversation,
                 onPin: pinConversation,
                 onDelete: deleteConversation,
@@ -550,11 +545,6 @@ public struct RootTabView: View {
         guard chatSeed.id == record.id else { return }
         chatSeed = ChatSeed(id: UUID(), messages: [])
         chatLoad += 1
-    }
-
-    private var savedPlaceNames: [String] {
-        var seen = Set<String>()
-        return savedLinks.map(\.placeName).filter { seen.insert($0).inserted }
     }
 
     // MARK: Routes

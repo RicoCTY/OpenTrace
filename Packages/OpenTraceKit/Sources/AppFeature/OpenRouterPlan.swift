@@ -1,6 +1,8 @@
+import CoreLocation
 import Foundation
 import Synchronization
 import WTCore
+import WTTransit
 
 /// The place catalog from the database. `ContentStore` fills it from the local cache at launch
 /// and refreshes it from Supabase; any thread may read it.
@@ -38,23 +40,42 @@ struct DeepSeekPlanner: Sendable {
             let content = try await complete(
                 apiKey: key,
                 model: chosenModel,
-                system: Self.systemPrompt(catalog: catalog, chinese: chinese),
-                history: history
+                system: Self.chatPrompt(catalog: catalog, chinese: chinese),
+                history: history,
+                temperature: 0.7
             )
-            switch ItineraryParser.parse(content, catalog: catalog) {
-            case .plan(let plan):
-                let summary = plan.summary.isEmpty ? Self.madePlan(chinese) : plan.summary
-                return PlannerReply(text: summary, plan: plan)
-            case .noMatch:
-                return PlannerReply(text: Self.noMatch(chinese), plan: nil)
-            case .unreadable:
-                return PlannerReply(text: Self.failed(chinese), plan: nil)
-            }
+            try Task.checkCancellation()
+            return Self.chatReply(content, catalog: catalog, chinese: chinese)
+        } catch _ where Task.isCancelled {
+            return PlannerReply(text: "", plan: nil)
         } catch PlannerError.rejectedKey {
             return PlannerReply(text: Self.rejectedKey(chinese), plan: nil)
         } catch {
             return PlannerReply(text: Self.failed(chinese), plan: nil)
         }
+    }
+
+    /// Reads `{"reply": ..., "plan": ...}`. A route the catalog can't place is dropped and the words are kept.
+    private static func chatReply(_ content: String, catalog: [CatalogPlace], chinese: Bool) -> PlannerReply {
+        let json = ItineraryParser.strippedJSON(content)
+        guard let data = json.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            let plain = content.trimmingCharacters(in: .whitespacesAndNewlines)
+            return PlannerReply(text: plain.isEmpty || plain.hasPrefix("{") ? failed(chinese) : plain, plan: nil)
+        }
+        let words = (object["reply"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var plan: Itinerary?
+        if let draft = object["plan"] as? [String: Any],
+           let planData = try? JSONSerialization.data(withJSONObject: draft),
+           let planJSON = String(data: planData, encoding: .utf8),
+           case .plan(let parsed) = ItineraryParser.parse(planJSON, catalog: catalog) {
+            plan = parsed
+        } else if object["reply"] == nil, case .plan(let parsed) = ItineraryParser.parse(json, catalog: catalog) {
+            plan = parsed
+        }
+        if !words.isEmpty { return PlannerReply(text: words, plan: plan) }
+        if let plan { return PlannerReply(text: plan.summary.isEmpty ? madePlan(chinese) : plan.summary, plan: plan) }
+        return PlannerReply(text: object["plan"] is [String: Any] ? noMatch(chinese) : failed(chinese), plan: nil)
     }
 
     /// Three different routes from one trip brief. Fewer than three can come back if some cannot be read.
@@ -64,22 +85,47 @@ struct DeepSeekPlanner: Sendable {
         let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
         let ask = brief.trimmingCharacters(in: .whitespacesAndNewlines)
         let user = ask.isEmpty
-            ? (chinese ? zh("請給我三條不同的香港步行路線。") : "Give me three different Hong Kong walks.")
+            ? (chinese ? zh("請給我一條香港路線。") : "Give me a Hong Kong route.")
             : ask
-        do {
-            let content = try await complete(
-                apiKey: key,
-                model: chosenModel,
-                system: Self.manyPrompt(catalog: catalog, chinese: chinese),
-                history: [("user", user)],
-                temperature: 0.8,
-                maxTokens: 8192
-            )
-            return Array(ItineraryParser.parseMany(content, catalog: catalog).prefix(3))
-        } catch {
-            return []
+        let system = Self.systemPrompt(catalog: catalog, chinese: chinese)
+        // One request per angle, in parallel, so a single bad reply still leaves the others.
+        let drafted = await withTaskGroup(of: (Int, Itinerary?).self) { group in
+            for (index, angle) in Self.angles.enumerated() {
+                group.addTask {
+                    let content = try? await complete(
+                        apiKey: key,
+                        model: chosenModel,
+                        system: system,
+                        history: [("user", user + "\n\n" + angle)],
+                        temperature: 0.8
+                    )
+                    guard let content, case .plan(let plan) = ItineraryParser.parse(content, catalog: catalog) else {
+                        return (index, nil)
+                    }
+                    return (index, plan)
+                }
+            }
+            var found: [(Int, Itinerary)] = []
+            for await (index, plan) in group {
+                if let plan { found.append((index, plan)) }
+            }
+            return found.sorted { $0.0 < $1.0 }.map(\.1)
         }
+        var kept: [Itinerary] = []
+        for plan in drafted {
+            let stops = Set(plan.stops.map(\.id))
+            let repeats = kept.contains { Set($0.stops.map(\.id)) == stops || $0.title == plan.title }
+            if !repeats { kept.append(plan) }
+        }
+        return kept
     }
+
+    /// Each of the three routes leans a different way while still following the brief.
+    private static let angles = [
+        "Version 1 of 3: the classic route that fits the trip brief best.",
+        "Version 2 of 3: lean on local food, with good places to eat or snack between the sights. Use different stops from the obvious classic route.",
+        "Version 3 of 3: a calmer route with hidden gems and fewer crowds. Use different stops from the obvious classic route.",
+    ]
 
     private func complete(
         apiKey: String,
@@ -145,40 +191,99 @@ struct DeepSeekPlanner: Sendable {
         return content
     }
 
+    /// One line per place. The nearest station and the coordinates let the model keep a route in one area.
+    private static func catalogLines(_ catalog: [CatalogPlace]) -> String {
+        catalog.map { place in
+            let near = MTRRouter.nearestStation(to: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
+            let station = near.walkMinutes <= 25 ? "\(near.station.nameEn) MTR \(near.walkMinutes) min" : "no MTR nearby"
+            let position = String(format: "%.3f,%.3f", place.latitude, place.longitude)
+            return "\(place.id) | \(place.nameEn) | \(place.nameZh) | \(place.category) | \(station) | \(position)"
+        }
+        .joined(separator: "\n")
+    }
+
     private static func systemPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
-        let lines = catalog.map { "\($0.id) | \($0.nameEn) | \($0.nameZh) | \($0.category)" }.joined(separator: "\n")
         let language = chinese
             ? "Write title, summary, why, tip, instruction, and safety_notes in \(ChineseScript.aiLanguage)."
             : "Write title, summary, why, tip, instruction, and safety_notes in English."
         return """
-        You are OpenTrace's Hong Kong itinerary planner.
+        You are OpenTrace's Hong Kong itinerary planner. Plan a day a local friend would actually recommend.
         Reply with one json object and no markdown.
-        Choose 3 to 6 stops. Use only catalog ids. Never invent an id.
-        Order stops so the geography is sensible.
-        Keep each hop between consecutive stops within 5 km so it can be walked, and set mode to walk.
-        If the user asks for places farther apart, still order them sensibly; the app adds MTR and bus directions for hops over 5 km.
-        legs[i] is the hop from stops[i] to stops[i+1], so legs has one fewer item than stops.
-        Respect the time, group, interests, and weather the user mentions.
-        A message may carry a trip brief headed "Trip brief" or "行程設定". Its lines are the user's own choices: keep stops in the chosen area, fit the number of stops and dwell_min to the chosen length and time of day, and follow the group, purpose, pace, comfort, indoor or outdoor, and transport choices.
-        "Don't eat" is mandatory: never pick a food stop known for food the user avoids, and add a tip at any food stop saying what to skip or ask for.
-        Budget is per person, in Hong Kong dollars. The catalog has no prices, so treat it as a bias. Free favours views, parks, temples, promenades and free museums. Under HK$200 favours markets, street food and cheap snacks, and skips paid attractions such as Ocean Park, Disneyland and Ngong Ping 360. HK$200–500 can include a casual meal and small paid stops. HK$500–1,000 can include a sit-down meal or one paid attraction. HK$1,000 or more can include the pricier attractions. When a budget is set, say in the summary that costs are a rough guess.
+        \(routeRules)
         \(language)
         EXAMPLE JSON OUTPUT:
         {"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]}
         mode is walk, mtr, or bus.
         Catalog:
-        \(lines)
+        \(catalogLines(catalog))
         """
     }
 
-    private static func manyPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
-        let single = systemPrompt(catalog: catalog, chinese: chinese)
+    /// Chat mode: a conversation that helps the user decide. A route is attached only when they want one.
+    private static func chatPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
+        let language = chinese
+            ? "Write reply and every plan text in \(ChineseScript.aiLanguage)."
+            : "Write reply and every plan text in English."
         return """
-        Reply with {"plans":[ plan, plan, plan ]} only. Do not reply with a single plan object.
-        \(single)
-        The three plans must use different stops and different titles. Each still obeys the trip brief.
+        You are OpenTrace's Hong Kong trip companion, chatting with the user like a local friend who knows the city well.
+        Help them work out what to do: answer questions, suggest places and ideas, compare options, and plan together.
+
+        How to talk:
+        - Keep replies short and easy to read on a phone: one to three short paragraphs, or a short list.
+        - You may use **bold** and "- " bullet lists in reply. No headings, tables or links.
+        - When you name a specific place, use one from the catalog and call it by its catalog name.
+        - If the request is vague, suggest two or three directions and ask one short question, such as which area, how long, or who is coming.
+        - Remember what they said earlier in the chat and build on it. When they change their mind, follow the change.
+        - Stay on Hong Kong trips, food, places and getting around. Politely steer anything else back.
+
+        When to attach a route:
+        - Attach "plan" only when the user asks for a route, itinerary or plan, or agrees to one you offered, and you know at least the area or what they enjoy.
+        - When they ask to change a route from earlier in the chat, attach the whole updated route.
+        - Otherwise set "plan" to null. Never attach a route just because a place was mentioned.
+        - When you attach a route, reply in one or two sentences about why it suits them; the route card shows the stops.
+
+        Reply with one json object and no markdown around it: {"reply": "...", "plan": null or a route object}.
+
+        Route object rules:
+        \(routeRules)
+        \(language)
+        EXAMPLE JSON OUTPUT WITHOUT A ROUTE:
+        {"reply":"Sai Kung is lovely on a clear day. Do you want seafood by the pier, or a short hike first?","plan":null}
+        EXAMPLE JSON OUTPUT WITH A ROUTE:
+        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]}}
+        mode is walk, mtr, or bus.
+        Catalog:
+        \(catalogLines(catalog))
         """
     }
+
+    private static let routeRules = """
+        Choose 3 to 6 stops. Use only catalog ids. Never invent an id.
+        Each catalog line is: id | English name | Chinese name | category | nearest MTR station and walk time | latitude,longitude.
+
+        Geography:
+        - Keep the route compact. Put every stop in one neighbourhood, or in two neighbourhoods joined by one MTR or bus ride. Never zig-zag across Hong Kong.
+        - Order stops so the route moves in one direction and never doubles back.
+        - Start and end near an MTR station, so the trip is easy to reach and easy to leave.
+        - A hop under about 1.2 km (15 minutes) is a walk. A longer hop is mtr when both stops have a station nearby, otherwise bus.
+        - For an mtr leg, name the line and the stations in instruction, e.g. "Tsuen Wan line from Central to Mong Kok". For a bus leg, say where to board and alight.
+        - Follow the transport choice. "Walk only" means every hop is a short walk in one neighbourhood. If they get carsick, never use bus. If only MTR is chosen, use mtr for long hops.
+        - legs[i] is the hop from stops[i] to stops[i+1], so legs has one fewer item than stops.
+
+        Making sense:
+        - Fit the time of day. Markets, temples and parks suit mornings; museums and malls close around 6 to 8 pm; viewpoints suit sunset; night markets, harbour lights and bars suit evenings. Never put a hike or a beach at night.
+        - Fit the length. Count dwell_min plus leg minutes: 1 hour is 2 to 3 stops, 2 hours is 3 to 4, half a day is 4 to 5, a full day is 5 to 6 with a proper meal.
+        - If the trip covers lunch or dinner time, include a food stop at that time.
+        - Fit the people. Kids want hands-on places and short walks; parents and seniors want flat paths, seats and toilets; couples want views and a nice meal; friends want food and lively streets; colleagues want an easy walk and a meal together.
+        - Mix the kinds of stop. Don't put two of the same category back to back unless the purpose asks for it, like a food crawl.
+        - In each why, say what to do there in one plain sentence. In each tip, give one practical detail such as the best time, what to order, or which exit to take.
+        - Respect the time, group, interests, and weather the user mentions.
+
+        A message may carry a trip brief headed "Trip brief" or "行程設定". Its lines are the user's own choices and they all apply: area, length, time, group, purpose, personality, pace, what they enjoy, indoor or outdoor, budget, food, comfort and transport.
+        "Don't eat" is mandatory: never pick a food stop known for food the user avoids, and add a tip at any food stop saying what to skip or ask for.
+        Budget is per person, in Hong Kong dollars. The catalog has no prices, so treat it as a bias. Free favours views, parks, temples, promenades and free museums. Under HK$200 favours markets, street food and cheap snacks, and skips paid attractions such as Ocean Park, Disneyland and Ngong Ping 360. HK$200–500 can include a casual meal and small paid stops. HK$500–1,000 can include a sit-down meal or one paid attraction. HK$1,000 or more can include the pricier attractions. When a budget is set, say in the summary that costs are a rough guess.
+        In the summary, say in one or two sentences why this route suits them and how they get around, e.g. walk then one MTR ride.
+        """
 
     private static func missingKey(_ chinese: Bool) -> String {
         chinese

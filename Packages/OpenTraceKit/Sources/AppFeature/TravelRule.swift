@@ -3,10 +3,33 @@ import Foundation
 import WTCore
 import WTTransit
 
-/// OpenTrace plans walks. A hop up to 5 km stays a walk; a longer one gets real MTR and KMB
-/// suggestions instead of a walk nobody would take.
+/// A short hop stays a walk; a longer one gets real MTR and KMB suggestions instead of a walk
+/// nobody would take. "Walk only" trips stretch the walking limit to 5 km.
 enum TravelRule {
     static let walkLimitMeters: Double = 5_000
+
+    /// What the trip brief allows for getting around.
+    struct Modes: Equatable {
+        var walkOnly = false
+        var bus = true
+        var mtr = true
+
+        init(walkOnly: Bool = false, bus: Bool = true, mtr: Bool = true) {
+            self.walkOnly = walkOnly
+            self.bus = bus
+            self.mtr = mtr
+        }
+
+        init(brief: PlanBrief) {
+            walkOnly = brief.isSelected(.transport, "walk")
+            let picksBus = brief.isSelected(.transport, "bus")
+            let picksMTR = brief.isSelected(.transport, "mtr")
+            bus = !brief.isSelected(.motion, "car") && (picksBus || !picksMTR)
+            mtr = picksMTR || !picksBus
+        }
+
+        var walkLimitMeters: Double { walkOnly ? TravelRule.walkLimitMeters : 1_500 }
+    }
 
     struct Result {
         var plan: Itinerary
@@ -14,9 +37,10 @@ enum TravelRule {
         var note: String
     }
 
-    static func apply(to plan: Itinerary, from origin: CLLocationCoordinate2D?, chinese: Bool) async -> Result {
+    static func apply(to plan: Itinerary, from origin: CLLocationCoordinate2D?, chinese: Bool, modes: Modes = Modes()) async -> Result {
         var plan = plan
         var sentences: [String] = []
+        let walkLimitMeters = modes.walkLimitMeters
         var busReady = false
 
         func ensureBuses() async {
@@ -39,8 +63,14 @@ enum TravelRule {
                 legs.append(walkLeg(from: from, to: to, meters: meters, instruction: existing?.mode == "walk" ? existing?.instruction ?? "" : ""))
                 continue
             }
-            await ensureBuses()
-            let options = await transitOptions(from: from.coordinate, to: to.coordinate, fromName: name(from, chinese), toName: name(to, chinese), chinese: chinese)
+            if modes.bus { await ensureBuses() }
+            let options = await transitOptions(from: from.coordinate, to: to.coordinate, modes: modes, chinese: chinese)
+            // A ride that is no quicker than a short walk isn't worth taking.
+            let walk = walkLeg(from: from, to: to, meters: meters, instruction: "")
+            if meters <= 3_000, (options.first?.minutes ?? .max) >= walk.minutes {
+                legs.append(walk)
+                continue
+            }
             legs.append(transitLeg(from: from, to: to, meters: meters, options: options, chinese: chinese))
             sentences.append(farSentence(from: name(from, chinese), to: name(to, chinese), meters: meters, options: options, chinese: chinese))
         }
@@ -49,9 +79,9 @@ enum TravelRule {
         if let origin, let first = plan.stops.first {
             let meters = GeoMath.distanceMeters(fromLat: origin.latitude, fromLon: origin.longitude, toLat: first.latitude, toLon: first.longitude)
             if meters > walkLimitMeters {
-                await ensureBuses()
+                if modes.bus { await ensureBuses() }
                 let here = chinese ? zh("你的位置") : "where you are"
-                let options = await transitOptions(from: origin, to: first.coordinate, fromName: here, toName: name(first, chinese), chinese: chinese)
+                let options = await transitOptions(from: origin, to: first.coordinate, modes: modes, chinese: chinese)
                 let line = startSentence(to: name(first, chinese), meters: meters, options: options, chinese: chinese)
                 sentences.insert(line, at: 0)
                 plan.safetyNotes.insert(line, at: 0)
@@ -61,8 +91,8 @@ enum TravelRule {
 
         if sentences.isEmpty {
             sentences.append(chinese
-                ? zh("每個站點之間都在 5 公里內，全程可以步行。")
-                : "Every stop is within 5 km of the next, so you can walk the whole way.")
+                ? zh("每個站點之間都很近，全程可以步行。")
+                : "Every stop is a short walk from the next, so you can walk the whole way.")
         }
         return Result(plan: plan, note: sentences.joined(separator: "\n"))
     }
@@ -100,12 +130,12 @@ enum TravelRule {
 
     // MARK: Options
 
-    private static func transitOptions(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, fromName: String, toName: String, chinese: Bool) async -> [TransitOption] {
+    private static func transitOptions(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, modes: Modes, chinese: Bool) async -> [TransitOption] {
         var options: [TransitOption] = []
-        if let journey = MTRRouter.journey(from: from, to: to), !journey.rides.isEmpty {
+        if modes.mtr, let journey = MTRRouter.journey(from: from, to: to), !journey.rides.isEmpty {
             options.append(mtrOption(journey, chinese: chinese))
         }
-        if let ride = await KMBDirectory.shared.ride(from: from, to: to) {
+        if modes.bus, let ride = await KMBDirectory.shared.ride(from: from, to: to) {
             options.append(busOption(ride, chinese: chinese))
         }
         return options.sorted { $0.minutes < $1.minutes }
@@ -179,9 +209,9 @@ enum TravelRule {
         }
         let alternative = options.dropFirst().first
         if chinese {
-            return zh("\(from)到\(to)約 \(km) 公里，太遠不宜步行：建議\(first.sentence)") + (alternative.map { zh("，或\($0.sentence)") } ?? "") + "。"
+            return zh("\(from)到\(to)約 \(km) 公里，建議\(first.sentence)") + (alternative.map { zh("，或\($0.sentence)") } ?? "") + "。"
         }
-        return "\(from) to \(to) is \(km) km, too far to walk. Take \(first.sentence)" + (alternative.map { ", or \($0.sentence)" } ?? "") + "."
+        return "\(from) to \(to) is \(km) km. Take \(first.sentence)" + (alternative.map { ", or \($0.sentence)" } ?? "") + "."
     }
 
     private static func startSentence(to first: String, meters: Double, options: [TransitOption], chinese: Bool) -> String {

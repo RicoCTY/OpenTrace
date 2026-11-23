@@ -3,85 +3,30 @@ import UIKit
 import WTCore
 import WTDesignSystem
 
-/// The 3D scenes drawn for each kind of company.
-enum GuideArt {
-    static func image(forCompany id: String) -> String? {
-        switch id {
-        case "solo": "GuideSolo"
-        case "partner": "GuideCouple"
-        case "friends": "GuideFriends"
-        case "kids": "GuideKids"
-        case "seniors": "GuideParents"
-        case "colleagues": "GuideColleagues"
-        default: nil
-        }
-    }
-}
-
-/// The guide's bottom card: one question at a time, then the choices as a table and a note.
+/// The guide's bottom card: a few related questions per page, then the choices as a table.
 struct GuideCard: View {
     @Binding var brief: PlanBrief
-    @Binding var note: String
     var chinese: Bool
     var planning: Bool
     var onFinish: () -> Void
     var onClose: () -> Void
 
-    /// `nil` is the review page after the last question.
-    @State private var current: PlanBrief.Group?
-    @State private var history: [PlanBrief.Group?] = []
-    @FocusState private var noteFocused: Bool
+    @State private var step = 0
 
-    init(
-        brief: Binding<PlanBrief>,
-        note: Binding<String>,
-        chinese: Bool,
-        planning: Bool,
-        onFinish: @escaping () -> Void,
-        onClose: @escaping () -> Void
-    ) {
-        _brief = brief
-        _note = note
-        self.chinese = chinese
-        self.planning = planning
-        self.onFinish = onFinish
-        self.onClose = onClose
-        let start: PlanBrief.Group? = brief.wrappedValue.hasPick(in: .company)
-            ? Self.group(after: .company, in: brief.wrappedValue)
-            : .company
-        _current = State(initialValue: start)
-    }
+    private var steps: [PlanBrief.Step] { PlanBrief.steps }
+    private var current: PlanBrief.Step { steps[min(max(step, 0), steps.count - 1)] }
+    private var isReview: Bool { current.groups.isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            if let group = current {
-                let options = brief.options(for: group)
-                ScrollView {
-                    LazyVGrid(
-                        columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
-                        spacing: 8
-                    ) {
-                        ForEach(options) { option in
-                            row(group, option)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                }
-                .scrollIndicators(.hidden)
-                .frame(maxHeight: listHeight(options.count, roomy: group == .company))
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        reviewTable
-                        noteField
-                    }
-                }
-                .scrollIndicators(.hidden)
-                .scrollDismissesKeyboard(.interactively)
-                .frame(maxHeight: 360)
+            ViewThatFits(in: .vertical) {
+                page
+                ScrollView { page }
+                    .scrollIndicators(.hidden)
             }
+            .frame(maxHeight: 460)
+            .id(step)
             footer
         }
         .padding(.horizontal, 20)
@@ -90,33 +35,87 @@ struct GuideCard: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
         .shadow(color: .black.opacity(0.08), radius: 24, y: 8)
         .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
+        .layoutPriority(1)
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if isReview {
+            reviewTable
+        } else {
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(current.groups.filter { brief.shows($0) }) { group in
+                    section(group)
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func section(_ group: PlanBrief.Group) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(group.title(chinese: chinese))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if group.multi {
+                    Text(chinese ? zh("可多選") : "Pick any")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.brandText)
+                }
+            }
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                spacing: 8
+            ) {
+                ForEach(brief.options(for: group)) { option in
+                    row(group, option)
+                }
+            }
+        }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
-                Text(current?.question(chinese: chinese) ?? (chinese ? zh("這是你的行程，還有其他要求嗎？") : "Here's your trip. Anything else?"))
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(current.title(chinese: chinese))
                     .font(.headline.weight(.bold))
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 32, height: 32)
-                        .background(Theme.fill, in: Circle())
-                }
-                .buttonStyle(XPress())
-                .accessibilityLabel(chinese ? zh("關閉") : "Close")
+                Text(current.subtitle(chinese: chinese))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                progress
+                    .padding(.top, 4)
             }
-            if let group = current, group.multi {
-                Text(chinese ? zh("可多選") : "Pick any")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.brandText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.fill, in: Circle())
+            }
+            .buttonStyle(XPress())
+            .accessibilityLabel(chinese ? zh("關閉") : "Close")
+        }
+    }
+
+    private var progress: some View {
+        HStack(spacing: 4) {
+            ForEach(steps) { item in
+                Capsule()
+                    .fill(item.id <= current.id ? Theme.brand : Theme.stroke)
+                    .frame(width: 20, height: 4)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(chinese ? zh("第 \(current.id + 1) 頁，共 \(steps.count) 頁") : "Page \(current.id + 1) of \(steps.count)")
     }
 
     private func row(_ group: PlanBrief.Group, _ option: PlanBrief.Option) -> some View {
@@ -133,10 +132,14 @@ struct GuideCard: View {
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                art(group, option)
+                Image(systemName: option.symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.brandText)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: group == .company ? 64 : 48, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .background(selected ? Theme.brandSubtle : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -149,29 +152,11 @@ struct GuideCard: View {
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 
-    @ViewBuilder
-    private func art(_ group: PlanBrief.Group, _ option: PlanBrief.Option) -> some View {
-        if group == .company, let name = GuideArt.image(forCompany: option.id) {
-            Image(name, bundle: .main)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 52, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityHidden(true)
-        } else {
-            Image(systemName: option.symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Theme.brandText)
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-        }
-    }
-
     private var reviewTable: some View {
         let rows = brief.reviewRows(chinese: chinese)
         return VStack(alignment: .leading, spacing: 0) {
             if rows.isEmpty {
-                Text(chinese ? zh("未有選擇。你可以返回，或在下面寫下要求。") : "Nothing picked yet. Go back, or write what you want below.")
+                Text(chinese ? zh("未有選擇，請返回作答。") : "Nothing picked yet. Go back and pick a few.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -209,28 +194,12 @@ struct GuideCard: View {
         }
     }
 
-    private var noteField: some View {
-        TextField(
-            chinese ? zh("其他要求，例如：想經過 PMQ，傍晚看日落") : "Anything else, e.g. pass by PMQ, end with the sunset",
-            text: $note,
-            axis: .vertical
-        )
-        .font(.body)
-        .lineLimit(2...4)
-        .focused($noteFocused)
-        .padding(14)
-        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
     private var footer: some View {
         HStack {
-            if current == nil {
-                capsuleButton(chinese ? zh("返回") : "Back", filled: false) { back() }
+            if isReview {
+                capsuleButton(chinese ? zh("返回") : "Back", filled: false) { go(to: step - 1) }
                 Spacer()
-                Button {
-                    noteFocused = false
-                    onFinish()
-                } label: {
+                Button(action: onFinish) {
                     HStack(spacing: 6) {
                         if planning {
                             ProgressView().tint(Theme.onBrand)
@@ -248,24 +217,14 @@ struct GuideCard: View {
                 .buttonStyle(XPress())
                 .disabled(planning)
             } else {
-                let canSkip = current?.optional == true
-                if history.isEmpty {
-                    if canSkip {
-                        capsuleButton(chinese ? zh("略過") : "Skip", filled: false) { skip() }
-                    }
-                } else {
-                    HStack(spacing: 8) {
-                        circleButton("chevron.left", label: chinese ? zh("上一題") : "Back", filled: false) { back() }
-                        if canSkip {
-                            capsuleButton(chinese ? zh("略過") : "Skip", filled: false) { skip() }
-                        }
-                    }
+                if step > 0 {
+                    circleButton("chevron.left", label: chinese ? zh("上一頁") : "Back", filled: false) { go(to: step - 1) }
                 }
                 Spacer()
-                let picked = current.map { brief.hasPick(in: $0) } ?? false
-                circleButton("arrow.right", label: chinese ? zh("下一題") : "Next", filled: true) { advance() }
-                    .opacity(picked ? 1 : 0.4)
-                    .disabled(!picked)
+                let ready = brief.answersRequired(in: current)
+                circleButton("arrow.right", label: chinese ? zh("下一頁") : "Next", filled: true) { go(to: step + 1) }
+                    .opacity(ready ? 1 : 0.4)
+                    .disabled(!ready)
             }
         }
     }
@@ -296,43 +255,14 @@ struct GuideCard: View {
         .accessibilityLabel(label)
     }
 
-    /// Short lists stay as tall as their rows. Longer ones scroll instead of filling the screen.
-    private func listHeight(_ count: Int, roomy: Bool) -> CGFloat {
-        let rows = CGFloat((count + 1) / 2)
-        let row: CGFloat = roomy ? 76 : 60
-        return min(rows * row, roomy ? 320 : 240)
-    }
-
-    private func advance() {
+    private func go(to target: Int) {
+        let clamped = min(max(target, 0), steps.count - 1)
+        guard clamped != step else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        history.append(current)
-        withAnimation(.smooth(duration: 0.25)) {
-            current = Self.group(after: current, in: brief)
-        }
-    }
-
-    private func skip() {
-        if let current { brief.clear(current) }
-        advance()
-    }
-
-    private func back() {
-        guard let previous = history.popLast() else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        noteFocused = false
-        withAnimation(.smooth(duration: 0.25)) { current = previous }
+        withAnimation(.smooth(duration: 0.25)) { step = clamped }
     }
 
     private func jump(to group: PlanBrief.Group) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        history.append(current)
-        withAnimation(.smooth(duration: 0.25)) { current = group }
-    }
-
-    private static func group(after group: PlanBrief.Group?, in brief: PlanBrief) -> PlanBrief.Group? {
-        let all = PlanBrief.Group.allCases
-        let start = group.flatMap { all.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
-        guard start < all.count else { return nil }
-        return all[start...].first { brief.shows($0) }
+        go(to: PlanBrief.step(for: group))
     }
 }

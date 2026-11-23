@@ -48,6 +48,12 @@ public enum MTRRouter {
 
     public static func station(_ id: String) -> MTRStation? { stationsByID[id] }
 
+    /// The closest station and roughly how many minutes it is on foot.
+    public static func nearestStation(to coordinate: CLLocationCoordinate2D) -> (station: MTRStation, walkMinutes: Int) {
+        let found = nearest(coordinate)
+        return (found.station, found.minutes)
+    }
+
     /// Whether a train bound for `terminus` on `line` runs from `from` towards `to`.
     public static func heads(line: MTRLine, from: String, to: String, terminus: String) -> Bool {
         guard let order = rideLines.first(where: { $0.0 == line })?.1,

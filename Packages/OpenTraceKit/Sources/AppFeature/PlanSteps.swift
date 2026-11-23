@@ -5,64 +5,90 @@ import WTDesignSystem
 
 enum PlannerMode: CaseIterable, Identifiable {
     case chat
-    case saved
+    case plan
 
     var id: Self { self }
-
-    var symbol: String {
-        switch self {
-        case .chat: "bubble.left"
-        case .saved: "point.topleft.down.to.point.bottomright.curvepath"
-        }
-    }
 
     func title(chinese: Bool) -> String {
         switch self {
         case .chat: chinese ? zh("聊天") : "Chat"
-        case .saved: chinese ? zh("路線") : "Routes"
+        case .plan: chinese ? zh("規劃") : "Plan"
         }
     }
 }
 
-/// The Chat / saved-routes switch in the middle of the AI tab's header.
+/// Chat / Plan switch: a liquid glass capsule with a grey pill under the current mode.
+/// Tap a side, or drag the pill across, to switch.
 struct PlannerModeSwitch: View {
+    static let height: CGFloat = 44
+    private static let inset: CGFloat = 4
+    private static let segment: CGFloat = 68
+
     @Binding var mode: PlannerMode
     var chinese: Bool
-    @Namespace private var thumb
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private let modes = PlannerMode.allCases
+
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(PlannerMode.allCases) { item in
-                let selected = item == mode
-                Button {
-                    guard mode != item else { return }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { mode = item }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: item.symbol).font(.system(size: 13, weight: .bold))
-                        Text(item.title(chinese: chinese)).lineLimit(1)
-                    }
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(selected ? Theme.onBrand : Theme.textSecondary)
-                    .padding(.horizontal, 14)
-                    .frame(height: 32)
-                    .background {
-                        if selected {
-                            Capsule()
-                                .fill(Theme.brand)
-                                .matchedGeometryEffect(id: "thumb", in: thumb)
-                        }
-                    }
-                    .contentShape(Capsule())
+        let index = modes.firstIndex(of: mode) ?? 0
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(Self.pillFill)
+                .frame(width: Self.segment, height: Self.height - Self.inset * 2)
+                .offset(x: Self.inset + Self.segment * CGFloat(index))
+            HStack(spacing: 0) {
+                ForEach(modes) { item in
+                    let selected = item == mode
+                    Text(item.title(chinese: chinese))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: Self.segment, height: Self.height)
+                        .contentShape(Rectangle())
+                        .onTapGesture { choose(item) }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(item.title(chinese: chinese))
+                        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+                        .accessibilityAction { choose(item) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
             }
+            .padding(.horizontal, Self.inset)
         }
-        .padding(3)
-        .background(Theme.fill, in: Capsule())
+        .frame(width: Self.segment * CGFloat(modes.count) + Self.inset * 2, height: Self.height)
+        .contentShape(Capsule())
+        .gesture(
+            DragGesture(minimumDistance: 8)
+                .onChanged { value in
+                    let slot = Int((value.location.x - Self.inset) / Self.segment)
+                    choose(modes[min(modes.count - 1, max(0, slot))])
+                }
+        )
+        .modifier(SwitchGlass())
+    }
+
+    private func choose(_ item: PlannerMode) {
+        guard mode != item else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { mode = item }
+    }
+
+    /// The tab bar's grey pill, so the two switches read alike.
+    private static let pillFill = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0.24, alpha: 0.92)
+            : UIColor(white: 0.925, alpha: 0.92)
+    })
+}
+
+private struct SwitchGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(.regularMaterial, in: Capsule())
+        }
     }
 }
 

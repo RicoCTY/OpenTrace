@@ -130,7 +130,8 @@ public enum ItineraryParser {
         )
     }
 
-    static func strippedJSON(_ raw: String) -> String {
+    /// The outermost `{...}` in a model reply, without a markdown fence around it.
+    public static func strippedJSON(_ raw: String) -> String {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("```") {
             if let newline = text.firstIndex(of: "\n") {

@@ -44,37 +44,15 @@ struct PlanBrief: Equatable {
             case .company: chinese ? zh("同行") : "With who"
             case .purpose: chinese ? zh("目的") : "Purpose"
             case .personality: chinese ? zh("性格") : "Personality"
-            case .activities: chinese ? zh("喜歡做的事") : "What you enjoy"
-            case .setting: chinese ? zh("室內或戶外") : "Inside or outside"
-            case .budget: chinese ? zh("每人預算") : "Budget per person"
-            case .transport: chinese ? zh("交通") : "Getting around"
+            case .activities: chinese ? zh("興趣") : "Interests"
+            case .setting: chinese ? zh("室內戶外") : "Setting"
+            case .budget: chinese ? zh("每人預算") : "Budget"
+            case .transport: chinese ? zh("交通") : "Transport"
             case .pace: chinese ? zh("節奏") : "Pace"
             case .comfort: chinese ? zh("舒適") : "Comfort"
             case .eat: chinese ? zh("想吃") : "Want to eat"
             case .avoid: chinese ? zh("不吃") : "Don't eat"
-            case .motion: chinese ? zh("會不會暈") : "Motion sickness"
-            }
-        }
-
-        /// The question asked for this group in the guide card.
-        func question(chinese: Bool) -> String {
-            switch self {
-            case .company: chinese ? zh("告訴我同行的人是誰，我就能更準確地為你推薦路線！") : "Who's coming with you? I'll match the route to them."
-            case .people: chinese ? zh("一共有多少人？") : "How many of you are going?"
-            case .purpose: chinese ? zh("這次出行是為了甚麼？") : "What's this trip for?"
-            case .personality: chinese ? zh("你們是怎樣的人？") : "What are you like?"
-            case .pace: chinese ? zh("想用怎樣的節奏走？") : "What pace suits you?"
-            case .activities: chinese ? zh("你們喜歡做甚麼？") : "What do you enjoy?"
-            case .time: chinese ? zh("打算甚麼時段出發？") : "When do you want to go?"
-            case .length: chinese ? zh("打算玩多久？") : "How long do you have?"
-            case .area: chinese ? zh("想去哪一區？") : "Which area?"
-            case .setting: chinese ? zh("想在室內還是戶外？") : "Inside or outside?"
-            case .budget: chinese ? zh("每人預算大約多少？") : "Roughly what can each person spend?"
-            case .avoid: chinese ? zh("有甚麼不吃？") : "Anything you don't eat?"
-            case .motion: chinese ? zh("會不會暈車或暈船？") : "Do you get carsick or seasick?"
-            case .eat: chinese ? zh("想吃甚麼？") : "What do you want to eat?"
-            case .comfort: chinese ? zh("沿途需要甚麼？") : "What do you need on the way?"
-            case .transport: chinese ? zh("想怎樣前往？") : "How do you want to get around?"
+            case .motion: chinese ? zh("暈車浪") : "Carsick?"
             }
         }
 
@@ -86,24 +64,24 @@ struct PlanBrief: Equatable {
             switch self {
             case .area: [
                 choice("near", "Near me", "我附近", "location.fill"),
-                choice("central", "Central / Sheung Wan", "中環／上環", "building.2.fill"),
-                choice("wanchai", "Wan Chai / Causeway Bay", "灣仔／銅鑼灣", "bag.fill"),
-                choice("tst", "Tsim Sha Tsui / West Kowloon", "尖沙咀／西九龍", "sparkles"),
+                choice("central", "Central", "中上環", "building.2.fill"),
+                choice("wanchai", "Causeway Bay", "灣仔銅鑼灣", "bag.fill"),
+                choice("tst", "Tsim Sha Tsui", "尖沙咀", "sparkles"),
                 choice("mongkok", "Mong Kok", "旺角", "figure.walk"),
                 choice("ssp", "Sham Shui Po", "深水埗", "storefront.fill"),
                 choice("kowlooncity", "Kowloon City", "九龍城", "fork.knife"),
                 choice("shatin", "Sha Tin", "沙田", "tram.fill"),
-                choice("south", "Stanley / Repulse Bay", "赤柱／淺水灣", "beach.umbrella.fill"),
+                choice("south", "Stanley", "赤柱", "beach.umbrella.fill"),
                 choice("saikung", "Sai Kung", "西貢", "leaf.fill"),
-                choice("islands", "Lantau / islands", "大嶼山／離島", "ferry.fill"),
-                choice("anywhere", "Anywhere in Hong Kong", "香港任何地方", "map.fill"),
+                choice("islands", "Islands", "離島", "ferry.fill"),
+                choice("anywhere", "Anywhere", "任何地方", "map.fill"),
             ]
             case .length: [
                 choice("1h", "1 hour", "1 小時", "clock"),
                 choice("2h", "2 hours", "2 小時", "clock.fill"),
                 choice("half", "Half day", "半天", "sun.horizon.fill"),
                 choice("full", "Full day", "一整天", "sun.max.fill"),
-                choice("evening", "Evening only", "只在晚上", "moon.stars.fill"),
+                choice("evening", "Evening", "晚上", "moon.stars.fill"),
             ]
             case .time: [
                 choice("morning", "Morning", "早上", "sunrise.fill"),
@@ -116,25 +94,25 @@ struct PlanBrief: Equatable {
                 choice("2", "2 people", "2 人", "person.2.fill"),
                 choice("3-4", "3–4 people", "3–4 人", "person.3.fill"),
                 choice("5-8", "5–8 people", "5–8 人", "person.3.fill"),
-                choice("9+", "9 or more", "9 人或以上", "person.3.sequence.fill"),
+                choice("9+", "9+ people", "9 人以上", "person.3.sequence.fill"),
             ]
             case .company: [
                 choice("solo", "Solo", "獨自", "person.fill"),
                 choice("partner", "Couple", "情侶", "heart.fill"),
                 choice("friends", "Friends", "朋友", "person.2.fill"),
-                choice("kids", "Family with kids", "帶小朋友", "figure.and.child.holdinghands"),
-                choice("seniors", "Parents or seniors", "父母或長者", "figure.walk"),
+                choice("kids", "With kids", "帶小朋友", "figure.and.child.holdinghands"),
+                choice("seniors", "Parents", "長輩", "figure.walk"),
                 choice("colleagues", "Colleagues", "同事", "briefcase.fill"),
             ]
             case .purpose: [
                 choice("sightseeing", "Sightseeing", "觀光", "binoculars.fill"),
                 choice("photos", "Photos", "拍照", "camera.fill"),
-                choice("food", "Food crawl", "搵食", "fork.knife"),
+                choice("food", "Food", "搵食", "fork.knife"),
                 choice("shopping", "Shopping", "購物", "bag.fill"),
-                choice("hangout", "Hang out", "閒逛聚會", "bubble.left.and.bubble.right.fill"),
+                choice("hangout", "Hang out", "閒逛", "bubble.left.and.bubble.right.fill"),
                 choice("nightout", "Night out", "夜遊", "moon.stars.fill"),
                 choice("rainy", "Rainy day", "雨天", "cloud.rain.fill"),
-                choice("firsttime", "First time in Hong Kong", "第一次來香港", "star.fill"),
+                choice("firsttime", "First visit", "初來香港", "star.fill"),
                 choice("date", "Date", "約會", "heart.fill"),
                 choice("family", "Family day", "家庭日", "figure.2.and.child.holdinghands"),
             ]
@@ -143,48 +121,48 @@ struct PlanBrief: Equatable {
                 choice("history", "History", "歷史", "building.columns.fill"),
                 choice("hidden_gems", "Hidden gems", "秘境", "sparkles"),
                 choice("photo_spots", "Photo spots", "打卡", "camera.fill"),
-                choice("food_markets", "Markets", "美食市集", "basket.fill"),
+                choice("food_markets", "Markets", "市集", "basket.fill"),
                 choice("nature", "Nature", "大自然", "leaf.fill"),
                 choice("family", "Family", "親子", "figure.and.child.holdinghands"),
                 choice("shopping", "Shopping", "購物", "bag.fill"),
-                choice("restaurant", "A sit-down meal", "坐下吃一餐", "fork.knife"),
+                choice("restaurant", "Proper meal", "正餐", "fork.knife"),
             ]
             case .setting: [
-                choice("outside", "Mostly outside", "以戶外為主", "sun.max.fill"),
-                choice("inside", "Mostly inside or covered", "以室內或有蓋為主", "building.fill"),
-                choice("mix", "A mix", "室內戶外都可以", "square.split.2x1"),
+                choice("outside", "Outdoors", "戶外", "sun.max.fill"),
+                choice("inside", "Indoors", "室內", "building.fill"),
+                choice("mix", "Both", "都可以", "square.split.2x1"),
             ]
             case .budget: [
                 choice("free", "Free", "免費", "gift.fill"),
-                choice("under200", "Under HK$200", "HK$200 以下", "dollarsign"),
+                choice("under200", "< HK$200", "< HK$200", "dollarsign"),
                 choice("200-500", "HK$200–500", "HK$200–500", "dollarsign.circle"),
                 choice("500-1000", "HK$500–1,000", "HK$500–1,000", "dollarsign.circle.fill"),
-                choice("1000+", "HK$1,000 or more", "HK$1,000 或以上", "creditcard.fill"),
+                choice("1000+", "HK$1,000+", "HK$1,000+", "creditcard.fill"),
             ]
             case .transport: [
                 choice("walk", "Walk only", "只步行", "figure.walk"),
-                choice("mtr", "MTR is fine", "可以搭港鐵", "tram.fill"),
-                choice("bus", "Bus is fine", "可以搭巴士", "bus.fill"),
+                choice("mtr", "MTR", "港鐵", "tram.fill"),
+                choice("bus", "Bus", "巴士", "bus.fill"),
             ]
             case .personality: [
-                choice("quiet", "Quiet, we take it slow", "喜歡安靜，想慢慢走", "speaker.slash.fill"),
-                choice("curious", "Curious, we like to explore", "好奇，喜歡探索", "binoculars.fill"),
-                choice("foodie", "Food comes first", "以吃為先", "fork.knife"),
-                choice("photos", "We're here for photos", "為了拍照", "camera.fill"),
-                choice("active", "We like to keep moving", "喜歡一直走", "figure.walk"),
-                choice("comfort", "Comfort comes first", "以舒適為先", "chair.fill"),
+                choice("quiet", "Quiet", "安靜", "speaker.slash.fill"),
+                choice("curious", "Curious", "好奇", "binoculars.fill"),
+                choice("foodie", "Foodie", "愛吃", "fork.knife"),
+                choice("photos", "Photo lover", "愛拍照", "camera.fill"),
+                choice("active", "Active", "好動", "figure.walk"),
+                choice("comfort", "Comfort", "舒適", "chair.fill"),
             ]
             case .pace: [
-                choice("slow", "Slow, with seats", "慢慢走，有座位", "tortoise.fill"),
+                choice("slow", "Slow", "慢", "tortoise.fill"),
                 choice("normal", "Normal", "正常", "figure.walk"),
-                choice("brisk", "Keep moving", "節奏緊湊", "hare.fill"),
+                choice("brisk", "Fast", "快", "hare.fill"),
             ]
             case .comfort: [
                 choice("stairs", "Few stairs", "少樓梯", "figure.stairs"),
-                choice("seats", "Somewhere to sit", "有座位", "chair.fill"),
+                choice("seats", "Seats", "有座位", "chair.fill"),
                 choice("toilets", "Toilets", "有廁所", "toilet.fill"),
                 choice("aircon", "Air-con", "有冷氣", "snowflake"),
-                choice("quiet", "Quieter streets", "較清靜", "speaker.slash.fill"),
+                choice("quiet", "Quiet", "清靜", "speaker.slash.fill"),
             ]
             case .eat: [
                 choice("dimsum", "Dim sum", "點心", "takeoutbag.and.cup.and.straw.fill"),
@@ -192,21 +170,21 @@ struct PlanBrief: Equatable {
                 choice("chachaanteng", "Cha chaan teng", "茶餐廳", "cup.and.saucer.fill"),
                 choice("seafood", "Seafood", "海鮮", "fish.fill"),
                 choice("dessert", "Dessert", "甜品", "birthday.cake.fill"),
-                choice("snacks", "Street snacks", "街頭小食", "popcorn.fill"),
+                choice("snacks", "Snacks", "小食", "popcorn.fill"),
                 choice("coffee", "Coffee", "咖啡", "cup.and.saucer.fill"),
                 choice("hotpot", "Hotpot", "火鍋", "flame.fill"),
                 choice("vegetarian", "Vegetarian", "素食", "leaf.fill"),
             ]
             case .motion: [
-                choice("fine", "No problem", "不會暈", "checkmark.circle.fill"),
-                choice("car", "Gets carsick, avoid buses", "容易暈車，避開巴士", "car.fill"),
-                choice("sea", "Gets seasick, avoid ferries", "容易暈船，避開渡輪", "ferry.fill"),
+                choice("fine", "Fine", "不會暈", "checkmark.circle.fill"),
+                choice("car", "Carsick", "暈車", "car.fill"),
+                choice("sea", "Seasick", "暈船", "ferry.fill"),
             ]
             case .avoid: [
                 choice("beef", "No beef", "不吃牛肉", "fork.knife"),
                 choice("pork", "No pork", "不吃豬肉", "fork.knife.circle"),
                 choice("seafood", "No seafood", "不吃海鮮", "fish.fill"),
-                choice("vegetarian", "Vegetarian", "素食者", "leaf.fill"),
+                choice("vegetarian", "Vegetarian", "素食", "leaf.fill"),
                 choice("vegan", "Vegan", "純素", "leaf.circle.fill"),
                 choice("halal", "Halal", "清真", "checkmark.seal.fill"),
                 choice("spicy", "No spicy", "不吃辣", "flame.fill"),
@@ -233,24 +211,28 @@ struct PlanBrief: Equatable {
 
     static let steps: [Step] = [
         Step(id: 0, titleEn: "Who's coming, and what for?", titleZh: "和誰一起，為了甚麼？",
-             subtitleEn: "Start with the people. The headcount only shows numbers that fit them.", subtitleZh: "先想同行的人。人數只會顯示適合他們的選擇。",
+             subtitleEn: "The route is shaped around the people.", subtitleZh: "路線會按同行的人來安排。",
              groups: [.company, .people, .purpose]),
-        Step(id: 1, titleEn: "What are you like?", titleZh: "你們是怎樣的人？",
-             subtitleEn: "How you and they like to spend a day.", subtitleZh: "你和同行者喜歡怎樣過一天。",
-             groups: [.personality, .pace, .activities]),
-        Step(id: 2, titleEn: "When do you have time?", titleZh: "你有甚麼時間？",
-             subtitleEn: "The route is built around when you start and how long you can stay.", subtitleZh: "路線會按開始的時段和可停留的時間來排。",
-             groups: [.time, .length]),
-        Step(id: 3, titleEn: "Where, and what's the budget?", titleZh: "去哪裡，預算多少？",
-             subtitleEn: "Pick an area, indoors or outdoors, and what each person can spend.", subtitleZh: "選一個地區、室內或戶外，以及每人大約可花多少。",
-             groups: [.area, .setting, .budget]),
-        Step(id: 4, titleEn: "What should the route avoid?", titleZh: "有甚麼要避開？",
-             subtitleEn: "Food you don't eat, motion sickness, and how you like to travel.", subtitleZh: "不吃的食物、會不會暈車，以及沿途想怎樣走。",
-             groups: [.avoid, .motion, .eat, .comfort, .transport]),
-        Step(id: 5, titleEn: "Here's your trip", titleZh: "這是你的行程",
-             subtitleEn: "Check the choices, then add anything the questions missed.", subtitleZh: "核對下面的選擇，再補上問題沒有問到的要求。",
+        Step(id: 1, titleEn: "When and where?", titleZh: "甚麼時候，去哪裡？",
+             subtitleEn: "Stops are kept close together in the area you pick.", subtitleZh: "站點會集中在你選的地區。",
+             groups: [.time, .length, .area]),
+        Step(id: 2, titleEn: "What's your style?", titleZh: "你們喜歡怎樣玩？",
+             subtitleEn: "All optional. Pick what matters.", subtitleZh: "全部可選，揀重要的就好。",
+             groups: [.personality, .pace, .activities, .setting, .budget]),
+        Step(id: 3, titleEn: "Food and getting around", titleZh: "飲食和交通",
+             subtitleEn: "All optional. Long hops use the MTR or a bus.", subtitleZh: "全部可選。較遠的路段會用港鐵或巴士。",
+             groups: [.eat, .avoid, .transport, .motion, .comfort]),
+        Step(id: 4, titleEn: "Here's your trip", titleZh: "這是你的行程",
+             subtitleEn: "Tap a row to change it.", subtitleZh: "點一下即可修改。",
              groups: []),
     ]
+
+    /// Every question on the step that must be answered has an answer.
+    func answersRequired(in step: Step) -> Bool {
+        step.groups.allSatisfy { group in
+            group.optional || !shows(group) || hasPick(in: group)
+        }
+    }
 
     static func step(for group: Group) -> Int {
         steps.first { $0.groups.contains(group) }?.id ?? 0

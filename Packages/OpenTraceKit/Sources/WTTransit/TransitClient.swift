@@ -92,6 +92,68 @@ public struct TransitArrivalClient: Sendable {
     }
 }
 
+/// Adult Octopus fares between stations, from MTR's open data (opendata.mtr.com.hk).
+/// Loaded once, kept in Caches, refreshed weekly.
+public actor MTRFares {
+    public static let shared = MTRFares()
+
+    /// Station code ("CEN") to the numeric id the fare table uses.
+    private var ids: [String: String] = [:]
+    /// "fromID-toID" to the fare in dollars.
+    private var fares: [String: Double] = [:]
+    private var loading: Task<Void, Never>?
+
+    private static let base = URL(string: "https://opendata.mtr.com.hk/data/")!
+    private static let maxAge: TimeInterval = 7 * 86_400
+
+    /// Loads the fare table early, so the first trip doesn't wait for it.
+    public func warmUp() async {
+        _ = await octopusFare(from: "CEN", to: "ADM")
+    }
+
+    public func octopusFare(from: String, to: String) async -> Double? {
+        if fares.isEmpty {
+            if let loading { await loading.value } else {
+                let task = Task { await self.load() }
+                loading = task
+                await task.value
+                loading = nil
+            }
+        }
+        guard let start = ids[from], let end = ids[to] else { return nil }
+        return fares["\(start)-\(end)"]
+    }
+
+    private func load() async {
+        guard let stations = await fetch("mtr_lines_and_stations.csv"),
+              let table = await fetch("mtr_lines_fares.csv") else { return }
+        var ids: [String: String] = [:]
+        for row in Self.rows(stations) where row.count >= 4 {
+            ids[row[2]] = row[3]
+        }
+        var fares: [String: Double] = [:]
+        for row in Self.rows(table) where row.count >= 5 {
+            if let fare = Double(row[4]) { fares["\(row[1])-\(row[3])"] = fare }
+        }
+        self.ids = ids
+        self.fares = fares
+    }
+
+    /// The files are plain quoted CSV with no commas inside fields; the header row is skipped.
+    private static func rows(_ data: Data) -> [[String]] {
+        let text = String(decoding: data, as: UTF8.self)
+        return text.split(whereSeparator: \.isNewline).dropFirst().map { line in
+            line.split(separator: ",", omittingEmptySubsequences: false).map {
+                $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" \u{FEFF}"))
+            }
+        }
+    }
+
+    private func fetch(_ name: String) async -> Data? {
+        await OpenDataClient.shared.file(Self.base.appending(path: name), name: "mtr-\(name)", maxAge: Self.maxAge)
+    }
+}
+
 public enum TransitETA {
     /// Prefer Apple's transit ETA when it disagrees with ours by more than 30%.
     public static func displayMinutes(ours: Int, apple: Int?) -> Int {

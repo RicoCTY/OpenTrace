@@ -1,7 +1,9 @@
+import CoreLocation
 import SwiftUI
 import UIKit
 import WTCore
 import WTDesignSystem
+import WTMap
 import WTPersistence
 
 struct DistrictMark: Identifiable, Equatable {
@@ -10,6 +12,10 @@ struct DistrictMark: Identifiable, Equatable {
     var visited: Bool
     var cellCount: Int
     var exploredCells: Int
+
+    var fraction: Double {
+        cellCount > 0 ? min(1, Double(exploredCells) / Double(cellCount)) : 0
+    }
 }
 
 public enum FootprintSummary {
@@ -20,9 +26,9 @@ public enum FootprintSummary {
 }
 
 enum FootprintStory {
-    static func load(chinese: Bool) -> (marks: [DistrictMark], cells: Set<String>) {
+    static func load(chinese: Bool) -> (marks: [DistrictMark], cells: Set<String>, areas: [FootprintArea]) {
         guard let database = try? AppDatabase.live() else {
-            return (fallback(chinese: chinese), [])
+            return (fallback(chinese: chinese), [], [])
         }
         let cells = Set((try? database.visitedCellHashes()) ?? [])
         let stored = (try? database.districtsWithProgress()) ?? []
@@ -35,7 +41,34 @@ enum FootprintStory {
                 exploredCells: area.exploredCells
             )
         }
-        return (marks, cells)
+        let areas = stored.map { area in
+            FootprintArea(
+                id: area.id,
+                rings: rings(fromGeoJSON: area.geomJSON),
+                fraction: area.cellCount > 0 ? min(1, Double(area.exploredCells) / Double(area.cellCount)) : 0
+            )
+        }
+        return (marks, cells, areas.filter { !$0.rings.isEmpty })
+    }
+
+    /// Outer rings of a GeoJSON Polygon or MultiPolygon; holes are left out.
+    static func rings(fromGeoJSON json: String) -> [[CLLocationCoordinate2D]] {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = object["type"] as? String else { return [] }
+        let polygons: [Any]
+        switch type {
+        case "Polygon": polygons = [object["coordinates"] as Any]
+        case "MultiPolygon": polygons = object["coordinates"] as? [Any] ?? []
+        default: return []
+        }
+        return polygons.compactMap { polygon in
+            guard let outer = (polygon as? [[[Double]]])?.first else { return nil }
+            let ring = outer.compactMap { pair in
+                pair.count >= 2 ? CLLocationCoordinate2D(latitude: pair[1], longitude: pair[0]) : nil
+            }
+            return ring.count > 2 ? ring : nil
+        }
     }
 
     static func fraction(of marks: [DistrictMark]) -> Double {
@@ -80,100 +113,152 @@ enum FootprintStory {
     }
 }
 
+/// The footprint sheet, in the map sheet's grey blocks: how much is explored, each district, and sharing.
 struct FootprintBoard: View {
     var marks: [DistrictMark]
     var fraction: Double
     var chinese: Bool
     var onShare: () -> Void
-    var canScroll = true
-    var onAtTop: (Bool) -> Void = { _ in }
+    var onSelectDistrict: (DistrictMark) -> Void
 
     private var percent: Int { FootprintStory.percent(fraction) }
+    /// Any walking at all reads as a start, never as "0%".
+    private var percentText: String { percent == 0 && fraction > 0 ? "<1%" : "\(percent)%" }
     private var visitedCount: Int { marks.filter(\.visited).count }
+    private var ordered: [DistrictMark] {
+        marks.sorted { $0.fraction == $1.fraction ? $0.name < $1.name : $0.fraction > $1.fraction }
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(FootprintStory.line(percent: percent, chinese: chinese))
-                    .font(.title3.weight(.heavy))
-                    .foregroundStyle(Theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 16) {
-                    labeledStat("\(percent)%", chinese ? zh("已探索") : "explored")
-                    labeledStat("\(visitedCount)/18", chinese ? zh("地區") : "districts")
+        VStack(alignment: .leading, spacing: 12) {
+            summary
+            Text(chinese ? zh("十八區") : "Districts")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(Array(ordered.enumerated()), id: \.element.id) { index, mark in
+                    if index > 0 { Hairline() }
+                    districtRow(mark)
                 }
-                .padding(.top, 8)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(chinese ? zh("探索了香港 \(percent)%，18 區之中已到訪 \(visitedCount) 區") : "\(percent) percent of Hong Kong, \(visitedCount) of 18 districts")
-
-                Hairline().padding(.vertical, 14)
-
-                if visitedCount > 0 {
-                    section(chinese ? zh("已到訪") : "Been", marks: marks.filter(\.visited))
-                }
-                section(chinese ? zh("尚未到訪") : "Still to visit", marks: marks.filter { !$0.visited })
-
-                InkButton(chinese ? zh("分享足跡") : "Share footprint", symbol: "square.and.arrow.up", size: .compact, action: onShare)
-                    .padding(.top, 16)
-                    .accessibilityHint(chinese ? zh("分享一張探索香港的圖片") : "Shares a picture of how much of Hong Kong you have explored")
             }
-            .padding(.bottom, 8)
-        }
-        .scrollDisabled(!canScroll)
-        .scrollBounceBehavior(.basedOnSize)
-        .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top <= 1
-        } action: { _, atTop in
-            onAtTop(atTop)
+            .padding(.horizontal, 14)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Button(action: onShare) {
+                HStack(spacing: 10) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 20)
+                    Text(chinese ? zh("分享足跡") : "Share my footprint")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .foregroundStyle(Theme.brandText)
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(SheetTap())
+            .accessibilityHint(chinese ? zh("分享一張探索香港的圖片") : "Shares a picture of how much of Hong Kong you have explored")
         }
     }
 
-    private func labeledStat(_ value: String, _ label: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(value)
-                .font(.title2.weight(.heavy))
-                .foregroundStyle(Theme.textPrimary)
-                .monospacedDigit()
-            Text(label)
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(percentText)
+                    .font(.system(size: 34, weight: .heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                    .monospacedDigit()
+                Text(chinese ? zh("已探索") : "explored")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer(minLength: 8)
+                Text(chinese ? zh("\(visitedCount)/18 區") : "\(visitedCount)/18 districts")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .monospacedDigit()
+            }
+            progressBar(fraction, height: 8)
+            Text(FootprintStory.line(percent: max(percent, fraction > 0 ? 1 : 0), chinese: chinese))
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
-        }
-    }
-
-    private func section(_ title: String, marks: [DistrictMark]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.bottom, 4)
-            ForEach(marks) { mark in
-                districtRow(mark)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 14) {
+                legend(chinese ? zh("已走過") : "Walked", filled: true)
+                legend(chinese ? zh("未解鎖") : "Still locked", filled: false)
             }
         }
-        .padding(.bottom, 8)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(chinese ? zh("探索了香港 \(percent)%，18 區之中已到訪 \(visitedCount) 區") : "\(percent) percent of Hong Kong, \(visitedCount) of 18 districts")
+    }
+
+    /// The map key: blue cells are walked, the white haze is still locked.
+    private func legend(_ title: String, filled: Bool) -> some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(filled ? Theme.brand.opacity(0.55) : Theme.surface)
+                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(filled ? Theme.brand : Theme.stroke, lineWidth: 1))
+                .frame(width: 14, height: 14)
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+        }
     }
 
     private func districtRow(_ mark: DistrictMark) -> some View {
-        VStack(spacing: 0) {
+        let share = FootprintStory.percent(mark.fraction)
+        return Button { onSelectDistrict(mark) } label: {
             HStack(spacing: 12) {
-                Image(systemName: mark.visited ? "checkmark" : "circle")
+                Image(systemName: mark.visited ? "checkmark.circle.fill" : "circle")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(mark.visited ? Theme.textPrimary : Theme.textSecondary)
-                    .frame(width: 24)
-                Text(mark.name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
+                    .foregroundStyle(mark.visited ? Theme.brandText : Theme.textSecondary)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(mark.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(mark.visited && share == 0 ? "<1%" : "\(share)%")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(mark.visited ? Theme.brandText : Theme.textSecondary)
+                            .monospacedDigit()
+                    }
+                    if mark.visited { progressBar(mark.fraction, height: 4) }
+                }
             }
-            .frame(minHeight: 48)
-            Hairline()
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(SheetTap())
         .accessibilityLabel(mark.visited
-            ? (chinese ? zh("\(mark.name)，已到訪") : "\(mark.name), visited")
+            ? (chinese ? zh("\(mark.name)，已探索 \(share)%") : "\(mark.name), \(share) percent explored")
             : (chinese ? zh("\(mark.name)，尚未到訪") : "\(mark.name), not yet"))
+        .accessibilityHint(chinese ? zh("在地圖上顯示這一區") : "Shows this district on the map")
+    }
+
+    private func progressBar(_ value: Double, height: CGFloat) -> some View {
+        Capsule()
+            .fill(Theme.surface)
+            .frame(height: height)
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in
+                    Capsule()
+                        .fill(Theme.brand)
+                        .frame(width: value > 0 ? max(height, geo.size.width * value) : 0)
+                }
+            }
+            .clipShape(Capsule())
+            .accessibilityHidden(true)
     }
 }
 

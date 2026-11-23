@@ -17,6 +17,11 @@ public struct BusRide: Sendable, Equatable {
     public var walkFromStopMeters: Int
     /// Walk to the stop, ride, walk from the stop.
     public var minutes: Int
+    /// Where to board, for KMB's live arrival times.
+    public var stopID: String
+    /// "O" outbound or "I" inbound.
+    public var bound: String
+    public var serviceType: String
 }
 
 /// KMB stops and the order each route serves them, from the Transport Department's open data
@@ -70,7 +75,8 @@ public actor KMBDirectory {
                     let cost = (start.meters + walkOff) / 75 + Double(count) * 1.6
                     if best == nil || cost < best!.cost,
                        let from = stops[start.id], let to = stops[order[later]], let last = order.last.flatMap({ stops[$0] }) {
-                        let route = pattern.split(separator: "|").first.map(String.init) ?? pattern
+                        let parts = pattern.split(separator: "|").map(String.init)
+                        let route = parts.first ?? pattern
                         let circular = order.first.flatMap { stops[$0] }.map { start in
                             start.nameEn == last.nameEn
                                 || CLLocation(latitude: start.coordinate.latitude, longitude: start.coordinate.longitude)
@@ -87,7 +93,10 @@ public actor KMBDirectory {
                             stops: count,
                             walkToStopMeters: Int(start.meters),
                             walkFromStopMeters: Int(walkOff),
-                            minutes: Int(cost.rounded()) + 5
+                            minutes: Int(cost.rounded()) + 5,
+                            stopID: start.id,
+                            bound: parts.count > 1 ? parts[1] : "O",
+                            serviceType: parts.count > 2 ? parts[2] : "1"
                         ))
                     }
                     break
@@ -95,6 +104,30 @@ public actor KMBDirectory {
             }
         }
         return best?.ride
+    }
+
+    /// The next bus on this ride at its boarding stop, from KMB's live arrival feed.
+    public nonisolated static func nextBus(for ride: BusRide) async -> Departure? {
+        let url = base.appending(path: "eta/\(ride.stopID)/\(ride.route)/\(ride.serviceType)")
+        guard let data = await OpenDataClient.shared.live(url),
+              let rows = try? JSONDecoder().decode(Envelope<ETARow>.self, from: data).data else { return nil }
+        let now = Date()
+        let formatter = ISO8601DateFormatter()
+        let next = rows
+            .filter { $0.dir == ride.bound }
+            .compactMap { row in row.eta.flatMap(formatter.date(from:)).map { (row, $0) } }
+            .filter { $0.1 > now.addingTimeInterval(-60) }
+            .min { $0.1 < $1.1 }
+        guard let (row, time) = next else { return nil }
+        // KMB marks buses it only has a timetable for, rather than a live position.
+        let scheduled = (row.rmk_en ?? "").localizedCaseInsensitiveContains("scheduled")
+        return Departure(minutes: max(0, Int((time.timeIntervalSince(now) / 60).rounded())), scheduled: scheduled)
+    }
+
+    private struct ETARow: Decodable {
+        var dir: String
+        var eta: String?
+        var rmk_en: String?
     }
 
     private func nearby(_ point: CLLocationCoordinate2D) -> [(id: String, meters: Double)] {
@@ -166,28 +199,8 @@ public actor KMBDirectory {
         self.servedBy = servedBy
     }
 
-    /// Cached copy when it is fresh, otherwise the network, falling back to a stale copy.
     private func fetch(_ endpoint: String) async -> Data? {
-        let file = Self.cacheFile(endpoint)
-        let age = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-            .map { Date().timeIntervalSince($0) } ?? .infinity
-        if age < Self.maxAge, let cached = try? Data(contentsOf: file) { return cached }
-        // The open data gateway refuses requests that arrive too close together.
-        for attempt in 0..<3 {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(3 * attempt)) }
-            var request = URLRequest(url: Self.base.appending(path: endpoint))
-            request.timeoutInterval = 60
-            guard let (data, response) = try? await URLSession.shared.data(for: request),
-                  (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
-            try? data.write(to: file, options: .atomic)
-            return data
-        }
-        return try? Data(contentsOf: file)
-    }
-
-    private static func cacheFile(_ endpoint: String) -> URL {
-        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return folder.appending(path: "kmb-\(endpoint).json")
+        await OpenDataClient.shared.file(Self.base.appending(path: endpoint), name: "kmb-\(endpoint).json", maxAge: Self.maxAge)
     }
 
     /// "STAR FERRY (TS902)" becomes "Star Ferry"; Chinese names lose the same code.

@@ -246,7 +246,6 @@ public struct RootTabView: View {
                     activeShortcut: activeShortcut,
                     footprintRequest: footprintRequest,
                     place: mapPlace,
-                    onPlanPlace: planPlace,
                     onClosePlace: closeMapSelection,
                     onOpenMenu: openYou,
                     onShowRestaurants: showRestaurants,
@@ -726,12 +725,6 @@ public struct RootTabView: View {
         ))
     }
 
-    private func planPlace(_ place: ExplorePlace) {
-        ask(chinese
-            ? zh("我想去\(place.title)，請幫我規劃一條順路的步行路線，沿途有甚麼值得一去的地方？")
-            : "Plan a walk to \(place.title), with good stops on the way.")
-    }
-
     private func savedPins(selected: UUID?) -> [WTMap.MapPin] {
         savedLinks.compactMap { link in
             guard let latitude = link.latitude, let longitude = link.longitude else { return nil }
@@ -975,7 +968,7 @@ public struct RootTabView: View {
             title: spot.title,
             category: spot.subtitle,
             symbol: spot.symbol,
-            details: spot.meta.isEmpty ? [] : [.init(symbol: "mappin.and.ellipse", text: spot.meta)],
+            details: spot.link == nil || spot.meta.isEmpty ? [] : [.init(symbol: "calendar", text: spot.meta)],
             photoName: spot.photoName,
             photoKey: spot.photoKey,
             photo: spot.photo,
@@ -997,7 +990,7 @@ public struct RootTabView: View {
                 (place, here.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude)))
             }
             .sorted { $0.1 < $1.1 }
-            .prefix(8)
+            .prefix(30)
             .map { place, meters in
                 let local = chinese ? zh(place.nameZh) : place.nameEn
                 let name = local.isEmpty ? place.nameEn : local
@@ -1024,7 +1017,7 @@ public struct RootTabView: View {
                 (item, here.distance(from: CLLocation(latitude: item.latitude, longitude: item.longitude)))
             }
             .sorted { $0.1 < $1.1 }
-            .prefix(8)
+            .prefix(30)
             .map { item, meters in
                 MapSpot(
                     id: item.id,

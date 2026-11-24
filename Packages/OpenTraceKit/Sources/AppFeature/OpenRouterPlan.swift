@@ -24,9 +24,80 @@ struct PlannerReply: Sendable {
     var suggestions: [String] = []
 }
 
+/// The words of a community post. The AI drafts it from a route; the user edits it before posting.
+struct PostDraft: Sendable, Equatable {
+    var title: String
+    var caption: String
+    var tags: [String]
+    /// One tip per stop, keyed by stop id.
+    var tips: [String: String]
+}
+
 struct DeepSeekPlanner: Sendable {
     var apiKey: String
     var model: String
+
+    /// Drafts a post for the community feed from a route. Returns nil when the AI can't be reached.
+    func writePost(for plan: Itinerary, chinese: Bool) async -> PostDraft? {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.hasPrefix("$(") else { return nil }
+        let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
+        let language = chinese ? ChineseScript.aiLanguage : "English"
+        let stops = plan.stops.enumerated().map { index, stop in
+            "\(index + 1). id=\(stop.id) | \(stop.nameEn) | \(stop.nameZh) | \(stop.dwellMin) min | why: \(stop.why) | tip: \(stop.tip)"
+        }.joined(separator: "\n")
+        let legs = plan.legs.map { "\($0.fromName) to \($0.toName): \($0.mode), \($0.minutes) min" }.joined(separator: "\n")
+        let system = """
+        You write posts for OpenTrace's community feed, where people in Hong Kong share walking routes, like a short Instagram or RedNote post.
+        Write in \(language). Sound like a friendly local who walked it, not an advert.
+        Reply with one json object and no markdown:
+        {"title": "...", "caption": "...", "tags": ["..."], "tips": {"<stop id>": "..."}}
+        - title: catchy and specific, under 40 characters (under 20 Chinese characters). No emoji, no hashtags.
+        - caption: two to four short sentences: who it suits, the feel of the walk, and one highlight. Under 280 characters.
+        - tags: three to five single lowercase words without #, such as food, harbour, heritage, rainyday.
+        - tips: one practical tip for every stop id given, under 100 characters each: best time, what to order, which exit, what to bring.
+        - Never include links, phone numbers, emails, prices you aren't sure of, or anyone's personal details.
+        """
+        let user = """
+        Route title: \(plan.title)
+        Summary: \(plan.summary)
+        Length: \(plan.durationMin) min
+        Stops:
+        \(stops)
+        Getting around:
+        \(legs)
+        """
+        guard let content = try? await complete(
+            apiKey: key,
+            model: chosenModel,
+            system: system,
+            history: [("user", user)],
+            temperature: 0.8,
+            maxTokens: 1200
+        ) else { return nil }
+        let json = ItineraryParser.strippedJSON(content)
+        guard let data = json.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let title = (object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let caption = (object["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let tags = ((object["tags"] as? [Any]) ?? [])
+            .compactMap { ($0 as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased() }
+            .filter { !$0.isEmpty }
+        let known = Set(plan.stops.map(\.id))
+        var tips: [String: String] = [:]
+        for (id, value) in (object["tips"] as? [String: Any]) ?? [:] where known.contains(id) {
+            if let tip = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tip.isEmpty {
+                tips[id] = String(tip.prefix(280))
+            }
+        }
+        guard !title.isEmpty || !caption.isEmpty else { return nil }
+        return PostDraft(
+            title: String((title.isEmpty ? plan.title : title).prefix(120)),
+            caption: String(caption.prefix(2000)),
+            tags: Array(tags.prefix(5)),
+            tips: tips
+        )
+    }
 
     func reply(history: [(role: String, text: String)], catalog: [CatalogPlace], chinese: Bool) async -> PlannerReply {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)

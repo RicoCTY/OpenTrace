@@ -7,7 +7,7 @@ struct MyRoutesScreen: View {
     var routes: [SavedRoute]
     var onOpenMenu: () -> Void
     var onOpen: (Itinerary) -> Void
-    var onUpload: (Itinerary) async -> ContentStore.UploadOutcome
+    var onUpload: (Itinerary, [String]) async -> ContentStore.UploadOutcome
     var onRemoveFromCommunity: (SavedRoute) -> Void
     var onDelete: (SavedRoute) -> Void
     var onNewRoute: () -> Void
@@ -51,7 +51,7 @@ struct MyRoutesScreen: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: toast)
-        .uploadConfirmation($uploadRequest, chinese: chinese, onUpload: upload)
+        .uploadComposer($uploadRequest, chinese: chinese, onUpload: upload)
         .alert(
             Text(chinese ? zh("移除路線？") : "Remove route?"),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -202,10 +202,10 @@ struct MyRoutesScreen: View {
         .accessibilityLabel(chinese ? zh("上傳到社群") : "Upload to community")
     }
 
-    private func upload(_ plan: Itinerary) {
+    private func upload(_ plan: Itinerary, tags: [String]) {
         uploadingID = plan.id
         Task {
-            let outcome = await onUpload(plan)
+            let outcome = await onUpload(plan, tags)
             uploadingID = nil
             if case .failed = outcome {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)

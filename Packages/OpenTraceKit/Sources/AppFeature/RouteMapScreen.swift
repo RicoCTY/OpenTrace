@@ -12,7 +12,7 @@ struct RouteMapScreen: View {
     var onClose: () -> Void
     var onAsk: (Itinerary) -> Void
     var onSave: (Itinerary) -> Void
-    var onUpload: (Itinerary) async -> ContentStore.UploadOutcome
+    var onUpload: (Itinerary, [String]) async -> ContentStore.UploadOutcome
     var onRemoveFromCommunity: (Itinerary) -> Void
 
     @Environment(\.locale) private var locale
@@ -40,7 +40,7 @@ struct RouteMapScreen: View {
         onClose: @escaping () -> Void,
         onAsk: @escaping (Itinerary) -> Void = { _ in },
         onSave: @escaping (Itinerary) -> Void = { _ in },
-        onUpload: @escaping (Itinerary) async -> ContentStore.UploadOutcome = { _ in .review },
+        onUpload: @escaping (Itinerary, [String]) async -> ContentStore.UploadOutcome = { _, _ in .review },
         onRemoveFromCommunity: @escaping (Itinerary) -> Void = { _ in }
     ) {
         _draft = State(initialValue: plan)
@@ -107,7 +107,7 @@ struct RouteMapScreen: View {
             }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: toast)
-        .uploadConfirmation($uploadRequest, chinese: chinese, onUpload: startUpload)
+        .uploadComposer($uploadRequest, chinese: chinese, onUpload: startUpload)
         .confirmationDialog(
             chinese ? zh("從社群移除這條路線？") : "Remove this route from the community?",
             isPresented: $confirmingRemoval,
@@ -495,7 +495,7 @@ struct RouteMapScreen: View {
         switch upload {
         case .none: return chinese ? zh("上傳到社群") : "Upload to community"
         case .review: return chinese ? zh("審核中") : "In review"
-        case .live: return chinese ? zh("已在主頁上線") : "Live on Home"
+        case .live: return chinese ? zh("已分享到社群") : "Shared with the community"
         }
     }
 
@@ -518,15 +518,16 @@ struct RouteMapScreen: View {
         }
     }
 
-    private func startUpload(_ plan: Itinerary) {
+    private func startUpload(_ plan: Itinerary, tags: [String]) {
         uploading = true
         Task {
-            let outcome = await onUpload(plan)
+            let outcome = await onUpload(plan, tags)
             uploading = false
             if case .failed = outcome {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
             } else {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
+                draft = plan
             }
             let text = outcome.message(chinese: chinese)
             toast = text

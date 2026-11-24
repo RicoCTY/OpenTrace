@@ -194,7 +194,7 @@ struct UploadStatusLabel: View {
     var body: some View {
         switch status {
         case .live:
-            label(chinese ? zh("已上線") : "Live", symbol: "checkmark.circle.fill", tint: Theme.success)
+            label(chinese ? zh("已分享") : "Shared", symbol: "checkmark.circle.fill", tint: Theme.success)
         case .review:
             label(chinese ? zh("審核中") : "In review", symbol: "clock.fill", tint: Theme.warningText)
         case .none:

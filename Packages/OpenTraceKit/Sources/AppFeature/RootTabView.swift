@@ -609,8 +609,8 @@ public struct RootTabView: View {
         }
     }
 
-    private func uploadRoute(_ plan: Itinerary) async -> ContentStore.UploadOutcome {
-        await content.upload(plan, chinese: RouteText.usesChinese(plan, localeChinese: chinese))
+    private func uploadRoute(_ plan: Itinerary, tags: [String]) async -> ContentStore.UploadOutcome {
+        await content.upload(plan, tags: tags, chinese: RouteText.usesChinese(plan, localeChinese: chinese))
     }
 
     private func removeFromCommunity(_ plan: Itinerary) {

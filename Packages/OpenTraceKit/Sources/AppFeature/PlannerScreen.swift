@@ -354,20 +354,12 @@ struct PlannerScreen: View {
 
     private func offerCard(_ plan: Itinerary) -> some View {
         let chinese = RouteText.usesChinese(plan, localeChinese: asksInChinese)
-        let stop = plan.stops.first
-        let known = catalog.first { $0.id == stop?.id }?.photo
         return VStack(alignment: .leading, spacing: 0) {
             Group {
-                if let stop {
-                    PlacePhoto(
-                        key: "offer-\(plan.id.uuidString)",
-                        name: stop.nameEn,
-                        latitude: stop.latitude,
-                        longitude: stop.longitude,
-                        known: known
-                    )
-                } else {
+                if plan.stops.isEmpty {
                     Theme.fill
+                } else {
+                    RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan), modes: plan.legs.map(\.mode))
                 }
             }
             .frame(height: 180)
@@ -454,6 +446,11 @@ struct PlannerScreen: View {
                     ForEach(turns) { turn in
                         turnView(turn)
                     }
+                    if !planning, let last = turns.last, last.role == .assistant,
+                       let suggestions = last.suggestions, !suggestions.isEmpty {
+                        suggestedReplies(suggestions)
+                            .transition(.opacity)
+                    }
                     if planning {
                         HStack(spacing: 6) {
                             Image(systemName: "ellipsis")
@@ -478,6 +475,7 @@ struct PlannerScreen: View {
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
             .onChange(of: turns.count) { _, _ in scroll(proxy) }
             .onChange(of: planning) { _, _ in scroll(proxy) }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: turns.last?.id)
         }
     }
 
@@ -507,6 +505,33 @@ struct PlannerScreen: View {
         }
     }
 
+    /// Follow-ups the AI offered under its latest reply. A tap sends one as the user's message.
+    private func suggestedReplies(_ suggestions: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(suggestions, id: \.self) { suggestion in
+                Button {
+                    send(suggestion)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(suggestion)
+                            .font(.subheadline.weight(.medium))
+                            .multilineTextAlignment(.leading)
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 38)
+                    .modifier(PillGlass())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(asksInChinese ? zh("傳送這個回覆") : "Sends this reply")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func planCard(_ plan: Itinerary) -> some View {
         let chinese = RouteText.usesChinese(plan, localeChinese: asksInChinese)
         return Button {
@@ -514,8 +539,8 @@ struct PlannerScreen: View {
             onOpenPlan(plan)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                RouteSketch(points: RouteText.points(plan))
-                    .frame(height: 140)
+                RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan), modes: plan.legs.map(\.mode))
+                    .frame(height: 170)
                 Hairline()
                 VStack(alignment: .leading, spacing: 6) {
                     Text(plan.title)
@@ -1120,7 +1145,8 @@ struct PlannerScreen: View {
                 plan = ruled.plan
                 text += "\n\n" + ruled.note
             }
-            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: text, plan: plan)]
+            let suggestions = reply.suggestions.isEmpty ? nil : reply.suggestions
+            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: text, plan: plan, suggestions: suggestions)]
             if chatID == conversationID, turns.map(\.id) == snapshot.map(\.id) {
                 turns = updated
             }
@@ -1378,6 +1404,16 @@ private struct CircleGlass: ViewModifier {
             content.glassEffect(.regular.interactive(), in: Circle())
         } else {
             content.background(.regularMaterial, in: Circle())
+        }
+    }
+}
+
+private struct PillGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(Theme.fill, in: Capsule())
         }
     }
 }

@@ -21,6 +21,7 @@ enum PlaceCatalog {
 struct PlannerReply: Sendable {
     var text: String
     var plan: Itinerary?
+    var suggestions: [String] = []
 }
 
 struct DeepSeekPlanner: Sendable {
@@ -73,8 +74,15 @@ struct DeepSeekPlanner: Sendable {
         } else if object["reply"] == nil, case .plan(let parsed) = ItineraryParser.parse(json, catalog: catalog) {
             plan = parsed
         }
-        if !words.isEmpty { return PlannerReply(text: words, plan: plan) }
-        if let plan { return PlannerReply(text: plan.summary.isEmpty ? madePlan(chinese) : plan.summary, plan: plan) }
+        let suggestions = ((object["suggestions"] as? [Any]) ?? [])
+            .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.count <= 60 }
+            .reduce(into: [String]()) { kept, item in if !kept.contains(item) { kept.append(item) } }
+            .prefix(3)
+        if !words.isEmpty { return PlannerReply(text: words, plan: plan, suggestions: Array(suggestions)) }
+        if let plan {
+            return PlannerReply(text: plan.summary.isEmpty ? madePlan(chinese) : plan.summary, plan: plan, suggestions: Array(suggestions))
+        }
         return PlannerReply(text: object["plan"] is [String: Any] ? noMatch(chinese) : failed(chinese), plan: nil)
     }
 
@@ -242,15 +250,20 @@ struct DeepSeekPlanner: Sendable {
         - Otherwise set "plan" to null. Never attach a route just because a place was mentioned.
         - When you attach a route, reply in one or two sentences about why it suits them; the route card shows the stops.
 
-        Reply with one json object and no markdown around it: {"reply": "...", "plan": null or a route object}.
+        Suggested replies:
+        - Add "suggestions": two or three short messages the user might want to send next, written as the user speaking to you.
+        - Keep each under 30 characters (under 15 Chinese characters), different from each other, and useful for moving the plan forward, e.g. answers to your question, "Make it a route", or a tweak to the route you just gave.
+        - Write them in the same language as reply.
+
+        Reply with one json object and no markdown around it: {"reply": "...", "plan": null or a route object, "suggestions": ["...", "..."]}.
 
         Route object rules:
         \(routeRules)
         \(language)
         EXAMPLE JSON OUTPUT WITHOUT A ROUTE:
-        {"reply":"Sai Kung is lovely on a clear day. Do you want seafood by the pier, or a short hike first?","plan":null}
+        {"reply":"Sai Kung is lovely on a clear day. Do you want seafood by the pier, or a short hike first?","plan":null,"suggestions":["Seafood by the pier","A short hike first","Make it a route"]}
         EXAMPLE JSON OUTPUT WITH A ROUTE:
-        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]}}
+        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]},"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
         mode is walk, mtr, or bus.
         Catalog:
         \(catalogLines(catalog))

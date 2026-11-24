@@ -5,13 +5,15 @@ import WTCore
 /// A live route map the reader can pan and pinch, with the same walking line and stop dots as `RouteMapImage`.
 public struct RouteMapView: View {
     let points: [Coordinate]
+    let modes: [String]
     let aspect: CGFloat
 
     @State private var position: MapCameraPosition
     @State private var walked: [CLLocationCoordinate2D] = []
 
-    public init(points: [Coordinate], aspect: CGFloat = 4.0 / 3.0) {
+    public init(points: [Coordinate], modes: [String] = [], aspect: CGFloat = 4.0 / 3.0) {
         self.points = points
+        self.modes = modes
         self.aspect = aspect
         _position = State(initialValue: points.isEmpty
             ? .automatic
@@ -39,8 +41,8 @@ public struct RouteMapView: View {
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .environment(\.colorScheme, .light)
-        .task(id: points.map { "\($0.latitude),\($0.longitude)" }.joined(separator: ";")) {
-            walked = await RouteMapImageStore.walkingRoute(points)
+        .task(id: points.map { "\($0.latitude),\($0.longitude)" }.joined(separator: ";") + modes.joined(separator: ",")) {
+            walked = await RoadRoute.path(points, modes: modes)
         }
     }
 }

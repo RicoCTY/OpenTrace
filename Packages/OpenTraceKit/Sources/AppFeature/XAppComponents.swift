@@ -167,9 +167,10 @@ private struct TabBarGlass: ViewModifier {
             : UIColor(white: 1, alpha: 0.6)
     })
 
+    /// Not `.interactive()`: its white press glow sits on top of the grey pill and washes it out.
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(.regular.tint(Self.tint).interactive(), in: Capsule())
+            content.glassEffect(.regular.tint(Self.tint), in: Capsule())
         } else {
             content
                 .background(.regularMaterial, in: Capsule())

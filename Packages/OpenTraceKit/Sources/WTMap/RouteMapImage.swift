@@ -8,15 +8,18 @@ import WTDesignSystem
 public struct RouteMapImage: View {
     let id: String
     let points: [Coordinate]
+    let modes: [String]
 
     @State private var image: UIImage?
 
-    public init(id: String, points: [Coordinate]) {
+    /// `modes` holds one travel mode per hop ("walk", "mtr" or "bus"). Missing hops are walked.
+    public init(id: String, points: [Coordinate], modes: [String] = []) {
         self.id = id
         self.points = points
+        self.modes = modes
     }
 
-    private var key: String { "\(id)-walk-blue-light" }
+    private var key: String { "\(id)-\(modes.joined(separator: ","))-road-blue-light" }
 
     public var body: some View {
         GeometryReader { geo in
@@ -38,7 +41,7 @@ public struct RouteMapImage: View {
                     return
                 }
                 image = nil
-                let loaded = await RouteMapImageStore.shared.image(key: key, points: points, size: geo.size, style: .light)
+                let loaded = await RouteMapImageStore.shared.image(key: key, points: points, modes: modes, size: geo.size, style: .light)
                 withAnimation(.easeOut(duration: 0.25)) { image = loaded }
             }
         }
@@ -54,9 +57,9 @@ final class RouteMapImageStore {
 
     func cached(_ key: String) -> UIImage? { images[key] }
 
-    func image(key: String, points: [Coordinate], size: CGSize, style: UIUserInterfaceStyle) async -> UIImage? {
+    func image(key: String, points: [Coordinate], modes: [String] = [], size: CGSize, style: UIUserInterfaceStyle) async -> UIImage? {
         guard size.width > 1, size.height > 1, !points.isEmpty else { return nil }
-        let walked = await Self.walkingRoute(points)
+        let walked = await RoadRoute.path(points, modes: modes)
         guard !walked.isEmpty else { return nil }
         let options = MKMapSnapshotter.Options()
         options.region = Self.region(fitting: walked.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) }, aspect: size.width / size.height)
@@ -67,36 +70,6 @@ final class RouteMapImageStore {
         let image = Self.draw(walked, stops: points, on: snapshot)
         images[key] = image
         return image
-    }
-
-    /// Walking directions along the streets. A leg that cannot be routed falls back to a straight join.
-    static func walkingRoute(_ points: [Coordinate]) async -> [CLLocationCoordinate2D] {
-        let stops = points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        guard stops.count > 1 else { return stops }
-        var path: [CLLocationCoordinate2D] = []
-        for (start, end) in zip(stops, stops.dropFirst()) {
-            let leg = await walkingLeg(from: start, to: end)
-            if path.isEmpty {
-                path.append(contentsOf: leg)
-            } else {
-                path.append(contentsOf: leg.dropFirst())
-            }
-        }
-        return path
-    }
-
-    private static func walkingLeg(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) async -> [CLLocationCoordinate2D] {
-        let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: start))
-        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: end))
-        request.transportType = .walking
-        if let route = try? await MKDirections(request: request).calculate().routes.first {
-            let count = route.polyline.pointCount
-            var coordinates = Array(repeating: CLLocationCoordinate2D(), count: count)
-            route.polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: count))
-            if !coordinates.isEmpty { return coordinates }
-        }
-        return [start, end]
     }
 
     /// A thin brand-blue walking line, with a ringed blue dot at every stop.

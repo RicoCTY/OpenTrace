@@ -111,7 +111,7 @@ struct RouteCard: View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan))
+                RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan), modes: plan.legs.map(\.mode))
             }
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 8) {
@@ -511,7 +511,7 @@ struct NotePostScreen: View {
             Color.clear
                 .aspectRatio(4.0 / 3.0, contentMode: .fit)
                 .overlay {
-                    RouteMapView(points: points, aspect: 4.0 / 3.0)
+                    RouteMapView(points: points, modes: plan.legs.map(\.mode), aspect: 4.0 / 3.0)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }

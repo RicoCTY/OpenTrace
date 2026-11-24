@@ -82,10 +82,11 @@ struct PlannerModeSwitch: View {
     })
 }
 
+/// Not `.interactive()`, for the same reason as the tab bar: the press glow hides the grey pill.
 private struct SwitchGlass: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: Capsule())
+            content.glassEffect(.regular, in: Capsule())
         } else {
             content.background(.regularMaterial, in: Capsule())
         }

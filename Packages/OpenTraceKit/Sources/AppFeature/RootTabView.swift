@@ -49,6 +49,8 @@ public struct RootTabView: View {
     /// The place opened from Home's Nearby page. Closing it goes back there.
     @State private var homePlaceID: String?
     @State private var barShrink = HomeChrome()
+    /// Chat history covers the AI page and slides in from the left, where its button sits.
+    @State private var historyOpen = false
     /// Home-indicator inset. The capsule sits over part of it, lower than the safe-area line.
     @State private var bottomSafe: CGFloat = 34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -165,7 +167,6 @@ public struct RootTabView: View {
             let saved = savedRoutes.first { $0.id == plan.id }
             RouteMapScreen(
                 plan: plan,
-                weatherText: weatherText,
                 isSaved: saved != nil,
                 isMine: saved?.mine ?? true,
                 upload: saved?.upload ?? .none,
@@ -257,20 +258,47 @@ public struct RootTabView: View {
                 )
             }
         case .ask:
-            stack(.ask) {
-                PlannerScreen(
-                    loadToken: chatLoad,
-                    seed: chatSeed,
-                    prompt: prompt,
-                    onOpenPlan: openPlan,
-                    onConversationChange: upsertConversation,
-                    onOpenMenu: openYou,
-                    onShowHistory: { push(.chatHistory) },
-                    onNewChat: newPlan,
-                    onPromptConsumed: { prompt = nil },
-                    session: planSession
-                )
-                .geometryGroup()
+            // History sits beside the AI stack, not inside it: the stack hides its navigation bar,
+            // and a nested history page would inherit that and lose its buttons.
+            ZStack {
+                stack(.ask) {
+                    PlannerScreen(
+                        loadToken: chatLoad,
+                        seed: chatSeed,
+                        prompt: prompt,
+                        onOpenPlan: openPlan,
+                        onConversationChange: upsertConversation,
+                        onOpenMenu: openYou,
+                        onShowHistory: { setHistory(true) },
+                        onNewChat: newPlan,
+                        onPromptConsumed: { prompt = nil },
+                        session: planSession
+                    )
+                    .geometryGroup()
+                }
+                if historyOpen {
+                    NavigationStack {
+                        ChatHistoryScreen(
+                            conversations: conversations,
+                            onOpen: { record in
+                                openConversation(record)
+                                setHistory(false)
+                            },
+                            onPin: pinConversation,
+                            onDelete: deleteConversation,
+                            onNew: {
+                                newPlan()
+                                setHistory(false)
+                            },
+                            onClose: { setHistory(false) }
+                        )
+                        .modifier(TabBarClearance(active: showsTabBar, height: tabBarClearance))
+                    }
+                    .tint(Theme.textPrimary)
+                    .environment(\.tabBarShrink, barShrink)
+                    .transition(.move(edge: .leading))
+                    .zIndex(1)
+                }
             }
         case .routes:
             stack(.routes) {
@@ -385,7 +413,8 @@ public struct RootTabView: View {
                 onOpen: openConversation,
                 onPin: pinConversation,
                 onDelete: deleteConversation,
-                onNew: newPlan
+                onNew: newPlan,
+                onClose: { paths[tab] = [] }
             )
         }
     }
@@ -434,6 +463,10 @@ public struct RootTabView: View {
             slideForward = forward
             DispatchQueue.main.async(execute: change)
         }
+    }
+
+    private func setHistory(_ open: Bool) {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) { historyOpen = open }
     }
 
     private func push(_ route: AppRoute) {

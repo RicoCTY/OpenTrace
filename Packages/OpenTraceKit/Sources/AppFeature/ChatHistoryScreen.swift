@@ -9,6 +9,8 @@ struct ChatHistoryScreen: View {
     var onPin: (ChatRecord) -> Void
     var onDelete: (ChatRecord) -> Void
     var onNew: () -> Void
+    /// When set, a leading chevron closes the page. The history page slides in from the left, so it closes back that way.
+    var onClose: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
     @State private var query = ""
@@ -37,6 +39,15 @@ struct ChatHistoryScreen: View {
         .shrinksTabBar()
         .xNavigation(chinese ? zh("對話紀錄") : "Chat History")
         .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onClose) {
+                        Image(systemName: "chevron.left")
+                    }
+                    .tint(Theme.textPrimary)
+                    .accessibilityLabel(chinese ? zh("返回") : "Back")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onNew) {
                     Image(systemName: "square.and.pencil")

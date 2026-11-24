@@ -6,7 +6,6 @@ import WTDesignSystem
 import WTMap
 
 struct RouteMapScreen: View {
-    var weatherText: String
     var isSaved: Bool
     var isMine: Bool
     var upload: SavedRoute.Upload
@@ -35,7 +34,6 @@ struct RouteMapScreen: View {
 
     init(
         plan: Itinerary,
-        weatherText: String = "",
         isSaved: Bool = true,
         isMine: Bool = true,
         upload: SavedRoute.Upload = .none,
@@ -46,7 +44,6 @@ struct RouteMapScreen: View {
         onRemoveFromCommunity: @escaping (Itinerary) -> Void = { _ in }
     ) {
         _draft = State(initialValue: plan)
-        self.weatherText = weatherText
         self.isSaved = isSaved
         self.isMine = isMine
         self.upload = upload
@@ -84,12 +81,13 @@ struct RouteMapScreen: View {
             BottomPanel(detent: $detent) {
                 ScrollView {
                     details
-                        .padding(.bottom, 96)
+                        .padding(.bottom, 120)
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .frame(height: sheetHeight)
+            .ignoresSafeArea(edges: .bottom)
 
             actionBar
         }
@@ -208,60 +206,75 @@ struct RouteMapScreen: View {
     }
 
     private var overview: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(chinese ? zh("路線") : "Route")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.textPrimary)
-                Text(RouteText.routeLine(plan, chinese: chinese))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !plan.summary.isEmpty, plan.summary != plan.title {
+        let modes = plan.legs.map(\.mode).reduce(into: [String]()) { result, mode in
+            if !result.contains(mode) { result.append(mode) }
+        }
+        let notes = plan.safetyNotes.filter { !$0.isEmpty }
+        return VStack(alignment: .leading, spacing: 12) {
+            if !plan.summary.isEmpty, plan.summary != plan.title {
+                overviewCard(symbol: "text.alignleft", title: chinese ? zh("這條路線") : "This route", fill: Theme.fill.opacity(0.55)) {
                     Text(plan.summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(RouteText.meta(plan, chinese: chinese))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.brandText)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-            if !weatherText.isEmpty {
-                HStack {
-                    Text(todayLine).font(.subheadline.weight(.bold))
-                    Spacer()
-                    Label(weatherText, systemImage: "cloud.sun.fill")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                }
-                .foregroundStyle(Theme.onInk)
-                .padding(.horizontal, 16)
-                .frame(height: 52)
-                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityElement(children: .combine)
-            }
-
-            let notes = plan.safetyNotes.filter { !$0.isEmpty }
-            if !notes.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(chinese ? zh("出發前留意") : "Good to know")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Theme.textPrimary)
-                    ForEach(notes, id: \.self) { note in
-                        Label(note, systemImage: "exclamationmark.circle")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
+            if !modes.isEmpty {
+                overviewCard(symbol: "point.topleft.down.to.point.bottomright.curvepath", title: chinese ? zh("怎麼去") : "Getting around", fill: Theme.brandSubtle) {
+                    HStack(spacing: 8) {
+                        ForEach(modes, id: \.self) { mode in
+                            Label(RouteText.modeName(mode, chinese: chinese), systemImage: RouteText.modeSymbol(mode))
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                                .padding(.horizontal, 10)
+                                .frame(height: 30)
+                                .background(Theme.surface, in: Capsule())
+                        }
                     }
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.warningFill.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            overviewCard(symbol: "list.number", title: chinese ? zh("站點次序") : "The stops", fill: Theme.fill.opacity(0.55)) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(plan.stops.enumerated()), id: \.element.id) { index, stop in
+                        HStack(spacing: 10) {
+                            Text("\(index + 1)")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(Theme.onBrand)
+                                .frame(width: 22, height: 22)
+                                .background(Theme.brand, in: Circle())
+                            Text(RouteText.stopName(stop, chinese: chinese))
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.textPrimary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            if !notes.isEmpty {
+                overviewCard(symbol: "exclamationmark.circle", title: chinese ? zh("出發前留意") : "Good to know", fill: Theme.warningFill.opacity(0.12)) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(notes, id: \.self) { note in
+                            Text(note)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private func overviewCard<Content: View>(symbol: String, title: String, fill: Color, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.textPrimary)
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var timeline: some View {
@@ -327,13 +340,6 @@ struct RouteMapScreen: View {
                                     .multilineTextAlignment(.leading)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                            if !stop.tip.isEmpty {
-                                Label(stop.tip, systemImage: "lightbulb")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.textSecondary)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -344,6 +350,18 @@ struct RouteMapScreen: View {
                 .buttonStyle(XPress())
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(chinese ? zh("在地圖上顯示這個站點") : "Shows this stop on the map")
+
+                if !stop.tip.isEmpty {
+                    Label(stop.tip, systemImage: "lightbulb.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.brandSubtle, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                }
 
                 if index < plan.legs.count {
                     legRow(plan.legs[index])
@@ -384,11 +402,11 @@ struct RouteMapScreen: View {
                         Text(option.title)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(option.detail)
                             .font(.footnote)
                             .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
                     Text(RouteText.duration(option.minutes, chinese: chinese))
@@ -413,16 +431,13 @@ struct RouteMapScreen: View {
     }
 
     private func plainLegRow(_ leg: ItineraryLeg) -> some View {
-        let parts = [
-            leg.distanceMeters > 0 ? RouteText.distance(leg.distanceMeters, chinese: chinese) : nil,
-            leg.minutes > 0 ? RouteText.duration(leg.minutes, chinese: chinese) : nil,
-        ].compactMap { $0 }
         let mode = RouteText.modeName(leg.mode, chinese: chinese)
         let detail = leg.instruction.isEmpty ? mode : leg.instruction
-        return HStack(spacing: 6) {
+        return HStack(alignment: .top, spacing: 6) {
             Image(systemName: RouteText.modeSymbol(leg.mode))
-            Text(([detail] + parts).joined(separator: " · "))
-                .lineLimit(2)
+            Text(detail)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote.weight(.semibold))
         .foregroundStyle(Theme.brandText)
@@ -468,7 +483,8 @@ struct RouteMapScreen: View {
             .disabled(uploading || (!isMine && isSaved))
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .padding(.bottom, XTabBar.bottomGap)
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private static let barHeight: CGFloat = 52
@@ -543,13 +559,6 @@ struct RouteMapScreen: View {
             cursor = leave.addingTimeInterval(Double(travel) * 60)
         }
         return result
-    }
-
-    private var todayLine: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: chinese ? ChineseScript.dateLocaleIdentifier : "en_GB")
-        formatter.dateFormat = chinese ? zh("M月d日 EEEE · 今日") : "d MMM EEE · Today"
-        return formatter.string(from: Date())
     }
 
     private static let clock: DateFormatter = {

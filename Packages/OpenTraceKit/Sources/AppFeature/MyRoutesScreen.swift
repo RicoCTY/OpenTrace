@@ -16,6 +16,7 @@ struct MyRoutesScreen: View {
 
     @Environment(\.locale) private var locale
     @State private var query = ""
+    @State private var selectedKind: PlaceKind?
     @State private var pendingDelete: SavedLink?
 
     private var chinese: Bool { locale.prefersChinese }
@@ -23,8 +24,11 @@ struct MyRoutesScreen: View {
 
     private var shown: [SavedLink] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return links }
-        return links.filter { matches($0, term) }
+        return links.filter { link in
+            if let selectedKind, link.kind != selectedKind { return false }
+            if !term.isEmpty, !matches(link, term) { return false }
+            return true
+        }
     }
 
     var body: some View {
@@ -37,6 +41,7 @@ struct MyRoutesScreen: View {
                 GlassCircleButton(symbol: "plus", label: chinese ? zh("加入連結") : "Add a link") { pasteSheet = true }
             }
             searchBar
+            tagBar
             if !linkNotice.isEmpty {
                 Text(linkNotice)
                     .font(.footnote.weight(.semibold))
@@ -51,7 +56,7 @@ struct MyRoutesScreen: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 28) {
-                        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, selectedKind == nil {
                             ForEach(pendingLinks) { item in
                                 pendingCard(item)
                             }
@@ -128,7 +133,30 @@ struct MyRoutesScreen: View {
         .background(Theme.fill, in: Capsule())
         .padding(.horizontal, 16)
         .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    private var tagBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                XChip(chinese ? zh("全部") : "All", selected: selectedKind == nil) {
+                    selectKind(nil)
+                }
+                ForEach(PlaceKind.allCases, id: \.self) { kind in
+                    XChip(kind.title(chinese: chinese), symbol: kind.symbol, selected: selectedKind == kind) {
+                        selectKind(selectedKind == kind ? nil : kind)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollBounceBehavior(.basedOnSize)
         .padding(.bottom, 12)
+    }
+
+    private func selectKind(_ kind: PlaceKind?) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.smooth(duration: 0.2)) { selectedKind = kind }
     }
 
     private func pendingCard(_ item: PendingLink) -> some View {

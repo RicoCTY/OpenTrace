@@ -45,6 +45,7 @@ enum LocalProfile {
     static let bioKey = "opentrace.profile.bio"
     static let joinedKey = "opentrace.profile.joined"
     static let showFootprintKey = "opentrace.profile.showFootprint"
+    static let avatarTintKey = "opentrace.profile.avatarTint"
 
     static func shownName(_ stored: String, chinese: Bool) -> String {
         let trimmed = stored.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,7 +61,7 @@ enum LocalProfile {
     /// Forgets the signed-out account's details on this device.
     static func clear() {
         let defaults = UserDefaults.standard
-        for key in [nameKey, handleKey, bioKey, joinedKey] { defaults.removeObject(forKey: key) }
+        for key in [nameKey, handleKey, bioKey, joinedKey, avatarTintKey] { defaults.removeObject(forKey: key) }
     }
 
     static func markJoinedIfNeeded() {

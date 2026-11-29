@@ -95,11 +95,18 @@ struct UserProfile: Codable, Hashable, Sendable {
     var handle: String?
     var displayName: String?
     var bio: String?
+    var bioZh: String?
+    var avatarTint: String?
     var createdAt: Date?
+
+    var tint: Color? { avatarTint.flatMap(Color.init(hexString:)) }
+    func bio(chinese: Bool) -> String { chinese && !(bioZh ?? "").isEmpty ? (bioZh ?? "") : (bio ?? "") }
 
     enum CodingKeys: String, CodingKey {
         case id, handle, bio
         case displayName = "display_name"
+        case bioZh = "bio_zh"
+        case avatarTint = "avatar_tint"
         case createdAt = "created_at"
     }
 }

@@ -182,11 +182,53 @@ final class ContentStore {
         }
     }
 
+    /// People who follow this account, and people this account follows.
+    /// Pass an id to count another person's follows.
+    func followCounts(for id: UUID? = nil) async -> (followers: Int, following: Int) {
+        guard let userID = id ?? userID else { return (0, 0) }
+        async let followers = countFollows(matching: "following_id", userID: userID)
+        async let following = countFollows(matching: "follower_id", userID: userID)
+        return await (followers, following)
+    }
+
+    /// Another person's public profile. Their private routes stay out of this.
+    func publicProfile(_ id: UUID) async -> UserProfile? {
+        guard let client else { return nil }
+        do {
+            let row: UserProfile = try await client.from("profiles")
+                .select(Self.profileColumns)
+                .eq("id", value: id)
+                .single()
+                .execute()
+                .value
+            return row
+        } catch {
+            Log.error("public profile failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private static let profileColumns = "id, handle, display_name, bio, bio_zh, avatar_tint, created_at"
+
+    private func countFollows(matching column: String, userID: UUID) async -> Int {
+        guard let client else { return 0 }
+        do {
+            let response = try await client.from("follows")
+                .select("follower_id", head: true, count: .exact)
+                .eq(column, value: userID)
+                .execute()
+            return response.count ?? 0
+        } catch {
+            Log.error("follow count failed: \(error.localizedDescription)")
+            return 0
+        }
+    }
+
     func refreshProfile() async {
         guard let client, let userID else { return }
         do {
             let row: UserProfile = try await client.from("profiles")
-                .select("id, handle, display_name, bio, created_at")
+                .select(Self.profileColumns)
                 .eq("id", value: userID)
                 .single()
                 .execute()
@@ -536,23 +578,26 @@ final class ContentStore {
 
     // MARK: Profile
 
-    func updateProfile(name: String, handle: String, bio: String) async throws {
+    func updateProfile(name: String, handle: String, bio: String, tint: String) async throws {
         guard let client, let userID else { throw AppDataError.signedOut }
         struct Changes: Encodable {
             let display_name: String
             let handle: String?
             let bio: String?
+            let avatar_tint: String?
         }
         let cleanHandle = handle.trimmingCharacters(in: .whitespaces).lowercased()
+        let cleanTint = tint.trimmingCharacters(in: .whitespacesAndNewlines)
         let changes = Changes(
             display_name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             handle: cleanHandle.isEmpty ? nil : cleanHandle,
-            bio: bio.isEmpty ? nil : String(bio.prefix(280))
+            bio: bio.isEmpty ? nil : String(bio.prefix(280)),
+            avatar_tint: cleanTint.isEmpty ? nil : cleanTint
         )
         let row: UserProfile = try await client.from("profiles")
             .update(changes)
             .eq("id", value: userID)
-            .select("id, handle, display_name, bio, created_at")
+            .select(Self.profileColumns)
             .single()
             .execute()
             .value
@@ -570,6 +615,11 @@ final class ContentStore {
         defaults.set(profile.bio ?? "", forKey: LocalProfile.bioKey)
         if let created = profile.createdAt {
             defaults.set(created.timeIntervalSince1970, forKey: LocalProfile.joinedKey)
+        }
+        if let tint = profile.avatarTint, !tint.isEmpty {
+            defaults.set(tint, forKey: LocalProfile.avatarTintKey)
+        } else {
+            defaults.removeObject(forKey: LocalProfile.avatarTintKey)
         }
     }
 }

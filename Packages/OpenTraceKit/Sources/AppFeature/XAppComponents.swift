@@ -28,6 +28,8 @@ struct XTabBar: View {
     @State private var restingIndex: Int
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(LocalProfile.nameKey) private var profileName = ""
+    @AppStorage(LocalProfile.avatarTintKey) private var avatarTint = ""
 
     private let tabs = AppTab.allCases
     private var dragging: Bool { dragX != nil }
@@ -114,6 +116,14 @@ struct XTabBar: View {
             }
     }
 
+    private func youAvatar(selected: Bool) -> some View {
+        XAvatar(
+            size: selected ? 25 : 28,
+            initial: avatarTint.isEmpty ? nil : profileName,
+            tint: Color(hexString: avatarTint)
+        )
+    }
+
     private func choose(_ tab: AppTab) {
         onSelect(tab)
     }
@@ -132,7 +142,7 @@ struct XTabBar: View {
             AppLogoMark(size: 27, monochrome: !selected)
         case .you:
             // Selected: the photo shrinks inside a thin black ring, as on Instagram.
-            XAvatar(size: selected ? 25 : 28)
+            youAvatar(selected: selected)
                 .padding(selected ? 2.5 : 1)
                 .overlay {
                     if selected {

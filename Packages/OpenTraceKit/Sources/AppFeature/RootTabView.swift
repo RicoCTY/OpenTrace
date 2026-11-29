@@ -305,13 +305,12 @@ public struct RootTabView: View {
             }
         case .you:
             stack(.you) {
-                YouScreen(
-                    uploads: savedRoutes.filter { $0.sharedAt != nil },
-                    placeCount: savedLinks.count,
-                    onOpen: push,
-                    onFootprint: showFootprint,
+                ProfileScreen(
+                    routes: savedRoutes,
                     onOpenPlan: openPlan,
-                    onUploadFirst: newPlan
+                    onEdit: { push(.account) },
+                    onPlan: newPlan,
+                    onSettings: { push(.settings) }
                 )
             }
         }
@@ -378,19 +377,13 @@ public struct RootTabView: View {
             AboutScreen()
         case .profile:
             ProfileScreen(
-                sharedRoutes: savedRoutes.filter { $0.sharedAt != nil },
-                links: savedLinks,
+                routes: savedRoutes,
                 onOpenPlan: openPlan,
                 onEdit: { push(.account) },
-                onPlan: newPlan,
-                onShowLink: showOnMap
+                onPlan: newPlan
             )
         case .guide(let id):
-            GuideProfileScreen(
-                guideID: id,
-                onOpenPlan: openPlan,
-                onOpenAuthor: openAuthor
-            )
+            ProfileScreen(personID: id, onOpenPlan: openPlan)
         case .note(let id):
             if let route = content.route(id: id) {
                 NotePostScreen(route: route, onOpenAuthor: openAuthor)
@@ -476,11 +469,6 @@ public struct RootTabView: View {
     private func openYou() {
         dismissKeyboard()
         switchTo(.you)
-    }
-
-    private func showFootprint() {
-        switchTo(.map)
-        footprintRequest += 1
     }
 
     private func dismissKeyboard() {

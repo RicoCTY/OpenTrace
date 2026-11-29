@@ -1,6 +1,14 @@
 import Foundation
 import WTCore
 
+/// One clarifying question the AI asks in Chat mode so the user can pick options before getting a route.
+struct ChatQuestion: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var prompt: String
+    var options: [String]
+    var multiSelect: Bool = false
+}
+
 struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     enum Role: String, Codable, Sendable {
         case user
@@ -11,6 +19,8 @@ struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     var role: Role
     var text: String
     var plan: Itinerary?
+    /// Structured questions with selectable choices. Only the latest assistant message shows them.
+    var questions: [ChatQuestion]? = nil
     /// Short replies the user can tap to send next. Only the latest assistant message shows them.
     var suggestions: [String]?
 }

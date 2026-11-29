@@ -435,10 +435,21 @@ struct PlannerScreen: View {
                     ForEach(turns) { turn in
                         turnView(turn)
                     }
-                    if !planning, let last = turns.last, last.role == .assistant,
-                       let suggestions = last.suggestions, !suggestions.isEmpty {
-                        suggestedReplies(suggestions)
+                    if !planning, let last = turns.last, last.role == .assistant {
+                        if let questions = last.questions, !questions.isEmpty {
+                            ChatQuestionCard(
+                                questions: questions,
+                                chinese: asksInChinese
+                            ) { answer in
+                                send(answer)
+                            }
+                            .id("questions-\(last.id.uuidString)")
                             .transition(.opacity)
+                        }
+                        if let suggestions = last.suggestions, !suggestions.isEmpty {
+                            suggestedReplies(suggestions)
+                                .transition(.opacity)
+                        }
                     }
                     if planning {
                         HStack(spacing: 6) {
@@ -1134,8 +1145,9 @@ struct PlannerScreen: View {
                 plan = ruled.plan
                 text += "\n\n" + ruled.note
             }
+            let questions = reply.questions.isEmpty ? nil : reply.questions
             let suggestions = reply.suggestions.isEmpty ? nil : reply.suggestions
-            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: text, plan: plan, suggestions: suggestions)]
+            let updated = snapshot + [ChatMessage(id: UUID(), role: .assistant, text: text, plan: plan, questions: questions, suggestions: suggestions)]
             if chatID == conversationID, turns.map(\.id) == snapshot.map(\.id) {
                 turns = updated
             }
@@ -1224,6 +1236,10 @@ struct PlannerScreen: View {
     private static func apiHistory(_ turns: [ChatMessage]) -> [(role: String, text: String)] {
         turns.suffix(20).map { turn in
             var text = turn.text
+            if let questions = turn.questions, !questions.isEmpty {
+                let asked = questions.map { "\($0.prompt) [\($0.options.joined(separator: ", "))]" }.joined(separator: "; ")
+                text += "\nasked_questions: " + asked
+            }
             if let plan = turn.plan {
                 text += "\nstops: " + plan.stops.map(\.id).joined(separator: ", ")
             }
@@ -1432,6 +1448,136 @@ private struct SoftPress: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.spring(duration: 0.22), value: configuration.isPressed)
+    }
+}
+
+/// Interactive clarifying questions card in Chat mode. Uses `XChip` for selectable options and
+/// submits the user's picks as their next message.
+private struct ChatQuestionCard: View {
+    var questions: [ChatQuestion]
+    var chinese: Bool
+    var onSubmit: (String) -> Void
+
+    @State private var selections: [String: [String]] = [:]
+
+    private var hasSelection: Bool {
+        questions.contains { !(selections[$0.id] ?? []).isEmpty }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(Array(questions.enumerated()), id: \.element.id) { index, question in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(question.prompt)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if question.multiSelect {
+                            Text(chinese ? zh("可多選") : "Multi")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                    }
+                    ChatChipFlow(spacing: 8) {
+                        ForEach(question.options, id: \.self) { option in
+                            let selected = (selections[question.id] ?? []).contains(option)
+                            XChip(option, selected: selected) {
+                                toggle(option, in: question)
+                            }
+                        }
+                    }
+                }
+                if index < questions.count - 1 {
+                    Hairline()
+                }
+            }
+            InkButton(
+                chinese ? zh("送出選擇") : "Continue",
+                symbol: "arrow.right",
+                size: .compact
+            ) {
+                submit()
+            }
+            .disabled(!hasSelection)
+            .opacity(hasSelection ? 1 : 0.4)
+            .padding(.top, 2)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Theme.separator, lineWidth: 1)
+        )
+    }
+
+    private func toggle(_ option: String, in question: ChatQuestion) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        var current = selections[question.id] ?? []
+        if question.multiSelect {
+            if let existing = current.firstIndex(of: option) {
+                current.remove(at: existing)
+            } else {
+                current.append(option)
+            }
+        } else {
+            current = current == [option] ? [] : [option]
+        }
+        selections[question.id] = current
+    }
+
+    private func submit() {
+        let separator = chinese ? "、" : ", "
+        let parts = questions.compactMap { question -> String? in
+            let picked = selections[question.id] ?? []
+            guard !picked.isEmpty else { return nil }
+            return picked.joined(separator: separator)
+        }
+        guard !parts.isEmpty else { return }
+        onSubmit(parts.joined(separator: " · "))
+    }
+}
+
+/// Wrapping horizontal flow layout for selectable option chips.
+private struct ChatChipFlow: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var totalWidth: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > maxWidth {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            totalWidth = max(totalWidth, x + size.width)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: min(maxWidth, totalWidth), height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }
 

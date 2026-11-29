@@ -21,6 +21,7 @@ enum PlaceCatalog {
 struct PlannerReply: Sendable {
     var text: String
     var plan: Itinerary?
+    var questions: [ChatQuestion] = []
     var suggestions: [String] = []
 }
 
@@ -268,12 +269,42 @@ struct DeepSeekPlanner: Sendable {
             .filter { !$0.isEmpty && $0.count <= 60 }
             .reduce(into: [String]()) { kept, item in if !kept.contains(item) { kept.append(item) } }
             .prefix(3)
-        if !words.isEmpty { return PlannerReply(text: words, plan: plan, suggestions: Array(suggestions)) }
+        let questions = parseQuestions(object["questions"])
+        if !words.isEmpty {
+            return PlannerReply(text: words, plan: plan, questions: plan == nil ? questions : [], suggestions: Array(suggestions))
+        }
         if let plan {
             let summary = plan.localizedSummary(chinese: chinese)
             return PlannerReply(text: summary.isEmpty ? madePlan(chinese) : summary, plan: plan, suggestions: Array(suggestions))
         }
+        if !questions.isEmpty {
+            let lead = chinese ? zh("先了解幾個細節，幫你規劃更合適的路線：") : "Tell me a bit more so I can tailor the best route:"
+            return PlannerReply(text: lead, plan: nil, questions: questions, suggestions: Array(suggestions))
+        }
         return PlannerReply(text: object["plan"] is [String: Any] ? noMatch(chinese) : failed(chinese), plan: nil)
+    }
+
+    private static func parseQuestions(_ raw: Any?) -> [ChatQuestion] {
+        guard let list = raw as? [[String: Any]] else { return [] }
+        var result: [ChatQuestion] = []
+        for (index, item) in list.prefix(4).enumerated() {
+            let prompt = (item["prompt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let options = ((item["options"] as? [Any]) ?? [])
+                .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && $0.count <= 40 }
+                .reduce(into: [String]()) { kept, value in if !kept.contains(value) { kept.append(value) } }
+                .prefix(6)
+            guard !prompt.isEmpty, options.count >= 2 else { continue }
+            let id = (item["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let multi = (item["multi_select"] as? Bool) ?? (item["multiSelect"] as? Bool) ?? false
+            result.append(ChatQuestion(
+                id: (id?.isEmpty == false ? id! : "q-\(index)"),
+                prompt: String(prompt.prefix(120)),
+                options: Array(options),
+                multiSelect: multi
+            ))
+        }
+        return result
     }
 
     /// Three different routes from one trip brief. Fewer than three can come back if some cannot be read.
@@ -416,35 +447,42 @@ struct DeepSeekPlanner: Sendable {
         """
     }
 
-    /// Chat mode: a conversation that helps the user decide. A route is attached only when they want one.
+    /// Chat mode: a conversation that helps the user decide. Asks structured questions when helpful so the final route fits well.
     private static func chatPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
         let replyLanguage = chinese
-            ? "Write reply and suggestions in \(ChineseScript.aiLanguage)."
-            : "Write reply and suggestions in English."
+            ? "Write reply, questions, and suggestions in \(ChineseScript.aiLanguage)."
+            : "Write reply, questions, and suggestions in English."
         return """
         You are OpenTrace's Hong Kong trip companion, chatting with the user like a local friend who knows the city well.
-        Help them work out what to do: answer questions, suggest places and ideas, compare options, and plan together.
+        Help them work out what to do: ask smart clarifying questions with selectable options first when needed, then build a tailored route.
 
         How to talk:
-        - Keep replies short and easy to read on a phone: one to three short paragraphs, or a short list.
+        - Keep replies short and easy to read on a phone: one to two short sentences.
         - You may use **bold** and "- " bullet lists in reply. No headings, tables or links.
         - When you name a specific place, use one from the catalog and call it by its catalog name.
-        - If the request is vague, suggest two or three directions and ask one short question, such as which area, how long, or who is coming.
         - Remember what they said earlier in the chat and build on it. When they change their mind, follow the change.
         - Stay on Hong Kong trips, food, places and getting around. Politely steer anything else back.
 
+        Clarifying questions ("questions") — USE THESE TO GIVE MUCH BETTER RESULTS:
+        - Whenever the user wants ideas or a trip plan and hasn't specified key preferences yet (such as area, duration/time of day, who they're going with, vibe/interests, food/budget, or indoor vs outdoor), ask 2 to 3 focused clarifying questions in "questions" and set "plan": null.
+        - Each question has: {"id": "short_key", "prompt": "Short friendly question", "options": ["Option 1", "Option 2", "Option 3", "Option 4"], "multi_select": false or true}.
+        - Give 3 to 5 concise, distinct options per question (each under 20 English characters / under 10 Chinese characters) so the user can tap them quickly.
+        - Set "multi_select": true for interests, food, or vibes where picking several makes sense; false for area, length, or group size.
+        - Never repeat a question the user already answered earlier in the chat.
+        - Do not ask more than 2 rounds of questions. Once the user answers your questions (or says "surprise me" / "just make a route", or already gave specific area + duration + vibe), return the tailored route in "plan" and set "questions": [].
+
         When to attach a route:
-        - Attach "plan" only when the user asks for a route, itinerary or plan, or agrees to one you offered, and you know at least the area or what they enjoy.
-        - When they ask to change a route from earlier in the chat, attach the whole updated route.
-        - Otherwise set "plan" to null. Never attach a route just because a place was mentioned.
+        - Attach "plan" once you know enough to craft a genuinely personalised route (typically after 1 round of questions, or immediately if the user already gave clear preferences or asked to tweak an existing route).
+        - When they ask to change a route from earlier in the chat, attach the whole updated route and set "questions": [].
         - When you attach a route, reply in one or two sentences about why it suits them; the route card shows the stops.
 
         Suggested replies:
-        - Add "suggestions": two or three short messages the user might want to send next, written as the user speaking to you.
-        - Keep each under 30 characters (under 15 Chinese characters), different from each other, and useful for moving the plan forward, e.g. answers to your question, "Make it a route", or a tweak to the route you just gave.
-        - Write them in the same language as reply.
+        - Add "suggestions": 1 to 3 short messages the user might tap next (under 24 characters / under 12 Chinese characters).
+        - When "questions" is non-empty, keep "suggestions" to 1 shortcut like "Surprise me" / "直接幫我規劃" (or []).
+        - When "plan" is returned, offer 2 to 3 useful tweaks like "Add a dinner stop", "Make it shorter", "More indoor stops".
 
-        Reply with one json object and no markdown around it: {"reply": "...", "plan": null or a route object, "suggestions": ["...", "..."]}.
+        Reply with one json object and no markdown around it:
+        {"reply": "...", "plan": null or a route object, "questions": [...], "suggestions": ["...", "..."]}.
 
         Route object rules:
         \(routeRules)
@@ -452,10 +490,10 @@ struct DeepSeekPlanner: Sendable {
         When "plan" is not null, ALWAYS provide BOTH languages inside "plan":
         - title, summary, why, tip, instruction, safety_notes in natural English.
         - title_zh, summary_zh, why_zh, tip_zh, instruction_zh, safety_notes_zh in \(Self.traditionalChineseRule).
-        EXAMPLE JSON OUTPUT WITHOUT A ROUTE:
-        {"reply":"Sai Kung is lovely on a clear day. Do you want seafood by the pier, or a short hike first?","plan":null,"suggestions":["Seafood by the pier","A short hike first","Make it a route"]}
+        EXAMPLE JSON OUTPUT ASKING QUESTIONS:
+        {"reply":"Happy to plan that for you! Pick a few preferences so I can tailor the best route.","plan":null,"questions":[{"id":"area","prompt":"Which area sounds best?","options":["Central & Sheung Wan","Tsim Sha Tsui","Sai Kung","Surprise me"],"multi_select":false},{"id":"duration","prompt":"How long do you have?","options":["2 hours","Half day","Full day"],"multi_select":false},{"id":"vibe","prompt":"What do you enjoy most?","options":["Local food","Views & photos","History","Hidden gems","Indoor / AC"],"multi_select":true}],"suggestions":["Surprise me"]}
         EXAMPLE JSON OUTPUT WITH A ROUTE:
-        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","title_zh":"中環海濱漫步","summary":"A short walk along the harbour.","summary_zh":"沿著海濱輕鬆散步。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[],"safety_notes":["Stay on the pavement."],"safety_notes_zh":["請沿行人路前行。"]},"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
+        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","title_zh":"中環海濱漫步","summary":"A short walk along the harbour.","summary_zh":"沿著海濱輕鬆散步。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[],"safety_notes":["Stay on the pavement."],"safety_notes_zh":["請沿行人路前行。"]},"questions":[],"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
         mode is walk, mtr, or bus.
         Catalog:
         \(catalogLines(catalog))

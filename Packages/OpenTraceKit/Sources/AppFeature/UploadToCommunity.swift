@@ -48,10 +48,14 @@ struct PostComposer: View {
     @AppStorage(CommunityGuidelines.acceptedKey) private var accepted = false
     @State private var title: String
     @State private var caption: String
+    @State private var pairedTitle: String
+    @State private var pairedCaption: String
     @State private var tags: [String] = []
     @State private var newTag = ""
     @State private var tips: [String: String]
+    @State private var pairedTips: [String: String]
     @State private var writing = false
+    @State private var translating = false
     @State private var aiNote: String?
     /// Set once the user types, so the first AI draft doesn't overwrite their words.
     @State private var touched = false
@@ -65,13 +69,16 @@ struct PostComposer: View {
         self.chinese = chinese
         self.onPost = onPost
         self.onCancel = onCancel
-        _title = State(initialValue: plan.title)
-        _caption = State(initialValue: plan.summary)
-        _tips = State(initialValue: Dictionary(plan.stops.map { ($0.id, $0.tip) }, uniquingKeysWith: { first, _ in first }))
+        _title = State(initialValue: plan.localizedTitle(chinese: chinese))
+        _caption = State(initialValue: plan.localizedSummary(chinese: chinese))
+        _pairedTitle = State(initialValue: plan.localizedTitle(chinese: !chinese))
+        _pairedCaption = State(initialValue: plan.localizedSummary(chinese: !chinese))
+        _tips = State(initialValue: Dictionary(plan.stops.map { ($0.id, $0.localizedTip(chinese: chinese)) }, uniquingKeysWith: { first, _ in first }))
+        _pairedTips = State(initialValue: Dictionary(plan.stops.map { ($0.id, $0.localizedTip(chinese: !chinese)) }, uniquingKeysWith: { first, _ in first }))
     }
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var canPost: Bool { !trimmedTitle.isEmpty && !writing }
+    private var canPost: Bool { !trimmedTitle.isEmpty && !writing && !translating }
 
     var body: some View {
         NavigationStack {
@@ -114,9 +121,13 @@ struct PostComposer: View {
                     Button(chinese ? zh("取消") : "Cancel", action: onCancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(chinese ? zh("發佈") : "Post", action: post)
-                        .fontWeight(.semibold)
-                        .disabled(!canPost)
+                    if translating {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button(chinese ? zh("發佈") : "Post", action: post)
+                            .fontWeight(.semibold)
+                            .disabled(!canPost)
+                    }
                 }
             }
             .onChange(of: title) { _, _ in if focus != nil { touched = true } }
@@ -318,30 +329,115 @@ struct PostComposer: View {
         }
         guard replacing || !touched else { return }
         withAnimation(.easeOut(duration: 0.2)) {
-            title = draft.title
-            caption = draft.caption
+            if chinese {
+                title = zh(draft.titleZh)
+                caption = zh(draft.captionZh)
+                pairedTitle = draft.title
+                pairedCaption = draft.caption
+                for (id, tip) in draft.tipsZh { tips[id] = zh(tip) }
+                for (id, tip) in draft.tips { pairedTips[id] = tip }
+            } else {
+                title = draft.title
+                caption = draft.caption
+                pairedTitle = draft.titleZh
+                pairedCaption = draft.captionZh
+                for (id, tip) in draft.tips { tips[id] = tip }
+                for (id, tip) in draft.tipsZh { pairedTips[id] = tip }
+            }
             tags = draft.tags
-            for (id, tip) in draft.tips { tips[id] = tip }
         }
         touched = false
     }
 
     private func post() {
         focus = nil
-        if accepted { finish() } else { askingGuidelines = true }
+        if accepted { startFinish() } else { askingGuidelines = true }
     }
 
-    private func finish() {
+    private func startFinish() {
+        guard !translating else { return }
+        let currentTitle = String(trimmedTitle.prefix(120))
+        let currentCaption = String(caption.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
+        let cleanedTips = Dictionary(uniqueKeysWithValues: plan.stops.map { stop in
+            (stop.id, (tips[stop.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        })
+        let needsTranslation = touched
+            || pairedTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || pairedTitle == currentTitle
+        guard needsTranslation else {
+            commit(
+                currentTitle: currentTitle,
+                currentCaption: currentCaption,
+                currentTips: cleanedTips,
+                otherTitle: pairedTitle,
+                otherCaption: pairedCaption,
+                otherTips: pairedTips
+            )
+            return
+        }
+        translating = true
+        Task {
+            defer { translating = false }
+            let configuration = AppConfiguration.load()
+            let planner = DeepSeekPlanner(apiKey: configuration.deepSeekAPIKey, model: configuration.deepSeekModel)
+            let translated = await planner.translatePost(
+                title: currentTitle,
+                caption: currentCaption,
+                tips: cleanedTips,
+                toChinese: !chinese
+            )
+            commit(
+                currentTitle: currentTitle,
+                currentCaption: currentCaption,
+                currentTips: cleanedTips,
+                otherTitle: translated?.title ?? pairedTitle,
+                otherCaption: translated?.caption ?? pairedCaption,
+                otherTips: translated?.tips ?? pairedTips
+            )
+        }
+    }
+
+    private func commit(
+        currentTitle: String,
+        currentCaption: String,
+        currentTips: [String: String],
+        otherTitle: String,
+        otherCaption: String,
+        otherTips: [String: String]
+    ) {
         var edited = plan
-        edited.title = String(trimmedTitle.prefix(120))
-        edited.summary = String(caption.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
+        let cleanOtherTitle = String(otherTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        let cleanOtherCaption = String(otherCaption.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
+        if chinese {
+            edited.title = cleanOtherTitle.isEmpty ? currentTitle : cleanOtherTitle
+            edited.titleZh = ChineseScript.traditional(currentTitle)
+            edited.summary = cleanOtherCaption.isEmpty ? currentCaption : cleanOtherCaption
+            edited.summaryZh = ChineseScript.traditional(currentCaption)
+        } else {
+            edited.title = currentTitle
+            edited.titleZh = cleanOtherTitle.isEmpty ? nil : ChineseScript.traditional(cleanOtherTitle)
+            edited.summary = currentCaption
+            edited.summaryZh = cleanOtherCaption.isEmpty ? nil : ChineseScript.traditional(cleanOtherCaption)
+        }
         edited.stops = plan.stops.map { stop in
             var stop = stop
-            stop.tip = (tips[stop.id] ?? stop.tip).trimmingCharacters(in: .whitespacesAndNewlines)
+            let primaryTip = currentTips[stop.id] ?? ""
+            let secondaryTip = (otherTips[stop.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if chinese {
+                stop.tip = secondaryTip.isEmpty ? primaryTip : secondaryTip
+                stop.tipZh = primaryTip.isEmpty ? nil : ChineseScript.traditional(primaryTip)
+            } else {
+                stop.tip = primaryTip
+                stop.tipZh = secondaryTip.isEmpty ? nil : ChineseScript.traditional(secondaryTip)
+            }
             return stop
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         onPost(edited, tags)
+    }
+
+    private func finish() {
+        startFinish()
     }
 }
 

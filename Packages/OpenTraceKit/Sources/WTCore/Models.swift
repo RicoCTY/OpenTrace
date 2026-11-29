@@ -214,10 +214,12 @@ public struct ItineraryStop: Codable, Sendable, Equatable, Identifiable {
     public var longitude: Double
     public var dwellMin: Int
     public var why: String
+    public var whyZh: String?
     public var tip: String
+    public var tipZh: String?
     public var amenityIDs: [String]
 
-    public init(id: String, nameEn: String, nameZh: String, latitude: Double, longitude: Double, dwellMin: Int, why: String, tip: String, amenityIDs: [String] = []) {
+    public init(id: String, nameEn: String, nameZh: String, latitude: Double, longitude: Double, dwellMin: Int, why: String, whyZh: String? = nil, tip: String, tipZh: String? = nil, amenityIDs: [String] = []) {
         self.id = id
         self.nameEn = nameEn
         self.nameZh = nameZh
@@ -225,8 +227,22 @@ public struct ItineraryStop: Codable, Sendable, Equatable, Identifiable {
         self.longitude = longitude
         self.dwellMin = dwellMin
         self.why = why
+        self.whyZh = whyZh
         self.tip = tip
+        self.tipZh = tipZh
         self.amenityIDs = amenityIDs
+    }
+
+    public func localizedWhy(chinese: Bool) -> String {
+        if chinese, let whyZh, !whyZh.isEmpty { return zh(whyZh) }
+        if !why.isEmpty { return chinese ? zh(why) : why }
+        return whyZh.map { chinese ? zh($0) : $0 } ?? ""
+    }
+
+    public func localizedTip(chinese: Bool) -> String {
+        if chinese, let tipZh, !tipZh.isEmpty { return zh(tipZh) }
+        if !tip.isEmpty { return chinese ? zh(tip) : tip }
+        return tipZh.map { chinese ? zh($0) : $0 } ?? ""
     }
 }
 
@@ -234,6 +250,7 @@ public struct ItineraryLeg: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var mode: String
     public var instruction: String
+    public var instructionZh: String?
     public var minutes: Int
     public var distanceMeters: Int
     public var lineCode: String?
@@ -243,10 +260,11 @@ public struct ItineraryLeg: Codable, Sendable, Equatable, Identifiable {
     /// Ways to make a hop too long to walk, fastest first. The leg itself follows the first one.
     public var options: [TransitOption]?
 
-    public init(id: String, mode: String, instruction: String, minutes: Int, distanceMeters: Int, lineCode: String? = nil, lineColorHex: String? = nil, fromName: String = "", toName: String = "", options: [TransitOption]? = nil) {
+    public init(id: String, mode: String, instruction: String, instructionZh: String? = nil, minutes: Int, distanceMeters: Int, lineCode: String? = nil, lineColorHex: String? = nil, fromName: String = "", toName: String = "", options: [TransitOption]? = nil) {
         self.id = id
         self.mode = mode
         self.instruction = instruction
+        self.instructionZh = instructionZh
         self.minutes = minutes
         self.distanceMeters = distanceMeters
         self.lineCode = lineCode
@@ -255,6 +273,12 @@ public struct ItineraryLeg: Codable, Sendable, Equatable, Identifiable {
         self.toName = toName
         self.options = options
     }
+
+    public func localizedInstruction(chinese: Bool) -> String {
+        if chinese, let instructionZh, !instructionZh.isEmpty { return zh(instructionZh) }
+        if !instruction.isEmpty { return chinese ? zh(instruction) : instruction }
+        return instructionZh.map { chinese ? zh($0) : $0 } ?? ""
+    }
 }
 
 /// One MTR or bus suggestion for a long hop, e.g. "Tsuen Wan line" · "Central → Mong Kok · 4 stops".
@@ -262,47 +286,98 @@ public struct TransitOption: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var mode: String
     public var title: String
+    public var titleZh: String?
     public var detail: String
+    public var detailZh: String?
     /// The whole option as a sentence for the chat reply, e.g. "the Tsuen Wan line from Central to Mong Kok".
     public var sentence: String
+    public var sentenceZh: String?
     public var minutes: Int
     public var lineCode: String?
     public var lineColorHex: String?
 
-    public init(id: String, mode: String, title: String, detail: String, sentence: String, minutes: Int, lineCode: String? = nil, lineColorHex: String? = nil) {
+    public init(id: String, mode: String, title: String, titleZh: String? = nil, detail: String, detailZh: String? = nil, sentence: String, sentenceZh: String? = nil, minutes: Int, lineCode: String? = nil, lineColorHex: String? = nil) {
         self.id = id
         self.mode = mode
         self.title = title
+        self.titleZh = titleZh
         self.detail = detail
+        self.detailZh = detailZh
         self.sentence = sentence
+        self.sentenceZh = sentenceZh
         self.minutes = minutes
         self.lineCode = lineCode
         self.lineColorHex = lineColorHex
+    }
+
+    public func localizedTitle(chinese: Bool) -> String {
+        if chinese, let titleZh, !titleZh.isEmpty { return zh(titleZh) }
+        return chinese ? zh(title) : title
+    }
+
+    public func localizedDetail(chinese: Bool) -> String {
+        if chinese, let detailZh, !detailZh.isEmpty { return zh(detailZh) }
+        return chinese ? zh(detail) : detail
+    }
+
+    public func localizedSentence(chinese: Bool) -> String {
+        if chinese, let sentenceZh, !sentenceZh.isEmpty { return zh(sentenceZh) }
+        return chinese ? zh(sentence) : sentence
     }
 }
 
 public struct Itinerary: Codable, Sendable, Equatable, Identifiable {
     public var id: UUID
     public var title: String
+    public var titleZh: String?
     public var summary: String
+    public var summaryZh: String?
     public var stops: [ItineraryStop]
     public var legs: [ItineraryLeg]
     public var safetyNotes: [String]
+    public var safetyNotesZh: [String]?
     public var usedFallback: Bool
     public var createdAt: Date
 
-    public init(id: UUID = UUID(), title: String, summary: String, stops: [ItineraryStop], legs: [ItineraryLeg], safetyNotes: [String] = [], usedFallback: Bool = false, createdAt: Date = Date()) {
+    public init(id: UUID = UUID(), title: String, titleZh: String? = nil, summary: String, summaryZh: String? = nil, stops: [ItineraryStop], legs: [ItineraryLeg], safetyNotes: [String] = [], safetyNotesZh: [String]? = nil, usedFallback: Bool = false, createdAt: Date = Date()) {
         self.id = id
         self.title = title
+        self.titleZh = titleZh
         self.summary = summary
+        self.summaryZh = summaryZh
         self.stops = stops
         self.legs = legs
         self.safetyNotes = safetyNotes
+        self.safetyNotesZh = safetyNotesZh
         self.usedFallback = usedFallback
         self.createdAt = createdAt
     }
 
     public var durationMin: Int { stops.reduce(0) { $0 + $1.dwellMin } + legs.reduce(0) { $0 + $1.minutes } }
+
+    public var isBilingual: Bool {
+        !(titleZh ?? "").isEmpty || !(summaryZh ?? "").isEmpty
+    }
+
+    public func localizedTitle(chinese: Bool) -> String {
+        if chinese, let titleZh, !titleZh.isEmpty { return zh(titleZh) }
+        if !title.isEmpty { return chinese ? zh(title) : title }
+        return titleZh.map { chinese ? zh($0) : $0 } ?? ""
+    }
+
+    public func localizedSummary(chinese: Bool) -> String {
+        if chinese, let summaryZh, !summaryZh.isEmpty { return zh(summaryZh) }
+        if !summary.isEmpty { return chinese ? zh(summary) : summary }
+        return summaryZh.map { chinese ? zh($0) : $0 } ?? ""
+    }
+
+    public func localizedSafetyNotes(chinese: Bool) -> [String] {
+        if chinese, let safetyNotesZh {
+            let clean = safetyNotesZh.filter { !$0.isEmpty }.map { zh($0) }
+            if !clean.isEmpty { return clean }
+        }
+        return safetyNotes.filter { !$0.isEmpty }.map { chinese ? zh($0) : $0 }
+    }
 }
 
 public struct PlanRequest: Codable, Sendable, Equatable {

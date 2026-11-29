@@ -333,23 +333,28 @@ final class ContentStore {
         pending[id] != nil || myRoutes.contains { $0.id == id }
     }
 
-    /// True when the user already saved a copy of this post's route into My routes.
-    func hasRouteCopy(of route: RemoteRoute, chinese: Bool) -> Bool {
+    /// Returns the id of the user's private copy of this post's route, if one exists in My routes.
+    func routeCopyID(of route: RemoteRoute, chinese: Bool) -> UUID? {
         if let copyID = copiedSources[route.id],
            pending[copyID] != nil || myRoutes.contains(where: { $0.id == copyID && $0.mine == true }) {
-            return true
+            return copyID
         }
         let stopIDs = route.stops.map(\.id)
-        guard !stopIDs.isEmpty else { return false }
+        guard !stopIDs.isEmpty else { return nil }
         let titles = Set([route.title, route.titleZh, route.title(chinese: chinese)].filter { !$0.isEmpty })
-        if pending.values.contains(where: { $0.stops.map(\.id) == stopIDs && titles.contains($0.title) }) {
-            return true
+        if let local = pending.values.first(where: { $0.stops.map(\.id) == stopIDs && titles.contains($0.title) }) {
+            return local.id
         }
-        return myRoutes.contains { item in
+        return myRoutes.first { item in
             item.mine == true
                 && item.stops.map(\.id) == stopIDs
                 && (titles.contains(item.title) || titles.contains(item.title(chinese: chinese)))
-        }
+        }?.id
+    }
+
+    /// True when the user already saved a copy of this post's route into My routes.
+    func hasRouteCopy(of route: RemoteRoute, chinese: Bool) -> Bool {
+        routeCopyID(of: route, chinese: chinese) != nil
     }
 
     /// Saves a private copy of another person's route into My routes (separate from bookmarking the post).
@@ -369,6 +374,12 @@ final class ContentStore {
         }
         await saveOwn(copy)
         return copy
+    }
+
+    /// Removes the user's saved copy of another person's route from My routes.
+    func removeRouteCopy(of route: RemoteRoute, chinese: Bool) async {
+        guard let copyID = routeCopyID(of: route, chinese: chinese) else { return }
+        await delete(copyID)
     }
 
     /// Plans that appear in a chat are kept in My Routes, unless the user removed them.
@@ -404,7 +415,19 @@ final class ContentStore {
             return
         }
         pending[plan.id] = plan
-        struct Params: Encodable {
+        struct BilingualParams: Encodable {
+            let p_id: UUID
+            let p_title: String
+            let p_description: String
+            let p_stops: [ItineraryStop]
+            let p_legs: [ItineraryLeg]
+            let p_distance_m: Int
+            let p_duration_min: Int
+            let p_tags: [String]
+            let p_title_zh: String
+            let p_description_zh: String
+        }
+        struct LegacyParams: Encodable {
             let p_id: UUID
             let p_title: String
             let p_description: String
@@ -414,17 +437,40 @@ final class ContentStore {
             let p_duration_min: Int
             let p_tags: [String]
         }
+        let titleEn = String(plan.title.prefix(120))
+        let titleZh = String((plan.titleZh ?? "").prefix(120))
+        let descriptionEn = plan.summary
+        let descriptionZh = plan.summaryZh ?? ""
+        let stops = Array(plan.stops.prefix(20))
+        let distanceM = plan.legs.reduce(0) { $0 + $1.distanceMeters }
         do {
-            let saved: RemoteRoute = try await client.call("upsert_my_route", Params(
-                p_id: plan.id,
-                p_title: String(plan.title.prefix(120)),
-                p_description: plan.summary,
-                p_stops: Array(plan.stops.prefix(20)),
-                p_legs: plan.legs,
-                p_distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
-                p_duration_min: plan.durationMin,
-                p_tags: []
-            ))
+            let saved: RemoteRoute
+            do {
+                saved = try await client.call("upsert_my_route", BilingualParams(
+                    p_id: plan.id,
+                    p_title: titleEn,
+                    p_description: descriptionEn,
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: [],
+                    p_title_zh: titleZh,
+                    p_description_zh: descriptionZh
+                ))
+            } catch {
+                guard Self.isMissingBilingualSignature(error) else { throw error }
+                saved = try await client.call("upsert_my_route", LegacyParams(
+                    p_id: plan.id,
+                    p_title: titleEn,
+                    p_description: descriptionEn,
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: []
+                ))
+            }
             pending[plan.id] = nil
             myRoutes.removeAll { $0.id == saved.id }
             myRoutes.insert(saved, at: 0)
@@ -441,7 +487,12 @@ final class ContentStore {
     func delete(_ id: UUID) async {
         guard let client, let userID else { return }
         let before = myRoutes
+        let beforeFeed = feed
+        let wasOwn = myRoutes.contains { $0.id == id && $0.mine == true }
         myRoutes.removeAll { $0.id == id }
+        if wasOwn {
+            feed.removeAll { $0.id == id }
+        }
         pending[id] = nil
         let staleCopies = copiedSources.filter { $0.value == id }.map(\.key)
         if !staleCopies.isEmpty {
@@ -458,8 +509,10 @@ final class ContentStore {
             struct Params: Encodable { let p_id: UUID }
             try await client.perform("delete_my_route", Params(p_id: id))
             cache.write(myRoutes, key: "myRoutes.\(userID)")
+            if wasOwn { cache.write(feed, key: "feed.\(scope)") }
         } catch {
             myRoutes = before
+            feed = beforeFeed
             errorMessage = AuthMessage(error).english
         }
     }
@@ -477,7 +530,19 @@ final class ContentStore {
         guard let client, let userID else {
             return .failed(AppDataError.signedOut.localizedDescription)
         }
-        struct Params: Encodable {
+        struct BilingualParams: Encodable {
+            let p_id: UUID
+            let p_title: String
+            let p_description: String
+            let p_stops: [ItineraryStop]
+            let p_legs: [ItineraryLeg]
+            let p_distance_m: Int
+            let p_duration_min: Int
+            let p_tags: [String]
+            let p_title_zh: String
+            let p_description_zh: String
+        }
+        struct LegacyParams: Encodable {
             let p_id: UUID
             let p_title: String
             let p_description: String
@@ -491,17 +556,40 @@ final class ContentStore {
             let moderation_status: String
             let route: RemoteRoute
         }
+        let titleEn = String(plan.title.prefix(120))
+        let titleZh = String((plan.titleZh ?? "").prefix(120))
+        let descriptionEn = plan.summary
+        let descriptionZh = plan.summaryZh ?? ""
+        let stops = Array(plan.stops.prefix(20))
+        let distanceM = plan.legs.reduce(0) { $0 + $1.distanceMeters }
         do {
-            let reply: Reply = try await client.call("publish_route", Params(
-                p_id: plan.id,
-                p_title: String(plan.title.prefix(120)),
-                p_description: plan.summary,
-                p_stops: Array(plan.stops.prefix(20)),
-                p_legs: plan.legs,
-                p_distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
-                p_duration_min: plan.durationMin,
-                p_tags: tags
-            ))
+            let reply: Reply
+            do {
+                reply = try await client.call("publish_route", BilingualParams(
+                    p_id: plan.id,
+                    p_title: titleEn,
+                    p_description: descriptionEn,
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: tags,
+                    p_title_zh: titleZh,
+                    p_description_zh: descriptionZh
+                ))
+            } catch {
+                guard Self.isMissingBilingualSignature(error) else { throw error }
+                reply = try await client.call("publish_route", LegacyParams(
+                    p_id: plan.id,
+                    p_title: String(plan.localizedTitle(chinese: chinese).prefix(120)),
+                    p_description: plan.localizedSummary(chinese: chinese),
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: tags
+                ))
+            }
             pending[plan.id] = nil
             undismiss(plan.id)
             myRoutes.removeAll { $0.id == reply.route.id }
@@ -515,6 +603,11 @@ final class ContentStore {
             let code = ["rate_limited", "duplicate_route", "not_your_route", "invalid_title", "invalid_stops"].first { text.contains($0) }
             return .failed(Self.uploadMessage(code, chinese: chinese))
         }
+    }
+
+    private static func isMissingBilingualSignature(_ error: Error) -> Bool {
+        let text = String(describing: error)
+        return text.contains("PGRST202") || text.contains("p_title_zh") || text.contains("schema cache")
     }
 
     private static func uploadMessage(_ code: String?, chinese: Bool) -> String {

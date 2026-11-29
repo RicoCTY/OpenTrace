@@ -95,4 +95,61 @@ final class ItineraryParserTests: XCTestCase {
     func testPlainTextIsUnreadable() {
         XCTAssertEqual(ItineraryParser.parse("I would start at the harbour.", catalog: [taiKwun]), .unreadable)
     }
+
+    func testParsesBilingualFieldsAndLocalizes() {
+        let raw = """
+        {
+          "title": "Central Heritage Walk",
+          "title_zh": "中環歷史散步",
+          "summary": "Explore two restored landmarks.",
+          "summary_zh": "漫步兩個活化歷史地標。",
+          "stops": [
+            {
+              "poi_id": "poi-tai-kwun",
+              "dwell_min": 45,
+              "why": "Historic courtyards",
+              "why_zh": "歷史庭院與展覽",
+              "tip": "Go in the morning",
+              "tip_zh": "早上人流較少"
+            },
+            {
+              "poi_id": "poi-pmq",
+              "dwell_min": 30,
+              "why": "Local design shops",
+              "why_zh": "本地設計小店",
+              "tip": "Check the courtyard market",
+              "tip_zh": "留意中庭市集"
+            }
+          ],
+          "legs": [
+            {
+              "mode": "walk",
+              "minutes": 8,
+              "instruction": "Walk up Hollywood Road",
+              "instruction_zh": "沿荷李活道步行前往"
+            }
+          ],
+          "safety_notes": ["Wear comfortable shoes"],
+          "safety_notes_zh": ["建議穿著舒適步鞋"]
+        }
+        """
+
+        guard case .plan(let plan) = ItineraryParser.parse(raw, catalog: [taiKwun, pmq]) else {
+            return XCTFail("Expected a bilingual plan")
+        }
+
+        XCTAssertTrue(plan.isBilingual)
+        XCTAssertEqual(plan.localizedTitle(chinese: false), "Central Heritage Walk")
+        XCTAssertEqual(plan.localizedTitle(chinese: true), zh("中環歷史散步"))
+        XCTAssertEqual(plan.localizedSummary(chinese: false), "Explore two restored landmarks.")
+        XCTAssertEqual(plan.localizedSummary(chinese: true), zh("漫步兩個活化歷史地標。"))
+        XCTAssertEqual(plan.stops[0].localizedWhy(chinese: false), "Historic courtyards")
+        XCTAssertEqual(plan.stops[0].localizedWhy(chinese: true), zh("歷史庭院與展覽"))
+        XCTAssertEqual(plan.stops[0].localizedTip(chinese: false), "Go in the morning")
+        XCTAssertEqual(plan.stops[0].localizedTip(chinese: true), zh("早上人流較少"))
+        XCTAssertEqual(plan.legs[0].localizedInstruction(chinese: false), "Walk up Hollywood Road")
+        XCTAssertEqual(plan.legs[0].localizedInstruction(chinese: true), zh("沿荷李活道步行前往"))
+        XCTAssertEqual(plan.localizedSafetyNotes(chinese: false), ["Wear comfortable shoes"])
+        XCTAssertEqual(plan.localizedSafetyNotes(chinese: true), [zh("建議穿著舒適步鞋")])
+    }
 }

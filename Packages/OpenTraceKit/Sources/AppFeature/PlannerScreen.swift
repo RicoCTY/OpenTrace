@@ -269,7 +269,9 @@ struct PlannerScreen: View {
             let messages = [ChatMessage(id: UUID(), role: .user, text: summary.isEmpty ? text : summary)]
                 + ruled.enumerated().map { index, plan in
                     let heading = chinese ? zh("路線 \(index + 1)") : "Route \(index + 1)"
-                    let body = plan.summary.isEmpty ? plan.title : plan.summary
+                    let body = plan.localizedSummary(chinese: chinese).isEmpty
+                        ? plan.localizedTitle(chinese: chinese)
+                        : plan.localizedSummary(chinese: chinese)
                     return ChatMessage(id: UUID(), role: .assistant, text: "\(heading): \(body)", plan: plan)
                 }
             if let title = ChatRecord.title(from: messages) {
@@ -363,12 +365,13 @@ struct PlannerScreen: View {
                 Text(RouteText.duration(plan.durationMin, chinese: chinese))
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(Theme.brandText)
-                Text(plan.title)
+                Text(plan.localizedTitle(chinese: chinese))
                     .font(.title3.weight(.heavy))
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                if !plan.summary.isEmpty {
-                    Text(plan.summary)
+                let summary = plan.localizedSummary(chinese: chinese)
+                if !summary.isEmpty {
+                    Text(summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(4)
@@ -529,7 +532,7 @@ struct PlannerScreen: View {
                     .frame(height: 170)
                 Hairline()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(plan.title)
+                    Text(plan.localizedTitle(chinese: chinese))
                         .font(.body.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
@@ -557,7 +560,7 @@ struct PlannerScreen: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.separator, lineWidth: 1))
         }
         .buttonStyle(SoftPress())
-        .accessibilityLabel("\(plan.title). \(RouteText.routeLine(plan, chinese: chinese))")
+        .accessibilityLabel("\(plan.localizedTitle(chinese: chinese)). \(RouteText.routeLine(plan, chinese: chinese))")
         .accessibilityHint(chinese ? zh("在地圖上開啟這條路線") : "Opens this route on the map")
     }
 

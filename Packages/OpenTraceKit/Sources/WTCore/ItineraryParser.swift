@@ -107,6 +107,10 @@ public enum ItineraryParser {
         var seen: Set<String> = []
         for item in draft.stops {
             guard let place = places[item.poiID], seen.insert(place.id).inserted else { continue }
+            let whyEn = clip(item.why, 160)
+            let whyZh = clip(item.whyZh, 160)
+            let tipEn = clip(item.tip, 160)
+            let tipZh = clip(item.tipZh, 160)
             stops.append(ItineraryStop(
                 id: place.id,
                 nameEn: place.nameEn,
@@ -114,19 +118,31 @@ public enum ItineraryParser {
                 latitude: place.latitude,
                 longitude: place.longitude,
                 dwellMin: min(360, max(10, item.dwellMin)),
-                why: clip(item.why, 160),
-                tip: clip(item.tip, 160)
+                why: whyEn.isEmpty ? whyZh : whyEn,
+                whyZh: whyZh.isEmpty ? nil : whyZh,
+                tip: tipEn.isEmpty ? tipZh : tipEn,
+                tipZh: tipZh.isEmpty ? nil : tipZh
             ))
             if stops.count == 8 { break }
         }
-        let title = clip(draft.title, 80)
+        let titleEn = clip(draft.title, 80)
+        let titleZh = clip(draft.titleZh, 80)
+        let title = titleEn.isEmpty ? titleZh : titleEn
+        let summaryEn = clip(draft.summary, 360)
+        let summaryZh = clip(draft.summaryZh, 360)
+        let summary = summaryEn.isEmpty ? summaryZh : summaryEn
+        let notesEn = draft.safetyNotes.prefix(3).map { clip($0, 160) }.filter { !$0.isEmpty }
+        let notesZh = draft.safetyNotesZh.prefix(3).map { clip($0, 160) }.filter { !$0.isEmpty }
         guard !stops.isEmpty, !title.isEmpty else { return nil }
         return Itinerary(
             title: title,
-            summary: clip(draft.summary, 360),
+            titleZh: titleZh.isEmpty ? nil : titleZh,
+            summary: summary,
+            summaryZh: summaryZh.isEmpty ? nil : summaryZh,
             stops: stops,
             legs: makeLegs(draft.legs, stops: stops),
-            safetyNotes: draft.safetyNotes.prefix(3).map { clip($0, 160) }.filter { !$0.isEmpty }
+            safetyNotes: notesEn.isEmpty ? notesZh : notesEn,
+            safetyNotesZh: notesZh.isEmpty ? nil : notesZh
         )
     }
 
@@ -161,10 +177,13 @@ public enum ItineraryParser {
             } else {
                 minutes = estimatedMinutes(from: from, to: to, mode: mode)
             }
+            let instructionEn = clip(draft?.instruction ?? "", 180)
+            let instructionZh = clip(draft?.instructionZh ?? "", 180)
             return ItineraryLeg(
                 id: "\(from.id)-\(to.id)",
                 mode: mode,
-                instruction: clip(draft?.instruction ?? "", 180),
+                instruction: instructionEn.isEmpty ? instructionZh : instructionEn,
+                instructionZh: instructionZh.isEmpty ? nil : instructionZh,
                 minutes: minutes,
                 distanceMeters: Int(GeoMath.distanceMeters(
                     fromLat: from.latitude,
@@ -217,23 +236,32 @@ private struct PlanList: Decodable {
 
 private struct Draft: Decodable {
     var title: String
+    var titleZh: String
     var summary: String
+    var summaryZh: String
     var stops: [StopDraft]
     var legs: [LegDraft]
     var safetyNotes: [String]
+    var safetyNotesZh: [String]
 
     enum CodingKeys: String, CodingKey {
         case title, summary, stops, legs
+        case titleZh = "title_zh"
+        case summaryZh = "summary_zh"
         case safetyNotes = "safety_notes"
+        case safetyNotesZh = "safety_notes_zh"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        titleZh = try container.decodeIfPresent(String.self, forKey: .titleZh) ?? ""
         summary = try container.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        summaryZh = try container.decodeIfPresent(String.self, forKey: .summaryZh) ?? ""
         stops = try container.decodeIfPresent([Lossy<StopDraft>].self, forKey: .stops)?.compactMap(\.value) ?? []
         legs = try container.decodeIfPresent([Lossy<LegDraft>].self, forKey: .legs)?.compactMap(\.value) ?? []
         safetyNotes = try container.decodeIfPresent([String].self, forKey: .safetyNotes) ?? []
+        safetyNotesZh = try container.decodeIfPresent([String].self, forKey: .safetyNotesZh) ?? []
     }
 }
 
@@ -241,12 +269,16 @@ private struct StopDraft: Decodable {
     var poiID: String
     var dwellMin: Int
     var why: String
+    var whyZh: String
     var tip: String
+    var tipZh: String
 
     enum CodingKeys: String, CodingKey {
         case poiID = "poi_id"
         case dwellMin = "dwell_min"
         case why, tip
+        case whyZh = "why_zh"
+        case tipZh = "tip_zh"
     }
 
     init(from decoder: Decoder) throws {
@@ -264,7 +296,9 @@ private struct StopDraft: Decodable {
             dwellMin = 30
         }
         why = try container.decodeIfPresent(String.self, forKey: .why) ?? ""
+        whyZh = try container.decodeIfPresent(String.self, forKey: .whyZh) ?? ""
         tip = try container.decodeIfPresent(String.self, forKey: .tip) ?? ""
+        tipZh = try container.decodeIfPresent(String.self, forKey: .tipZh) ?? ""
     }
 }
 
@@ -272,6 +306,7 @@ private struct LegDraft: Decodable {
     var mode: String
     var minutes: Int
     var instruction: String
+    var instructionZh: String
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -284,10 +319,12 @@ private struct LegDraft: Decodable {
             minutes = 0
         }
         instruction = try container.decodeIfPresent(String.self, forKey: .instruction) ?? ""
+        instructionZh = try container.decodeIfPresent(String.self, forKey: .instructionZh) ?? ""
     }
 
     enum CodingKeys: String, CodingKey {
         case mode, minutes, instruction
+        case instructionZh = "instruction_zh"
     }
 }
 

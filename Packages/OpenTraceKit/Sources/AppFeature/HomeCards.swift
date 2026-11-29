@@ -68,7 +68,7 @@ struct RouteCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(plan.title). \(RouteText.routeLine(plan, chinese: chinese))")
+            .accessibilityLabel("\(plan.localizedTitle(chinese: chinese)). \(RouteText.routeLine(plan, chinese: chinese))")
             .accessibilityHint(chinese ? zh("在地圖上開啟路線") : "Opens the route on the map")
             actions
             caption
@@ -172,7 +172,7 @@ struct RouteCard: View {
 
     private var caption: some View {
         VStack(alignment: .leading, spacing: 4) {
-            (Text(author).fontWeight(.semibold) + Text(" \(plan.title)"))
+            (Text(author).fontWeight(.semibold) + Text(" \(plan.localizedTitle(chinese: chinese))"))
                 .font(.subheadline)
                 .foregroundStyle(Theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -374,6 +374,7 @@ struct NotePostScreen: View {
     @Environment(ContentStore.self) private var content
     @Environment(SessionStore.self) private var session
     @State private var savingRoute = false
+    @State private var confirmingDelete = false
 
     private var chinese: Bool { locale.prefersChinese }
     private var live: RemoteRoute { content.route(id: route.id) ?? route }
@@ -410,6 +411,22 @@ struct NotePostScreen: View {
         .background(Theme.surface.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
+        .alert(
+            Text(chinese ? zh("刪除這條路線？") : "Delete this route?"),
+            isPresented: $confirmingDelete
+        ) {
+            Button(chinese ? zh("取消") : "Cancel", role: .cancel) {}
+            Button(chinese ? zh("刪除") : "Delete", role: .destructive) {
+                Task {
+                    await content.delete(live.id)
+                    dismiss()
+                }
+            }
+        } message: {
+            Text(chinese
+                ? zh("「\(live.title(chinese: true))」將會從我的路線及主頁移除，刪除後無法復原。")
+                : "“\(live.title(chinese: false))” will be removed from My routes and Home. This can't be undone.")
+        }
     }
 
     private var topBar: some View {
@@ -438,6 +455,19 @@ struct NotePostScreen: View {
             Spacer(minLength: 8)
             if showsFollow {
                 followButton
+            } else if isOwnPost {
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    confirmingDelete = true
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(XPress())
+                .accessibilityLabel(chinese ? zh("刪除路線") : "Delete route")
             }
         }
         .padding(.leading, 8)
@@ -550,7 +580,10 @@ struct NotePostScreen: View {
     }
 
     private var overview: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let title = plan.localizedTitle(chinese: chinese)
+        let summary = plan.localizedSummary(chinese: chinese)
+        let notes = plan.localizedSafetyNotes(chinese: chinese)
+        return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(chinese ? zh("路線") : "Route")
                     .font(.subheadline.weight(.bold))
@@ -561,8 +594,8 @@ struct NotePostScreen: View {
                         .foregroundStyle(Theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !plan.summary.isEmpty, plan.summary != plan.title {
-                    Text(plan.summary)
+                if !summary.isEmpty, summary != title {
+                    Text(summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -575,7 +608,6 @@ struct NotePostScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-            let notes = plan.safetyNotes.filter { !$0.isEmpty }
             if !notes.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(chinese ? zh("出發前留意") : "Good to know")
@@ -695,11 +727,11 @@ struct NotePostScreen: View {
                             .frame(width: 40, height: 40)
                             .background(optionTint(option), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(option.title)
+                            Text(option.localizedTitle(chinese: chinese))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Theme.textPrimary)
                                 .lineLimit(2)
-                            Text(option.detail)
+                            Text(option.localizedDetail(chinese: chinese))
                                 .font(.footnote)
                                 .foregroundStyle(Theme.textSecondary)
                                 .lineLimit(2)
@@ -724,7 +756,8 @@ struct NotePostScreen: View {
                 leg.minutes > 0 ? RouteText.duration(leg.minutes, chinese: chinese) : nil,
             ].compactMap { $0 }
             let mode = RouteText.modeName(leg.mode, chinese: chinese)
-            let detail = leg.instruction.isEmpty ? mode : leg.instruction
+            let instruction = leg.localizedInstruction(chinese: chinese)
+            let detail = instruction.isEmpty ? mode : instruction
             HStack(spacing: 6) {
                 Image(systemName: RouteText.modeSymbol(leg.mode))
                 Text(([detail] + parts).joined(separator: " · "))
@@ -743,15 +776,17 @@ struct NotePostScreen: View {
 
     /// The stop's own note, or the place description when the route left it blank.
     private func summary(for stop: ItineraryStop) -> String {
-        if !stop.why.isEmpty { return stop.why }
+        let why = stop.localizedWhy(chinese: chinese)
+        if !why.isEmpty { return why }
         guard let place = catalog.first(where: { $0.id == stop.id }) else { return "" }
-        if chinese, !place.blurbZh.isEmpty { return place.blurbZh }
+        if chinese, !place.blurbZh.isEmpty { return zh(place.blurbZh) }
         return place.blurbEn
     }
 
     /// The stop's own tip. A route with no written tip still suggests how long to stay.
     private func suggestion(for stop: ItineraryStop) -> String {
-        if !stop.tip.isEmpty { return stop.tip }
+        let tip = stop.localizedTip(chinese: chinese)
+        if !tip.isEmpty { return tip }
         guard stop.dwellMin > 0 else { return "" }
         return chinese ? zh("大約停留 \(stop.dwellMin) 分鐘。") : "Plan about \(stop.dwellMin) minutes here."
     }
@@ -842,16 +877,18 @@ struct NotePostScreen: View {
         .overlay(alignment: .top) { Hairline() }
     }
 
-    /// Saves a private copy of this post's route into the user's own "My routes" tab (separate from bookmarking the post).
+    /// Toggles saving a private copy of this post's route into the user's own "My routes" tab (separate from bookmarking the post).
     private var saveRouteButton: some View {
         let saved = hasSavedRoute
         return Button {
-            guard !saved, !savingRoute else { return }
+            guard !savingRoute else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             savingRoute = true
             Task {
                 defer { savingRoute = false }
-                if await content.saveRouteCopy(from: live, chinese: chinese) != nil {
+                if saved {
+                    await content.removeRouteCopy(of: live, chinese: chinese)
+                } else if await content.saveRouteCopy(from: live, chinese: chinese) != nil {
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 }
             }
@@ -859,7 +896,7 @@ struct NotePostScreen: View {
             HStack(spacing: 5) {
                 if savingRoute {
                     ProgressView()
-                        .tint(Theme.onBrand)
+                        .tint(saved ? Theme.textPrimary : Theme.onBrand)
                         .controlSize(.small)
                 } else {
                     Image(systemName: saved ? "checkmark" : "plus")
@@ -878,9 +915,9 @@ struct NotePostScreen: View {
             .contentShape(Capsule())
         }
         .buttonStyle(XPress())
-        .disabled(saved || savingRoute)
+        .disabled(savingRoute)
         .accessibilityLabel(saved
-            ? (chinese ? zh("已存到我的路線") : "Saved to My routes")
+            ? (chinese ? zh("從我的路線移除") : "Remove from My routes")
             : (chinese ? zh("將這條路線存到我的路線") : "Save this route to My routes"))
     }
 }

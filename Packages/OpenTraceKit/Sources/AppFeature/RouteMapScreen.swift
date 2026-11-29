@@ -14,6 +14,7 @@ struct RouteMapScreen: View {
     var onSave: (Itinerary) -> Void
     var onUpload: (Itinerary, [String]) async -> ContentStore.UploadOutcome
     var onRemoveFromCommunity: (Itinerary) -> Void
+    var onDelete: ((Itinerary) -> Void)?
 
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,6 +29,7 @@ struct RouteMapScreen: View {
     @State private var uploadRequest: Itinerary?
     @State private var uploading = false
     @State private var confirmingRemoval = false
+    @State private var confirmingDelete = false
     @State private var toast: String?
     private let catalog = PlaceCatalog.shared
     private let startTime: Date
@@ -41,7 +43,8 @@ struct RouteMapScreen: View {
         onAsk: @escaping (Itinerary) -> Void = { _ in },
         onSave: @escaping (Itinerary) -> Void = { _ in },
         onUpload: @escaping (Itinerary, [String]) async -> ContentStore.UploadOutcome = { _, _ in .review },
-        onRemoveFromCommunity: @escaping (Itinerary) -> Void = { _ in }
+        onRemoveFromCommunity: @escaping (Itinerary) -> Void = { _ in },
+        onDelete: ((Itinerary) -> Void)? = nil
     ) {
         _draft = State(initialValue: plan)
         self.isSaved = isSaved
@@ -52,6 +55,7 @@ struct RouteMapScreen: View {
         self.onSave = onSave
         self.onUpload = onUpload
         self.onRemoveFromCommunity = onRemoveFromCommunity
+        self.onDelete = onDelete
         let coordinates = plan.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         _mapState = State(initialValue: MapState(region: Self.region(fitting: coordinates)))
         startTime = Self.nextQuarterHour(after: Date())
@@ -72,6 +76,12 @@ struct RouteMapScreen: View {
                 HStack {
                     GlassIconButton(symbol: "chevron.left", label: chinese ? zh("返回") : "Back", action: onClose)
                     Spacer()
+                    if isSaved, isMine, onDelete != nil {
+                        GlassIconButton(symbol: "trash", label: chinese ? zh("刪除路線") : "Delete route") {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            confirmingDelete = true
+                        }
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
@@ -119,6 +129,19 @@ struct RouteMapScreen: View {
             Button(chinese ? zh("取消") : "Cancel", role: .cancel) {}
         } message: {
             Text(chinese ? zh("路線會保留在你的「路線」中，其他人將不再在主頁看到。") : "It stays in your Routes, but other people won't see it on Home.")
+        }
+        .alert(
+            Text(chinese ? zh("刪除這條路線？") : "Delete this route?"),
+            isPresented: $confirmingDelete
+        ) {
+            Button(chinese ? zh("取消") : "Cancel", role: .cancel) {}
+            Button(chinese ? zh("刪除") : "Delete", role: .destructive) {
+                onDelete?(plan)
+            }
+        } message: {
+            Text(chinese
+                ? zh("「\(plan.localizedTitle(chinese: true))」將會從我的路線中移除，刪除後無法復原。")
+                : "“\(plan.localizedTitle(chinese: false))” will be removed from My routes. This can't be undone.")
         }
         .onAppear {
             mapState.panelHeight = sheetHeight
@@ -179,7 +202,7 @@ struct RouteMapScreen: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(plan.title)
+                Text(plan.localizedTitle(chinese: chinese))
                     .font(.title2.weight(.heavy))
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -209,11 +232,13 @@ struct RouteMapScreen: View {
         let modes = plan.legs.map(\.mode).reduce(into: [String]()) { result, mode in
             if !result.contains(mode) { result.append(mode) }
         }
-        let notes = plan.safetyNotes.filter { !$0.isEmpty }
+        let title = plan.localizedTitle(chinese: chinese)
+        let summary = plan.localizedSummary(chinese: chinese)
+        let notes = plan.localizedSafetyNotes(chinese: chinese)
         return VStack(alignment: .leading, spacing: 12) {
-            if !plan.summary.isEmpty, plan.summary != plan.title {
+            if !summary.isEmpty, summary != title {
                 overviewCard(symbol: "text.alignleft", title: chinese ? zh("這條路線") : "This route", fill: Theme.fill.opacity(0.55)) {
-                    Text(plan.summary)
+                    Text(summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -333,8 +358,9 @@ struct RouteMapScreen: View {
                             Text("\(Self.clock.string(from: time.0)) – \(Self.clock.string(from: time.1))")
                                 .font(.subheadline.weight(.bold).monospacedDigit())
                                 .foregroundStyle(Theme.textPrimary)
-                            if !stop.why.isEmpty {
-                                Text(stop.why)
+                            let why = stop.localizedWhy(chinese: chinese)
+                            if !why.isEmpty {
+                                Text(why)
                                     .font(.subheadline)
                                     .foregroundStyle(Theme.textSecondary)
                                     .multilineTextAlignment(.leading)
@@ -351,8 +377,9 @@ struct RouteMapScreen: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(chinese ? zh("在地圖上顯示這個站點") : "Shows this stop on the map")
 
-                if !stop.tip.isEmpty {
-                    Label(stop.tip, systemImage: "lightbulb.fill")
+                let tip = stop.localizedTip(chinese: chinese)
+                if !tip.isEmpty {
+                    Label(tip, systemImage: "lightbulb.fill")
                         .font(.footnote)
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
@@ -399,11 +426,11 @@ struct RouteMapScreen: View {
                         .frame(width: 40, height: 40)
                         .background(optionTint(option), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(option.title)
+                        Text(option.localizedTitle(chinese: chinese))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(option.detail)
+                        Text(option.localizedDetail(chinese: chinese))
                             .font(.footnote)
                             .foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -432,7 +459,8 @@ struct RouteMapScreen: View {
 
     private func plainLegRow(_ leg: ItineraryLeg) -> some View {
         let mode = RouteText.modeName(leg.mode, chinese: chinese)
-        let detail = leg.instruction.isEmpty ? mode : leg.instruction
+        let instruction = leg.localizedInstruction(chinese: chinese)
+        let detail = instruction.isEmpty ? mode : instruction
         return HStack(alignment: .top, spacing: 6) {
             Image(systemName: RouteText.modeSymbol(leg.mode))
             Text(detail)

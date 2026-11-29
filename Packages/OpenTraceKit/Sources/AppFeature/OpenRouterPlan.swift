@@ -24,43 +24,52 @@ struct PlannerReply: Sendable {
     var suggestions: [String] = []
 }
 
-/// The words of a community post. The AI drafts it from a route; the user edits it before posting.
+/// The words of a community post in both English and Traditional Chinese.
+/// The AI drafts both languages from a route; the user edits their current language before posting.
 struct PostDraft: Sendable, Equatable {
     var title: String
+    var titleZh: String
     var caption: String
+    var captionZh: String
     var tags: [String]
     /// One tip per stop, keyed by stop id.
     var tips: [String: String]
+    var tipsZh: [String: String]
 }
 
 struct DeepSeekPlanner: Sendable {
     var apiKey: String
     var model: String
 
-    /// Drafts a post for the community feed from a route. Returns nil when the AI can't be reached.
+    private static let traditionalChineseRule =
+        "Traditional Chinese as written in Hong Kong, using standard written Chinese (not Cantonese colloquial wording such as 嘅, 咗, 喺, 唔)"
+
+    /// Drafts a bilingual post (English + Traditional Chinese) for the community feed from a route.
+    /// Returns nil when the AI can't be reached.
     func writePost(for plan: Itinerary, chinese: Bool) async -> PostDraft? {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, !key.hasPrefix("$(") else { return nil }
         let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
-        let language = chinese ? ChineseScript.aiLanguage : "English"
         let stops = plan.stops.enumerated().map { index, stop in
-            "\(index + 1). id=\(stop.id) | \(stop.nameEn) | \(stop.nameZh) | \(stop.dwellMin) min | why: \(stop.why) | tip: \(stop.tip)"
+            "\(index + 1). id=\(stop.id) | \(stop.nameEn) | \(stop.nameZh) | \(stop.dwellMin) min | why: \(stop.localizedWhy(chinese: false)) / \(stop.localizedWhy(chinese: true)) | tip: \(stop.localizedTip(chinese: false)) / \(stop.localizedTip(chinese: true))"
         }.joined(separator: "\n")
         let legs = plan.legs.map { "\($0.fromName) to \($0.toName): \($0.mode), \($0.minutes) min" }.joined(separator: "\n")
         let system = """
-        You write posts for OpenTrace's community feed, where people in Hong Kong share walking routes, like a short Instagram or RedNote post.
-        Write in \(language). Sound like a friendly local who walked it, not an advert.
+        You write bilingual posts for OpenTrace's community feed, where people in Hong Kong share walking routes, like a short Instagram or RedNote post.
+        Write EVERY text field in BOTH natural English AND \(Self.traditionalChineseRule). Sound like a friendly local who walked it, not an advert.
         Reply with one json object and no markdown:
-        {"title": "...", "caption": "...", "tags": ["..."], "tips": {"<stop id>": "..."}}
-        - title: catchy and specific, under 40 characters (under 20 Chinese characters). No emoji, no hashtags.
-        - caption: two to four short sentences: who it suits, the feel of the walk, and one highlight. Under 280 characters.
-        - tags: three to five single lowercase words without #, such as food, harbour, heritage, rainyday.
-        - tips: one practical tip for every stop id given, under 100 characters each: best time, what to order, which exit, what to bring.
+        {"title": "...", "title_zh": "...", "caption": "...", "caption_zh": "...", "tags": ["..."], "tips": {"<stop id>": "..."}, "tips_zh": {"<stop id>": "..."}}
+        - title / title_zh: catchy and specific, under 40 English characters / under 20 Chinese characters. No emoji, no hashtags.
+        - caption / caption_zh: two to four short sentences: who it suits, the feel of the walk, and one highlight. Under 280 characters each.
+        - tags: three to five single lowercase English words without #, such as food, harbour, heritage, rainyday.
+        - tips / tips_zh: one practical tip for every stop id given, under 100 characters each: best time, what to order, which exit, what to bring.
         - Never include links, phone numbers, emails, prices you aren't sure of, or anyone's personal details.
         """
         let user = """
-        Route title: \(plan.title)
-        Summary: \(plan.summary)
+        Route title (EN): \(plan.localizedTitle(chinese: false))
+        Route title (ZH): \(plan.localizedTitle(chinese: true))
+        Summary (EN): \(plan.localizedSummary(chinese: false))
+        Summary (ZH): \(plan.localizedSummary(chinese: true))
         Length: \(plan.durationMin) min
         Stops:
         \(stops)
@@ -73,29 +82,91 @@ struct DeepSeekPlanner: Sendable {
             system: system,
             history: [("user", user)],
             temperature: 0.8,
-            maxTokens: 1200
+            maxTokens: 2000
         ) else { return nil }
         let json = ItineraryParser.strippedJSON(content)
         guard let data = json.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        let title = (object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let caption = (object["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let titleEn = (object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let titleZh = (object["title_zh"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let captionEn = (object["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let captionZh = (object["caption_zh"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let tags = ((object["tags"] as? [Any]) ?? [])
             .compactMap { ($0 as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased() }
             .filter { !$0.isEmpty }
         let known = Set(plan.stops.map(\.id))
-        var tips: [String: String] = [:]
+        var tipsEn: [String: String] = [:]
         for (id, value) in (object["tips"] as? [String: Any]) ?? [:] where known.contains(id) {
             if let tip = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tip.isEmpty {
-                tips[id] = String(tip.prefix(280))
+                tipsEn[id] = String(tip.prefix(280))
             }
         }
-        guard !title.isEmpty || !caption.isEmpty else { return nil }
+        var tipsZh: [String: String] = [:]
+        for (id, value) in (object["tips_zh"] as? [String: Any]) ?? [:] where known.contains(id) {
+            if let tip = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tip.isEmpty {
+                tipsZh[id] = String(tip.prefix(280))
+            }
+        }
+        guard !titleEn.isEmpty || !titleZh.isEmpty || !captionEn.isEmpty || !captionZh.isEmpty else { return nil }
+        let resolvedTitleEn = titleEn.isEmpty ? (titleZh.isEmpty ? plan.localizedTitle(chinese: false) : titleZh) : titleEn
+        let resolvedTitleZh = titleZh.isEmpty ? plan.localizedTitle(chinese: true) : titleZh
+        let resolvedCaptionEn = captionEn.isEmpty ? captionZh : captionEn
+        let resolvedCaptionZh = captionZh.isEmpty ? captionEn : captionZh
         return PostDraft(
-            title: String((title.isEmpty ? plan.title : title).prefix(120)),
-            caption: String(caption.prefix(2000)),
+            title: String(resolvedTitleEn.prefix(120)),
+            titleZh: String(resolvedTitleZh.prefix(120)),
+            caption: String(resolvedCaptionEn.prefix(2000)),
+            captionZh: String(resolvedCaptionZh.prefix(2000)),
             tags: Array(tags.prefix(5)),
-            tips: tips
+            tips: tipsEn,
+            tipsZh: tipsZh
+        )
+    }
+
+    /// Translates user-edited post fields into the paired language so both English and Chinese readers see matching text.
+    func translatePost(
+        title: String,
+        caption: String,
+        tips: [String: String],
+        toChinese: Bool
+    ) async -> (title: String, caption: String, tips: [String: String])? {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.hasPrefix("$(") else { return nil }
+        let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
+        let target = toChinese ? Self.traditionalChineseRule : "natural English"
+        let payload: [String: Any] = ["title": title, "caption": caption, "tips": tips]
+        guard let encoded = try? JSONSerialization.data(withJSONObject: payload),
+              let input = String(data: encoded, encoding: .utf8) else { return nil }
+        let system = """
+        Translate the given Hong Kong walking route post JSON into \(target).
+        Keep the tone friendly and natural like a local friend. Preserve all keys in "tips" unchanged.
+        Reply with one json object and no markdown:
+        {"title": "...", "caption": "...", "tips": {"<stop id>": "..."}}
+        """
+        guard let content = try? await complete(
+            apiKey: key,
+            model: chosenModel,
+            system: system,
+            history: [("user", input)],
+            temperature: 0.3,
+            maxTokens: 1400
+        ) else { return nil }
+        let json = ItineraryParser.strippedJSON(content)
+        guard let data = json.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let outTitle = (object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let outCaption = (object["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var outTips: [String: String] = [:]
+        for (id, value) in (object["tips"] as? [String: Any]) ?? [:] where tips[id] != nil {
+            if let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                outTips[id] = String(text.prefix(280))
+            }
+        }
+        guard !outTitle.isEmpty || !outCaption.isEmpty else { return nil }
+        return (
+            title: String((outTitle.isEmpty ? title : outTitle).prefix(120)),
+            caption: String((outCaption.isEmpty ? caption : outCaption).prefix(2000)),
+            tips: outTips
         )
     }
 
@@ -152,7 +223,8 @@ struct DeepSeekPlanner: Sendable {
             .prefix(3)
         if !words.isEmpty { return PlannerReply(text: words, plan: plan, suggestions: Array(suggestions)) }
         if let plan {
-            return PlannerReply(text: plan.summary.isEmpty ? madePlan(chinese) : plan.summary, plan: plan, suggestions: Array(suggestions))
+            let summary = plan.localizedSummary(chinese: chinese)
+            return PlannerReply(text: summary.isEmpty ? madePlan(chinese) : summary, plan: plan, suggestions: Array(suggestions))
         }
         return PlannerReply(text: object["plan"] is [String: Any] ? noMatch(chinese) : failed(chinese), plan: nil)
     }
@@ -282,16 +354,15 @@ struct DeepSeekPlanner: Sendable {
     }
 
     private static func systemPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
-        let language = chinese
-            ? "Write title, summary, why, tip, instruction, and safety_notes in \(ChineseScript.aiLanguage)."
-            : "Write title, summary, why, tip, instruction, and safety_notes in English."
-        return """
+        """
         You are OpenTrace's Hong Kong itinerary planner. Plan a day a local friend would actually recommend.
         Reply with one json object and no markdown.
         \(routeRules)
-        \(language)
+        Bilingual route output (required):
+        - Write title, summary, why, tip, instruction, and safety_notes in natural English.
+        - ALSO write title_zh, summary_zh, why_zh, tip_zh, instruction_zh, and safety_notes_zh in \(Self.traditionalChineseRule).
         EXAMPLE JSON OUTPUT:
-        {"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]}
+        {"title":"Central views","title_zh":"中環海濱漫步","summary":"A short walk along the harbour.","summary_zh":"沿著海濱輕鬆散步，欣賞維港景色。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[{"mode":"walk","minutes":8,"instruction":"Walk along the promenade.","instruction_zh":"沿著海濱長廊步行。"}],"safety_notes":["Stay on the pavement."],"safety_notes_zh":["請沿行人路前行。"]}
         mode is walk, mtr, or bus.
         Catalog:
         \(catalogLines(catalog))
@@ -300,9 +371,9 @@ struct DeepSeekPlanner: Sendable {
 
     /// Chat mode: a conversation that helps the user decide. A route is attached only when they want one.
     private static func chatPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
-        let language = chinese
-            ? "Write reply and every plan text in \(ChineseScript.aiLanguage)."
-            : "Write reply and every plan text in English."
+        let replyLanguage = chinese
+            ? "Write reply and suggestions in \(ChineseScript.aiLanguage)."
+            : "Write reply and suggestions in English."
         return """
         You are OpenTrace's Hong Kong trip companion, chatting with the user like a local friend who knows the city well.
         Help them work out what to do: answer questions, suggest places and ideas, compare options, and plan together.
@@ -330,11 +401,14 @@ struct DeepSeekPlanner: Sendable {
 
         Route object rules:
         \(routeRules)
-        \(language)
+        \(replyLanguage)
+        When "plan" is not null, ALWAYS provide BOTH languages inside "plan":
+        - title, summary, why, tip, instruction, safety_notes in natural English.
+        - title_zh, summary_zh, why_zh, tip_zh, instruction_zh, safety_notes_zh in \(Self.traditionalChineseRule).
         EXAMPLE JSON OUTPUT WITHOUT A ROUTE:
         {"reply":"Sai Kung is lovely on a clear day. Do you want seafood by the pier, or a short hike first?","plan":null,"suggestions":["Seafood by the pier","A short hike first","Make it a route"]}
         EXAMPLE JSON OUTPUT WITH A ROUTE:
-        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]},"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
+        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","title_zh":"中環海濱漫步","summary":"A short walk along the harbour.","summary_zh":"沿著海濱輕鬆散步。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[],"safety_notes":["Stay on the pavement."],"safety_notes_zh":["請沿行人路前行。"]},"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
         mode is walk, mtr, or bus.
         Catalog:
         \(catalogLines(catalog))

@@ -174,7 +174,15 @@ public struct RootTabView: View {
                 onAsk: askAbout,
                 onSave: { saveRoute($0) },
                 onUpload: uploadRoute,
-                onRemoveFromCommunity: removeFromCommunity
+                onRemoveFromCommunity: removeFromCommunity,
+                onDelete: { target in
+                    if let route = savedRoutes.first(where: { $0.id == target.id }) {
+                        deleteRoute(route)
+                    } else {
+                        Task { await content.delete(target.id) }
+                    }
+                    presentedPlan = nil
+                }
             )
         }
         .task {
@@ -513,7 +521,8 @@ public struct RootTabView: View {
             openConversation(record)
         } else {
             let line = RouteText.routeLine(plan, chinese: routeChinese)
-            ask(routeChinese ? zh("請幫我修改「\(plan.title)」（\(line)）：") : "Change “\(plan.title)” (\(line)): ")
+            let title = plan.localizedTitle(chinese: routeChinese)
+            ask(routeChinese ? zh("請幫我修改「\(title)」（\(line)）：") : "Change “\(title)” (\(line)): ")
         }
     }
 

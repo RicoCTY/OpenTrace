@@ -45,14 +45,23 @@ struct RemoteRoute: Codable, Equatable, Identifiable, Sendable {
     var topic: CommunityTopic { tags.compactMap(CommunityTopic.init(rawValue:)).first ?? .photo }
     var isShared: Bool { visibility == "public" && status == "published" }
 
-    func title(chinese: Bool) -> String { chinese && !titleZh.isEmpty ? titleZh : title }
-    func text(chinese: Bool) -> String { chinese && !descriptionZh.isEmpty ? descriptionZh : description }
+    func title(chinese: Bool) -> String {
+        if chinese, !titleZh.isEmpty { return zh(titleZh) }
+        return chinese ? zh(title) : title
+    }
+
+    func text(chinese: Bool) -> String {
+        if chinese, !descriptionZh.isEmpty { return zh(descriptionZh) }
+        return chinese ? zh(description) : description
+    }
 
     func plan(chinese: Bool) -> Itinerary {
         Itinerary(
             id: id,
-            title: title(chinese: chinese),
-            summary: text(chinese: chinese),
+            title: title.isEmpty ? titleZh : title,
+            titleZh: titleZh.isEmpty ? nil : titleZh,
+            summary: description.isEmpty ? descriptionZh : description,
+            summaryZh: descriptionZh.isEmpty ? nil : descriptionZh,
             stops: stops,
             legs: legs,
             createdAt: publishedAt ?? updatedAt ?? Date()

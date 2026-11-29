@@ -38,8 +38,15 @@ struct ProfileScreen: View {
     @State private var loadingPerson = false
     @State private var localPhoto: UIImage?
     @State private var followSheet: FollowListTab?
+    @State private var pendingDelete: DeleteTarget?
     /// Slides the handle and settings bar away while the profile scrolls down.
     @State private var barChrome = HomeChrome()
+
+    private struct DeleteTarget: Identifiable {
+        var id: UUID
+        var title: String
+        var shared: Bool
+    }
 
     private let titleBarHeight: CGFloat = 52
     private var showsTitleBar: Bool { onSettings != nil || onSavedPosts != nil }
@@ -160,6 +167,26 @@ struct ProfileScreen: View {
             )
             .presentationCornerRadius(32)
             .presentationBackground(Theme.surface)
+        }
+        .alert(
+            Text(chinese ? zh("刪除這條路線？") : "Delete this route?"),
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { target in
+            Button(chinese ? zh("取消") : "Cancel", role: .cancel) {}
+            Button(chinese ? zh("刪除") : "Delete", role: .destructive) {
+                Task { await content.delete(target.id) }
+            }
+        } message: { target in
+            if target.shared {
+                Text(chinese
+                    ? zh("「\(target.title)」將會從我的路線及主頁移除，刪除後無法復原。")
+                    : "“\(target.title)” will be removed from My routes and Home. This can't be undone.")
+            } else {
+                Text(chinese
+                    ? zh("「\(target.title)」將會從我的路線中移除，刪除後無法復原。")
+                    : "“\(target.title)” will be removed from My routes. This can't be undone.")
+            }
         }
         .navigationTitle(showsTitleBar ? "" : navName)
         .navigationBarTitleDisplayMode(.inline)
@@ -430,8 +457,9 @@ struct ProfileScreen: View {
 
     private func routeTile(_ route: RemoteRoute) -> some View {
         let plan = route.plan(chinese: chinese)
+        let title = route.title(chinese: chinese)
         return ProfileRouteTile(
-            title: route.title(chinese: chinese),
+            title: title,
             meta: RouteText.meta(plan, chinese: chinese),
             likes: route.likeCount + (route.liked ? 1 : 0),
             liked: route.liked,
@@ -439,13 +467,17 @@ struct ProfileScreen: View {
             cover: route,
             plan: plan,
             onOpen: { open(route) },
-            onLike: { Task { await content.toggleLike(route.id) } }
+            onLike: { Task { await content.toggleLike(route.id) } },
+            onDelete: isSelf ? {
+                pendingDelete = DeleteTarget(id: route.id, title: title, shared: route.isShared)
+            } : nil
         )
     }
 
     private func planTile(_ plan: Itinerary) -> some View {
-        ProfileRouteTile(
-            title: plan.title,
+        let title = plan.localizedTitle(chinese: chinese)
+        return ProfileRouteTile(
+            title: title,
             meta: RouteText.meta(plan, chinese: chinese),
             likes: nil,
             liked: false,
@@ -456,7 +488,10 @@ struct ProfileScreen: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onOpenPlan(plan)
             },
-            onLike: {}
+            onLike: {},
+            onDelete: isSelf ? {
+                pendingDelete = DeleteTarget(id: plan.id, title: title, shared: false)
+            } : nil
         )
     }
 
@@ -531,30 +566,36 @@ private struct ProfileRouteTile: View {
     var plan: Itinerary
     var onOpen: () -> Void
     var onLike: () -> Void
+    var onDelete: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
     private var chinese: Bool { locale.prefersChinese }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Color.clear
-                        .aspectRatio(ratio, contentMode: .fit)
-                        .overlay { picture }
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Text(title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 8)
-                }
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 8) {
+                Color.clear
+                    .aspectRatio(ratio, contentMode: .fit)
+                    .overlay { picture }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { onOpen() }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                guard let onDelete else { return }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onDelete()
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: chinese ? zh("刪除") : "Delete") { onDelete?() }
             HStack(spacing: 6) {
                 Text(meta)
                     .font(.caption)

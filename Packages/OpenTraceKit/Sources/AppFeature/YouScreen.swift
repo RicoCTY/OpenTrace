@@ -124,12 +124,12 @@ struct YouScreen: View {
         if uploads.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text(chinese
-                    ? zh("在「路線」點按「上傳到社群」，其他人便會在主頁看到你的路線。")
-                    : "Tap Upload to community on any route and other people will see it on Home.")
+                    ? zh("打開一條路線，點按「上傳到社群」，其他人便會在主頁看到。")
+                    : "Open a route and tap Upload to community. Other people will see it on Home.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                InkButton(chinese ? zh("前往路線") : "Go to Routes", size: .compact, fullWidth: false, action: onUploadFirst)
+                InkButton(chinese ? zh("用 AI 規劃路線") : "Plan with AI", size: .compact, fullWidth: false, action: onUploadFirst)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)

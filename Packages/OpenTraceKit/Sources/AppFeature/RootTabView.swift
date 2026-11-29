@@ -299,7 +299,6 @@ public struct RootTabView: View {
                     linkNotice: linkNotice,
                     onAddLink: { addLink($0) },
                     onShowLink: showOnMap,
-                    onPlanLink: planLink,
                     onDeleteLink: deleteLink,
                     pasteSheet: $pasteSheet
                 )
@@ -312,7 +311,7 @@ public struct RootTabView: View {
                     onOpen: push,
                     onFootprint: showFootprint,
                     onOpenPlan: openPlan,
-                    onUploadFirst: { switchTo(.routes) }
+                    onUploadFirst: newPlan
                 )
             }
         }
@@ -669,19 +668,44 @@ public struct RootTabView: View {
 
     private func showOnMap(_ link: SavedLink) {
         guard let latitude = link.latitude, let longitude = link.longitude else {
-            planLink(link)
+            linkNotice = chinese ? zh("未能在地圖上找到這個地點。") : "This place isn't on the map yet."
             return
         }
         searchTask?.cancel()
         searchGeneration += 1
-        activeShortcut = nil
+        clearShortcut()
         searchNotice = ""
-        mapRoute = []
-        mapRouteID = nil
-        mapPlace = nil
-        restaurantsActive = false
-        mapPins = savedPins(selected: link.id)
+        let id = "saved-\(link.id.uuidString)"
+        mapPins = [WTMap.MapPin(
+            id: id,
+            latitude: latitude,
+            longitude: longitude,
+            title: link.placeName,
+            symbol: link.kind.symbol,
+            selected: true
+        )]
+        var details: [ExplorePlace.Detail] = []
+        if !link.area.isEmpty {
+            details.append(.init(symbol: "mappin.and.ellipse", text: link.area))
+        }
+        if !link.summary.isEmpty {
+            details.append(.init(symbol: "text.alignleft", text: link.summary))
+        }
+        details.append(.init(symbol: link.platform.symbol, text: link.platform.name(chinese: chinese)))
+        mapPlace = ExplorePlace(
+            id: id,
+            title: link.placeName,
+            category: link.kind.title(chinese: chinese),
+            symbol: link.kind.symbol,
+            details: details,
+            photoName: link.placeName,
+            photoKey: id,
+            link: URL(string: link.url),
+            latitude: latitude,
+            longitude: longitude
+        )
         areaLabel = link.placeName
+        homePlaceID = nil
         switchTo(.map)
         mapState.show(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
@@ -722,20 +746,6 @@ public struct RootTabView: View {
             center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
             span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
         ))
-    }
-
-    private func savedPins(selected: UUID?) -> [WTMap.MapPin] {
-        savedLinks.compactMap { link in
-            guard let latitude = link.latitude, let longitude = link.longitude else { return nil }
-            return WTMap.MapPin(
-                id: "saved-\(link.id.uuidString)",
-                latitude: latitude,
-                longitude: longitude,
-                title: link.placeName,
-                symbol: link.kind.symbol,
-                selected: link.id == selected
-            )
-        }
     }
 
     // MARK: Storage

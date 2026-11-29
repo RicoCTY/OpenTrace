@@ -152,7 +152,7 @@ struct XTabBar: View {
         switch tab {
         case .home: selected ? "house.fill" : "house"
         case .map: selected ? "map.fill" : "map"
-        case .routes: "point.topleft.down.to.point.bottomright.curvepath"
+        case .routes: selected ? "bookmark.fill" : "bookmark"
         case .ask, .you: "circle"
         }
     }

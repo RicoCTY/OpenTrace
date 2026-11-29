@@ -73,7 +73,6 @@ struct SavesScreen: View {
                 addSheet = false
                 onAdd(text)
             }
-            .presentationDetents([.height(360)])
             .presentationCornerRadius(32)
             .presentationBackground(Theme.surfaceElevated)
         }
@@ -342,6 +341,7 @@ struct AddLinkSheet: View {
     var onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var sheetHeight: CGFloat = 280
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -361,36 +361,46 @@ struct AddLinkSheet: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
                 .padding(.top, 14)
-            TextField(chinese ? "https://…" : "https://…", text: $text, axis: .vertical)
-                .font(.body)
-                .lineLimit(2...4)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($focused)
-                .padding(14)
-                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(.top, 14)
-            HStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 4) {
+                TextField(chinese ? "https://…" : "https://…", text: $text, axis: .vertical)
+                    .font(.body)
+                    .lineLimit(2...4)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($focused)
+                    .padding(.leading, 14)
+                    .padding(.vertical, 12)
                 PasteButton(payloadType: String.self) { strings in
                     guard let first = strings.first else { return }
                     Task { @MainActor in text = first }
                 }
-                .buttonBorderShape(.capsule)
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.circle)
+                .controlSize(.small)
                 .tint(Theme.brand)
-                Spacer()
+                .padding(.trailing, 8)
+                .accessibilityLabel(chinese ? zh("貼上") : "Paste")
             }
-            .padding(.top, 12)
-            Spacer(minLength: 12)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.top, 14)
             InkButton(chinese ? zh("儲存") : "Save") {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty else { return }
                 onSave(trimmed)
             }
+            .padding(.top, 10)
             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 16)
+        .padding(.bottom, 12)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured in
+            let next = min(max(measured, 220), 320)
+            guard abs(sheetHeight - next) > 1 else { return }
+            sheetHeight = next
+        }
+        .presentationDetents([.height(sheetHeight)])
         .onAppear { focused = true }
     }
 }

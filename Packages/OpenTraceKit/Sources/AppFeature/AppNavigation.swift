@@ -12,7 +12,7 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable {
         case .home: chinese ? zh("主頁") : "Home"
         case .map: chinese ? zh("地圖") : "Map"
         case .ask: "AI"
-        case .routes: chinese ? zh("路線") : "Routes"
+        case .routes: chinese ? zh("收藏地點") : "Saved places"
         case .you: chinese ? zh("我的") : "You"
         }
     }

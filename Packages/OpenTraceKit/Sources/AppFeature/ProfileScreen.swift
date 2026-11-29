@@ -14,6 +14,7 @@ struct ProfileScreen: View {
     var onOpenPlan: (Itinerary) -> Void
     /// Opens a shared route the way Home does, as a post.
     var onOpenNote: (UUID) -> Void = { _ in }
+    var onOpenAuthor: (UUID) -> Void = { _ in }
     var onEdit: () -> Void = {}
     var onPlan: () -> Void = {}
     /// Set on the profile tab. The gear stays on the profile until it is tapped.
@@ -35,6 +36,7 @@ struct ProfileScreen: View {
     @State private var person: UserProfile?
     @State private var loadingPerson = false
     @State private var localPhoto: UIImage?
+    @State private var followSheet: FollowListTab?
     /// Slides the handle and settings bar away while the profile scrolls down.
     @State private var barChrome = HomeChrome()
 
@@ -85,6 +87,10 @@ struct ProfileScreen: View {
         guard let personID else { return false }
         return content.isFollowing(personID)
     }
+    private var routeCount: Int {
+        if isSelf { return ownRemote.count + pendingPlans.count }
+        return theirRemote.count
+    }
 
     var body: some View {
         ScrollView {
@@ -101,6 +107,9 @@ struct ProfileScreen: View {
                         selection: $tab
                     )
                     .padding(.top, 12)
+                } else {
+                    Hairline()
+                        .padding(.top, 16)
                 }
                 routeGrid
             }
@@ -136,6 +145,21 @@ struct ProfileScreen: View {
         .task(id: personID) { await load() }
         .onAppear { if isSelf { localPhoto = LocalAvatar.image() } }
         .onChange(of: avatarRevision) { _, _ in if isSelf { localPhoto = LocalAvatar.image() } }
+        .sheet(item: $followSheet, onDismiss: {
+            Task { await refreshCounts() }
+        }) { initial in
+            FollowListSheet(
+                targetID: personID,
+                title: navName,
+                initial: initial,
+                onOpenAuthor: { id in
+                    followSheet = nil
+                    onOpenAuthor(id)
+                }
+            )
+            .presentationCornerRadius(32)
+            .presentationBackground(Theme.surface)
+        }
         .navigationTitle(onSettings == nil ? navName : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
@@ -175,8 +199,15 @@ struct ProfileScreen: View {
             HStack(alignment: .center, spacing: 16) {
                 avatar
                 HStack(spacing: 0) {
-                    stat(followers, chinese ? zh("追蹤者") : "Followers")
-                    stat(following, chinese ? zh("追蹤中") : "Following")
+                    stat(routeCount, chinese ? zh("路線") : "Routes")
+                    stat(followers, chinese ? zh("追蹤者") : "Followers") {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        followSheet = .followers
+                    }
+                    stat(following, chinese ? zh("追蹤中") : "Following") {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        followSheet = .following
+                    }
                 }
             }
             HStack(spacing: 8) {
@@ -268,8 +299,17 @@ struct ProfileScreen: View {
         .buttonStyle(XPress())
     }
 
-    private func stat(_ count: Int, _ label: String) -> some View {
-        statColumn(value: CommunityContent.compact(count), label: label)
+    @ViewBuilder
+    private func stat(_ count: Int, _ label: String, action: (() -> Void)? = nil) -> some View {
+        if let action {
+            Button(action: action) {
+                statColumn(value: CommunityContent.compact(count), label: label)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            statColumn(value: CommunityContent.compact(count), label: label)
+        }
     }
 
     @ViewBuilder
@@ -322,13 +362,13 @@ struct ProfileScreen: View {
         if !isSelf, loadingPerson, theirRemote.isEmpty {
             noteColumns(placeholders: true)
                 .padding(.horizontal, 8)
-                .padding(.top, 8)
+                .padding(.top, isSelf ? 8 : 14)
         } else if gridIsEmpty {
             emptyState
         } else {
             noteColumns(placeholders: false)
                 .padding(.horizontal, 8)
-                .padding(.top, 8)
+                .padding(.top, isSelf ? 8 : 14)
         }
     }
 
@@ -453,6 +493,12 @@ struct ProfileScreen: View {
         .padding(.vertical, 48)
     }
 
+    private func refreshCounts() async {
+        let loaded = await content.followCounts(for: personID)
+        followers = loaded.followers
+        following = loaded.following
+    }
+
     private func load() async {
         if let personID {
             loadingPerson = true
@@ -505,7 +551,7 @@ private struct ProfileRouteTile: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 8)
                 }
@@ -558,5 +604,146 @@ private struct ProfileRouteTile: View {
         } else {
             RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan), modes: plan.legs.map(\.mode))
         }
+    }
+}
+
+private enum FollowListTab: Int, Identifiable {
+    case followers = 0
+    case following = 1
+    var id: Int { rawValue }
+}
+
+/// Followers and Following list for a profile, laid out like Instagram's follow sheet.
+private struct FollowListSheet: View {
+    var targetID: UUID?
+    var title: String
+    var initial: FollowListTab
+    var onOpenAuthor: (UUID) -> Void
+
+    @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ContentStore.self) private var content
+    @Environment(SessionStore.self) private var session
+    @State private var tab: Int
+    @State private var followers: [UserProfile] = []
+    @State private var following: [UserProfile] = []
+    @State private var loading = true
+
+    init(targetID: UUID?, title: String, initial: FollowListTab, onOpenAuthor: @escaping (UUID) -> Void) {
+        self.targetID = targetID
+        self.title = title
+        self.initial = initial
+        self.onOpenAuthor = onOpenAuthor
+        _tab = State(initialValue: initial.rawValue)
+    }
+
+    private var chinese: Bool { locale.prefersChinese }
+    private var shown: [UserProfile] { tab == 0 ? followers : following }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            XHeader {
+                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+            } center: {
+                XHeaderTitle(title)
+            } trailing: {
+                XIconButton("xmark", label: chinese ? zh("關閉") : "Close", size: 17) {
+                    dismiss()
+                }
+            }
+            XTopTabs(
+                items: chinese ? [zh("追蹤者"), zh("追蹤中")] : ["Followers", "Following"],
+                selection: $tab
+            )
+            if loading {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if shown.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "person.2")
+                        .font(.system(size: 32, weight: .light))
+                        .foregroundStyle(Theme.textSecondary)
+                        .accessibilityHidden(true)
+                    Text(tab == 0
+                        ? (chinese ? zh("尚未有追蹤者") : "No followers yet")
+                        : (chinese ? zh("尚未追蹤任何人") : "Not following anyone yet"))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(shown, id: \.id) { person in
+                            personRow(person)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .background(Theme.surface)
+        .task { await reload() }
+    }
+
+    private func personRow(_ person: UserProfile) -> some View {
+        let name = LocalProfile.shownName(person.displayName ?? "", chinese: chinese)
+        let handle = LocalProfile.shownHandle(person.handle ?? "")
+        let isMe = person.id == session.userID
+        let follows = content.isFollowing(person.id)
+        return HStack(spacing: 12) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenAuthor(person.id)
+            } label: {
+                HStack(spacing: 12) {
+                    XAvatar(
+                        size: 44,
+                        initial: (person.avatarTint ?? "").isEmpty ? nil : name,
+                        tint: person.tint,
+                        photoURL: person.photoURL
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                        Text(handle)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if !isMe {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    Task { await content.toggleFollow(person.id) }
+                } label: {
+                    Text(follows ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(follows ? Theme.textPrimary : Theme.onInk)
+                        .padding(.horizontal, 14)
+                        .frame(height: 30)
+                        .background(follows ? Theme.fill : Theme.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(XPress())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private func reload() async {
+        loading = true
+        async let loadedFollowers = content.followProfiles(for: targetID, followers: true)
+        async let loadedFollowing = content.followProfiles(for: targetID, followers: false)
+        followers = await loadedFollowers
+        following = await loadedFollowing
+        loading = false
     }
 }

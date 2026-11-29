@@ -309,6 +309,7 @@ public struct RootTabView: View {
                     routes: savedRoutes,
                     onOpenPlan: openPlan,
                     onOpenNote: { push(.note($0)) },
+                    onOpenAuthor: openAuthor,
                     onEdit: { push(.account) },
                     onPlan: newPlan,
                     onSettings: { push(.settings) }
@@ -381,6 +382,7 @@ public struct RootTabView: View {
                 routes: savedRoutes,
                 onOpenPlan: openPlan,
                 onOpenNote: { push(.note($0)) },
+                onOpenAuthor: openAuthor,
                 onEdit: { push(.account) },
                 onPlan: newPlan
             )
@@ -388,7 +390,8 @@ public struct RootTabView: View {
             ProfileScreen(
                 personID: id,
                 onOpenPlan: openPlan,
-                onOpenNote: { push(.note($0)) }
+                onOpenNote: { push(.note($0)) },
+                onOpenAuthor: openAuthor
             )
         case .note(let id):
             if let route = content.route(id: id) {

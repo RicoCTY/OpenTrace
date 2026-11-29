@@ -191,6 +191,58 @@ final class ContentStore {
         return await (followers, following)
     }
 
+    /// People who follow `id` (`followers: true`) or people `id` follows (`followers: false`).
+    func followProfiles(for id: UUID? = nil, followers: Bool) async -> [UserProfile] {
+        guard let client, let target = id ?? userID else { return [] }
+        do {
+            struct FollowerRow: Decodable { let follower_id: UUID }
+            struct FollowingRow: Decodable { let following_id: UUID }
+            let ids: [UUID]
+            if followers {
+                let rows: [FollowerRow] = try await client.from("follows")
+                    .select("follower_id")
+                    .eq("following_id", value: target)
+                    .execute()
+                    .value
+                ids = rows.map(\.follower_id)
+            } else {
+                let rows: [FollowingRow] = try await client.from("follows")
+                    .select("following_id")
+                    .eq("follower_id", value: target)
+                    .execute()
+                    .value
+                ids = rows.map(\.following_id)
+            }
+            guard !ids.isEmpty else { return [] }
+            let profiles: [UserProfile] = try await client.from("profiles")
+                .select(Self.profileColumns)
+                .in("id", values: ids)
+                .execute()
+                .value
+            if let me = userID {
+                let mine: [FollowingRow] = try await client.from("follows")
+                    .select("following_id")
+                    .eq("follower_id", value: me)
+                    .in("following_id", values: ids)
+                    .execute()
+                    .value
+                let followed = Set(mine.map(\.following_id))
+                for personID in ids {
+                    if followed.contains(personID) {
+                        extraFollows.insert(personID)
+                    } else {
+                        extraFollows.remove(personID)
+                    }
+                }
+            }
+            let byID = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
+            return ids.compactMap { byID[$0] }
+        } catch {
+            Log.error("follow profiles failed: \(error.localizedDescription)")
+            return []
+        }
+    }
+
     /// Another person's public profile. Their private routes stay out of this.
     func publicProfile(_ id: UUID) async -> UserProfile? {
         guard let client else { return nil }

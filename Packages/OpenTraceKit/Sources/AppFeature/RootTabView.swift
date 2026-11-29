@@ -11,17 +11,20 @@ public struct RootTabView: View {
     @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
     @State private var mapState = MapState()
     @State private var tab = AppTab.home
+    /// Whether the next tab sits to the right of the current one, so pages slide in from the right.
+    @State private var slideForward = true
     @State private var paths: [AppTab: [AppRoute]] = [:]
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
+    @State private var planSession = PlanSession()
     @State private var session = SessionStore(client: AppServices.shared.client)
     @State private var content = ContentStore(services: .shared)
     @State private var conversations: [ChatRecord] = ChatLibrary.load()
     @State private var savedLinks: [SavedLink] = SavedLinkLibrary.load()
     @State private var pendingLinks: [PendingLink] = []
     @State private var linkNotice = ""
-    @State private var linkStatus = ""
-    @State private var linkAlert = ""
+    /// The Routes paste sheet. Home's plus button opens Routes and this sheet together.
+    @State private var pasteSheet = false
     @State private var prompt: PromptSeed?
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
@@ -42,6 +45,14 @@ public struct RootTabView: View {
     @State private var searchGeneration = 0
     @State private var keyboardVisible = false
     @State private var homeChrome = HomeChrome()
+    @State private var feedMemory = HomeFeedMemory()
+    /// The place opened from Home's Nearby page. Closing it goes back there.
+    @State private var homePlaceID: String?
+    @State private var barShrink = HomeChrome()
+    /// Chat history covers the AI page and slides in from the left, where its button sits.
+    @State private var historyOpen = false
+    /// Home-indicator inset. The capsule sits over part of it, lower than the safe-area line.
+    @State private var bottomSafe: CGFloat = 34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
@@ -79,6 +90,10 @@ public struct RootTabView: View {
         .onChange(of: appearance) { _, _ in appearanceMode.apply() }
         .onChange(of: tab) { _, _ in
             homeChrome.reveal(animated: false)
+            barShrink.reveal(animated: false)
+        }
+        .onChange(of: paths) { _, _ in
+            barShrink.reveal()
         }
     }
 
@@ -98,6 +113,7 @@ public struct RootTabView: View {
             savedLinks = []
             chatSeed = ChatSeed(id: UUID(), messages: [])
             paths = [:]
+            feedMemory = HomeFeedMemory()
             tab = .home
             clearShortcut()
             return
@@ -119,27 +135,38 @@ public struct RootTabView: View {
         }
     }
 
+    /// The capsule stays off the post page and while the keyboard is up. Every other page uses it.
+    private var showsTabBar: Bool { !keyboardVisible && !viewingNote }
+    /// The home feed drives the bar through `homeChrome`, which also slides its header. Every other page uses `barShrink`.
+    private var onHomeFeed: Bool { tab == .home && (paths[.home] ?? []).isEmpty }
+
+    /// The glass bar floats over every page. Each page reserves room for it with `TabBarClearance`,
+    /// so lists scroll under the glass with their last row clear of it, and fixed content
+    /// (the map sheet, the chat box) sits above it.
     private var signedInInterface: some View {
-        VStack(spacing: 0) {
+        ZStack {
             page
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // On Home the bar floats over the feed so sliding it away never resizes the page.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if tab == .home, !keyboardVisible, !viewingNote {
-                        HomeBottomBar(chrome: homeChrome, distance: 100) {
-                            XTabBar(selected: tab, onSelect: selectTab)
-                        }
-                    }
-                }
-            if tab != .home, !keyboardVisible {
-                XTabBar(selected: tab, onSelect: selectTab)
+                .id(tab)
+                .transition(pageSlide)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if showsTabBar {
+                XTabBar(
+                    selected: tab,
+                    compact: onHomeFeed ? homeChrome.progress : barShrink.progress,
+                    onSelect: selectTab
+                )
+                .padding(.bottom, XTabBar.bottomGap)
+                .ignoresSafeArea(edges: .bottom)
             }
         }
+        .background(Theme.surface.ignoresSafeArea())
+        .onAppear { refreshBottomSafe() }
         .fullScreenCover(item: $presentedPlan) { plan in
             let saved = savedRoutes.first { $0.id == plan.id }
             RouteMapScreen(
                 plan: plan,
-                weatherText: weatherText,
                 isSaved: saved != nil,
                 isMine: saved?.mine ?? true,
                 upload: saved?.upload ?? .none,
@@ -164,14 +191,6 @@ public struct RootTabView: View {
         } message: {
             Text(content.errorMessage ?? "")
         }
-        .alert(
-            chinese ? zh("未能標示在地圖上") : "Couldn't pin that on the map",
-            isPresented: Binding(get: { !linkAlert.isEmpty }, set: { if !$0 { linkAlert = "" } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(linkAlert)
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             let up = frame.minY < UIScreen.main.bounds.height - 1
@@ -191,13 +210,13 @@ public struct RootTabView: View {
                 FeedScreen(
                     weatherText: weatherText,
                     warning: weatherWarning,
-                    linkStatus: linkStatus,
-                    onSaveLink: { addLink($0, revealOnMap: true) },
+                    onOpenAI: { switchTo(.ask) },
                     onOpenPlan: openPlan,
                     onOpenNote: { push(.note($0)) },
                     onShowPlace: showPlace,
                     onOpenGuide: openAuthor,
-                    chrome: homeChrome
+                    chrome: homeChrome,
+                    memory: feedMemory
                 )
             }
         case .map:
@@ -220,7 +239,6 @@ public struct RootTabView: View {
                     activeShortcut: activeShortcut,
                     footprintRequest: footprintRequest,
                     place: mapPlace,
-                    onPlanPlace: planPlace,
                     onClosePlace: closeMapSelection,
                     onOpenMenu: openYou,
                     onShowRestaurants: showRestaurants,
@@ -231,43 +249,70 @@ public struct RootTabView: View {
                 )
             }
         case .ask:
-            stack(.ask) {
-                PlannerScreen(
-                    loadToken: chatLoad,
-                    seed: chatSeed,
-                    prompt: prompt,
-                    savedPlaces: savedPlaceNames,
-                    onOpenPlan: openPlan,
-                    onConversationChange: upsertConversation,
-                    onOpenMenu: openYou,
-                    onShowHistory: { push(.chatHistory) },
-                    onNewChat: newPlan,
-                    onPromptConsumed: { prompt = nil }
-                )
-                .geometryGroup()
+            // History sits beside the AI stack, not inside it: the stack hides its navigation bar,
+            // and a nested history page would inherit that and lose its buttons.
+            ZStack {
+                stack(.ask) {
+                    PlannerScreen(
+                        loadToken: chatLoad,
+                        seed: chatSeed,
+                        prompt: prompt,
+                        onOpenPlan: openPlan,
+                        onConversationChange: upsertConversation,
+                        onOpenMenu: openYou,
+                        onShowHistory: { setHistory(true) },
+                        onNewChat: newPlan,
+                        onPromptConsumed: { prompt = nil },
+                        session: planSession
+                    )
+                    .geometryGroup()
+                }
+                if historyOpen {
+                    NavigationStack {
+                        ChatHistoryScreen(
+                            conversations: conversations,
+                            onOpen: { record in
+                                openConversation(record)
+                                setHistory(false)
+                            },
+                            onPin: pinConversation,
+                            onDelete: deleteConversation,
+                            onNew: {
+                                newPlan()
+                                setHistory(false)
+                            },
+                            onClose: { setHistory(false) }
+                        )
+                        .modifier(TabBarClearance(active: showsTabBar, height: tabBarClearance))
+                    }
+                    .tint(Theme.textPrimary)
+                    .environment(\.tabBarShrink, barShrink)
+                    .transition(.move(edge: .leading))
+                    .zIndex(1)
+                }
             }
         case .routes:
             stack(.routes) {
                 MyRoutesScreen(
-                    routes: savedRoutes,
-                    onOpenMenu: openYou,
-                    onOpen: openPlan,
-                    onUpload: uploadRoute,
-                    onRemoveFromCommunity: { removeFromCommunity($0.plan) },
-                    onDelete: deleteRoute,
-                    onNewRoute: newPlan,
-                    onExplore: { switchTo(.home) }
+                    links: savedLinks,
+                    pendingLinks: pendingLinks,
+                    linkNotice: linkNotice,
+                    onAddLink: { addLink($0) },
+                    onShowLink: showOnMap,
+                    onDeleteLink: deleteLink,
+                    pasteSheet: $pasteSheet
                 )
             }
         case .you:
             stack(.you) {
-                YouScreen(
-                    uploads: savedRoutes.filter { $0.sharedAt != nil },
-                    placeCount: savedLinks.count,
-                    onOpen: push,
-                    onFootprint: showFootprint,
+                ProfileScreen(
+                    routes: savedRoutes,
                     onOpenPlan: openPlan,
-                    onUploadFirst: { switchTo(.routes) }
+                    onOpenNote: { push(.note($0)) },
+                    onOpenAuthor: openAuthor,
+                    onEdit: { push(.account) },
+                    onPlan: newPlan,
+                    onSettings: { push(.settings) }
                 )
             }
         }
@@ -276,10 +321,20 @@ public struct RootTabView: View {
     private func stack<Root: View>(_ owner: AppTab, @ViewBuilder root: () -> Root) -> some View {
         NavigationStack(path: pathBinding(owner)) {
             root()
+                .modifier(TabBarClearance(active: showsTabBar, height: tabBarClearance))
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: AppRoute.self) { destination($0) }
+                .navigationDestination(for: AppRoute.self) { route in
+                    destination(route)
+                        .modifier(TabBarClearance(active: showsTabBar, height: tabBarClearance))
+                }
         }
         .tint(Theme.textPrimary)
+        .environment(\.tabBarShrink, barShrink)
+    }
+
+    /// Bottom inset each page keeps for the glass bar: from the safe-area line up to the capsule's top.
+    private var tabBarClearance: CGFloat {
+        max(0, XTabBar.height + XTabBar.bottomGap - bottomSafe)
     }
 
     private func pathBinding(_ owner: AppTab) -> Binding<[AppRoute]> {
@@ -324,17 +379,18 @@ public struct RootTabView: View {
             AboutScreen()
         case .profile:
             ProfileScreen(
-                sharedRoutes: savedRoutes.filter { $0.sharedAt != nil },
-                links: savedLinks,
+                routes: savedRoutes,
                 onOpenPlan: openPlan,
+                onOpenNote: { push(.note($0)) },
+                onOpenAuthor: openAuthor,
                 onEdit: { push(.account) },
-                onPlan: newPlan,
-                onShowLink: showOnMap
+                onPlan: newPlan
             )
         case .guide(let id):
-            GuideProfileScreen(
-                guideID: id,
+            ProfileScreen(
+                personID: id,
                 onOpenPlan: openPlan,
+                onOpenNote: { push(.note($0)) },
                 onOpenAuthor: openAuthor
             )
         case .note(let id):
@@ -346,30 +402,63 @@ public struct RootTabView: View {
         case .chatHistory:
             ChatHistoryScreen(
                 conversations: conversations,
-                activeID: chatSeed.id,
                 onOpen: openConversation,
                 onPin: pinConversation,
                 onDelete: deleteConversation,
-                onNew: newPlan
+                onNew: newPlan,
+                onClose: { paths[tab] = [] }
             )
         }
     }
 
     // MARK: Navigation
 
+    private func refreshBottomSafe() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let inset = scenes.flatMap(\.windows).map(\.safeAreaInsets.bottom).max() ?? 0
+        if inset > 0 { bottomSafe = inset }
+    }
+
     private func selectTab(_ next: AppTab) {
         dismissKeyboard()
         homeChrome.reveal()
+        homePlaceID = nil
         if next == tab {
             paths[next] = []
         } else {
-            tab = next
+            slide(to: next)
         }
     }
 
     private func switchTo(_ next: AppTab) {
         paths[next] = []
-        tab = next
+        slide(to: next)
+    }
+
+    private var pageSlide: AnyTransition {
+        .asymmetric(
+            insertion: .move(edge: slideForward ? .trailing : .leading),
+            removal: .move(edge: slideForward ? .leading : .trailing)
+        )
+    }
+
+    /// The outgoing page keeps the transition from its last render, so when the direction flips
+    /// it has to re-render with the new direction before the tab changes.
+    private func slide(to next: AppTab) {
+        guard next != tab else { return }
+        let order = AppTab.allCases
+        let forward = (order.firstIndex(of: next) ?? 0) > (order.firstIndex(of: tab) ?? 0)
+        let change = { withAnimation(reduceMotion ? nil : XTabBar.settle) { tab = next } }
+        if forward == slideForward {
+            change()
+        } else {
+            slideForward = forward
+            DispatchQueue.main.async(execute: change)
+        }
+    }
+
+    private func setHistory(_ open: Bool) {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) { historyOpen = open }
     }
 
     private func push(_ route: AppRoute) {
@@ -389,11 +478,6 @@ public struct RootTabView: View {
     private func openYou() {
         dismissKeyboard()
         switchTo(.you)
-    }
-
-    private func showFootprint() {
-        switchTo(.map)
-        footprintRequest += 1
     }
 
     private func dismissKeyboard() {
@@ -483,11 +567,6 @@ public struct RootTabView: View {
         chatLoad += 1
     }
 
-    private var savedPlaceNames: [String] {
-        var seen = Set<String>()
-        return savedLinks.map(\.placeName).filter { seen.insert($0).inserted }
-    }
-
     // MARK: Routes
 
     private func openPlan(_ plan: Itinerary) {
@@ -517,8 +596,8 @@ public struct RootTabView: View {
         }
     }
 
-    private func uploadRoute(_ plan: Itinerary) async -> ContentStore.UploadOutcome {
-        await content.upload(plan, chinese: RouteText.usesChinese(plan, localeChinese: chinese))
+    private func uploadRoute(_ plan: Itinerary, tags: [String]) async -> ContentStore.UploadOutcome {
+        await content.upload(plan, tags: tags, chinese: RouteText.usesChinese(plan, localeChinese: chinese))
     }
 
     private func removeFromCommunity(_ plan: Itinerary) {
@@ -536,19 +615,16 @@ public struct RootTabView: View {
 
     // MARK: Saves
 
-    private func addLink(_ text: String, revealOnMap: Bool = false) {
+    private func addLink(_ text: String) {
         guard let (url, _) = LinkAnalyzer.extract(text) else {
-            reportLink(chinese ? zh("找不到連結，請貼上完整的 Instagram 或小紅書網址。") : "That doesn't look like a link. Paste the full Instagram or RedNote address.", alert: revealOnMap)
+            linkNotice = chinese ? zh("找不到連結，請貼上完整的網址。") : "That doesn't look like a link. Paste the full address."
             return
         }
         if savedLinks.contains(where: { $0.url == url.absoluteString }) {
-            reportLink(chinese ? zh("此連結已收藏。") : "You've already saved that link.", alert: revealOnMap)
+            linkNotice = chinese ? zh("此連結已收藏。") : "You've already saved that link."
             return
         }
         linkNotice = ""
-        if revealOnMap {
-            linkStatus = chinese ? zh("正在找出地點…") : "Finding the place…"
-        }
         let pending = PendingLink(text: url.absoluteString)
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             pendingLinks.insert(pending, at: 0)
@@ -562,26 +638,14 @@ public struct RootTabView: View {
                 pendingLinks.removeAll { $0.id == pending.id }
                 if let link { savedLinks.insert(link, at: 0) }
             }
-            if revealOnMap { linkStatus = "" }
             guard let link else {
-                reportLink(asksChinese ? zh("無法讀取此連結，請再試一次。") : "Couldn't read that link. Try again.", alert: revealOnMap)
+                linkNotice = asksChinese ? zh("無法讀取此連結，請再試一次。") : "Couldn't read that link. Try again."
                 return
             }
             SavedLinkLibrary.save(savedLinks)
             UINotificationFeedbackGenerator().notificationOccurred(link.pinned ? .success : .warning)
-            if revealOnMap {
-                if link.pinned {
-                    showOnMap(link)
-                } else {
-                    linkAlert = asksChinese ? zh("已收藏，但未能在地圖上找到這個地點。") : "Saved, but the place couldn't be found on the map."
-                }
-            }
             await sync.push(.savedLinks, link, updatedAt: link.savedAt)
         }
-    }
-
-    private func reportLink(_ message: String, alert: Bool) {
-        if alert { linkAlert = message } else { linkNotice = message }
     }
 
     private func deleteLink(_ link: SavedLink) {
@@ -601,19 +665,44 @@ public struct RootTabView: View {
 
     private func showOnMap(_ link: SavedLink) {
         guard let latitude = link.latitude, let longitude = link.longitude else {
-            planLink(link)
+            linkNotice = chinese ? zh("未能在地圖上找到這個地點。") : "This place isn't on the map yet."
             return
         }
         searchTask?.cancel()
         searchGeneration += 1
-        activeShortcut = nil
+        clearShortcut()
         searchNotice = ""
-        mapRoute = []
-        mapRouteID = nil
-        mapPlace = nil
-        restaurantsActive = false
-        mapPins = savedPins(selected: link.id)
+        let id = "saved-\(link.id.uuidString)"
+        mapPins = [WTMap.MapPin(
+            id: id,
+            latitude: latitude,
+            longitude: longitude,
+            title: link.placeName,
+            symbol: link.kind.symbol,
+            selected: true
+        )]
+        var details: [ExplorePlace.Detail] = []
+        if !link.area.isEmpty {
+            details.append(.init(symbol: "mappin.and.ellipse", text: link.area))
+        }
+        if !link.summary.isEmpty {
+            details.append(.init(symbol: "text.alignleft", text: link.summary))
+        }
+        details.append(.init(symbol: link.platform.symbol, text: link.platform.name(chinese: chinese)))
+        mapPlace = ExplorePlace(
+            id: id,
+            title: link.placeName,
+            category: link.kind.title(chinese: chinese),
+            symbol: link.kind.symbol,
+            details: details,
+            photoName: link.placeName,
+            photoKey: id,
+            link: URL(string: link.url),
+            latitude: latitude,
+            longitude: longitude
+        )
         areaLabel = link.placeName
+        homePlaceID = nil
         switchTo(.map)
         mapState.show(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
@@ -648,31 +737,12 @@ public struct RootTabView: View {
             longitude: place.longitude
         )
         areaLabel = name
+        homePlaceID = place.id
         switchTo(.map)
         mapState.show(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
             span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
         ))
-    }
-
-    private func planPlace(_ place: ExplorePlace) {
-        ask(chinese
-            ? zh("我想去\(place.title)，請幫我規劃一條順路的步行路線，沿途有甚麼值得一去的地方？")
-            : "Plan a walk to \(place.title), with good stops on the way.")
-    }
-
-    private func savedPins(selected: UUID?) -> [WTMap.MapPin] {
-        savedLinks.compactMap { link in
-            guard let latitude = link.latitude, let longitude = link.longitude else { return nil }
-            return WTMap.MapPin(
-                id: "saved-\(link.id.uuidString)",
-                latitude: latitude,
-                longitude: longitude,
-                title: link.placeName,
-                symbol: link.kind.symbol,
-                selected: link.id == selected
-            )
-        }
     }
 
     // MARK: Storage
@@ -865,6 +935,13 @@ public struct RootTabView: View {
     }
 
     private func closeMapSelection() {
+        if let id = homePlaceID, mapPlace?.id == id {
+            homePlaceID = nil
+            clearShortcut()
+            slide(to: .home)
+            return
+        }
+        homePlaceID = nil
         mapPlace = nil
         if restaurantsActive || activeShortcut != nil {
             mapPins = mapPins.map { pin in
@@ -897,7 +974,7 @@ public struct RootTabView: View {
             title: spot.title,
             category: spot.subtitle,
             symbol: spot.symbol,
-            details: spot.meta.isEmpty ? [] : [.init(symbol: "mappin.and.ellipse", text: spot.meta)],
+            details: spot.link == nil || spot.meta.isEmpty ? [] : [.init(symbol: "calendar", text: spot.meta)],
             photoName: spot.photoName,
             photoKey: spot.photoKey,
             photo: spot.photo,
@@ -919,7 +996,7 @@ public struct RootTabView: View {
                 (place, here.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude)))
             }
             .sorted { $0.1 < $1.1 }
-            .prefix(8)
+            .prefix(30)
             .map { place, meters in
                 let local = chinese ? zh(place.nameZh) : place.nameEn
                 let name = local.isEmpty ? place.nameEn : local
@@ -946,7 +1023,7 @@ public struct RootTabView: View {
                 (item, here.distance(from: CLLocation(latitude: item.latitude, longitude: item.longitude)))
             }
             .sorted { $0.1 < $1.1 }
-            .prefix(8)
+            .prefix(30)
             .map { item, meters in
                 MapSpot(
                     id: item.id,
@@ -1013,7 +1090,7 @@ public struct RootTabView: View {
                 )]
                 areaLabel = item.name ?? typed
                 searchNotice = ""
-                tab = .map
+                slide(to: .map)
             } catch is CancellationError {
                 return
             } catch {

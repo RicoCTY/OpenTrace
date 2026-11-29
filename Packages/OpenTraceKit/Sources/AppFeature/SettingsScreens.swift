@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 import WTDesignSystem
@@ -69,6 +70,7 @@ struct AppSettingsScreen: View {
             }
         }
         .scrollDismissesKeyboard(.immediately)
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("設定與私隱") : "Settings and privacy")
     }
 }
@@ -137,6 +139,9 @@ struct AccountInfoScreen: View {
     @State private var name = ""
     @State private var handle = ""
     @State private var bio = ""
+    @State private var tint = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var picked: UIImage?
     @State private var loaded = false
     @State private var saving = false
     @State private var message: String?
@@ -145,12 +150,13 @@ struct AccountInfoScreen: View {
     private var chinese: Bool { locale.prefersChinese }
     private var changed: Bool {
         guard let profile = content.profile else { return false }
-        return name != (profile.displayName ?? "") || handle != (profile.handle ?? "") || bio != (profile.bio ?? "")
+        return picked != nil || name != (profile.displayName ?? "") || handle != (profile.handle ?? "") || bio != (profile.bio ?? "") || tint != (profile.avatarTint ?? "")
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                avatarPicker
                 if let email = session.email {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(chinese ? zh("電郵") : "Email")
@@ -189,6 +195,7 @@ struct AccountInfoScreen: View {
             .padding(20)
         }
         .scrollDismissesKeyboard(.immediately)
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("帳戶") : "Account")
         .onAppear(perform: load)
         .onChange(of: content.profile) { _, _ in if !changed { load(force: true) } }
@@ -208,7 +215,43 @@ struct AccountInfoScreen: View {
         name = profile.displayName ?? ""
         handle = profile.handle ?? ""
         bio = profile.bio ?? ""
+        tint = profile.avatarTint ?? ""
         loaded = true
+    }
+
+    private var avatarPicker: some View {
+        VStack(spacing: 8) {
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                XAvatar(
+                    size: 96,
+                    initial: tint.isEmpty ? nil : name,
+                    tint: Color(hexString: tint),
+                    photo: picked ?? LocalAvatar.image(),
+                    photoURL: picked == nil && LocalAvatar.image() == nil ? content.profile?.photoURL : nil
+                )
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "camera.circle.fill")
+                        .font(.system(size: 28))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Theme.surface, Theme.textPrimary)
+                }
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(chinese ? zh("上傳頭像") : "Upload icon")
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let image = UIImage(data: data) {
+                        picked = image
+                    }
+                }
+            }
+            Text(chinese ? zh("點按頭像以上傳相片") : "Tap the icon to upload a photo")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+        }
     }
 
     private func save() {
@@ -222,7 +265,13 @@ struct AccountInfoScreen: View {
         Task {
             defer { saving = false }
             do {
-                try await content.updateProfile(name: name, handle: cleanHandle, bio: bio)
+                var uploaded: String?
+                if let picked, let jpeg = LocalAvatar.jpeg(picked) {
+                    uploaded = try await content.uploadAvatar(jpeg)
+                    try LocalAvatar.save(jpeg)
+                }
+                try await content.updateProfile(name: name, handle: cleanHandle, bio: bio, tint: tint, avatarURL: uploaded)
+                picked = nil
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
                 let text = String(describing: error)
@@ -283,6 +332,7 @@ struct PrivacyScreen: View {
                     .padding(.top, 8)
             }
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("私隱與安全") : "Privacy and safety")
     }
 
@@ -334,6 +384,7 @@ struct StorageScreen: View {
                     .padding(.top, 8)
             }
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("儲存空間與資料") : "Storage and data")
         .confirmationDialog(
             chinese ? zh("刪除後無法復原。") : "This can't be undone.",
@@ -377,6 +428,7 @@ struct AboutScreen: View {
                 info(chinese ? zh("主頁路線") : "Home routes", chinese ? zh("由導賞員及用戶分享，經審核後顯示。") : "Shared by guides and members, shown once reviewed.")
             }
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("關於 OpenTrace") : "About OpenTrace")
     }
 
@@ -525,6 +577,7 @@ struct PhotoCreditsScreen: View {
             }
             .padding(.bottom, 24)
         }
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("相片來源") : "Photo credits")
     }
 }

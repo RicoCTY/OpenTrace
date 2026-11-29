@@ -48,6 +48,22 @@ public enum MTRRouter {
 
     public static func station(_ id: String) -> MTRStation? { stationsByID[id] }
 
+    /// The closest station and roughly how many minutes it is on foot.
+    public static func nearestStation(to coordinate: CLLocationCoordinate2D) -> (station: MTRStation, walkMinutes: Int) {
+        let found = nearest(coordinate)
+        return (found.station, found.minutes)
+    }
+
+    /// Whether a train bound for `terminus` on `line` runs from `from` towards `to`.
+    public static func heads(line: MTRLine, from: String, to: String, terminus: String) -> Bool {
+        guard let order = rideLines.first(where: { $0.0 == line })?.1,
+              let start = order.firstIndex(of: from), let end = order.firstIndex(of: to) else { return false }
+        // Branch termini sit past the station their branch leaves from.
+        let stand = ["LHP": "TKO", "LMC": "SHS"][terminus] ?? terminus
+        guard let last = order.firstIndex(of: stand) else { return false }
+        return end > start ? last >= end : last <= end
+    }
+
     private struct Node: Hashable {
         var station: String
         var line: MTRLine?
@@ -157,10 +173,10 @@ public enum MTRRouter {
         s("YMT", "Yau Ma Tei", "油麻地", 22.3130, 114.1706), s("MOK", "Mong Kok", "旺角", 22.3193, 114.1694),
         s("PRE", "Prince Edward", "太子", 22.3246, 114.1683), s("SSP", "Sham Shui Po", "深水埗", 22.3307, 114.1622),
         s("CSW", "Cheung Sha Wan", "長沙灣", 22.3354, 114.1564), s("LCK", "Lai Chi Kok", "荔枝角", 22.3372, 114.1481),
-        s("MEF", "Mei Foo", "美孚", 22.3378, 114.1378), s("LIK", "Lai King", "荔景", 22.3485, 114.1262),
+        s("MEF", "Mei Foo", "美孚", 22.3378, 114.1378), s("LAK", "Lai King", "荔景", 22.3485, 114.1262),
         s("KWF", "Kwai Fong", "葵芳", 22.3567, 114.1278), s("KWH", "Kwai Hing", "葵興", 22.3630, 114.1312),
         s("TWH", "Tai Wo Hau", "大窩口", 22.3707, 114.1251), s("TSW", "Tsuen Wan", "荃灣", 22.3736, 114.1178),
-        s("WHA", "Whampoa", "黃埔", 22.3051, 114.1896), s("HOMT", "Ho Man Tin", "何文田", 22.3094, 114.1827),
+        s("WHA", "Whampoa", "黃埔", 22.3051, 114.1896), s("HOM", "Ho Man Tin", "何文田", 22.3094, 114.1827),
         s("SKM", "Shek Kip Mei", "石硤尾", 22.3318, 114.1688), s("KOT", "Kowloon Tong", "九龍塘", 22.3369, 114.1762),
         s("LOF", "Lok Fu", "樂富", 22.3380, 114.1870), s("WTS", "Wong Tai Sin", "黃大仙", 22.3417, 114.1935),
         s("DIH", "Diamond Hill", "鑽石山", 22.3400, 114.2017), s("CHH", "Choi Hung", "彩虹", 22.3348, 114.2090),
@@ -186,7 +202,7 @@ public enum MTRRouter {
         s("SHM", "Shek Mun", "石門", 22.3878, 114.2084), s("CIO", "City One", "第一城", 22.3829, 114.2035),
         s("STW", "Sha Tin Wai", "沙田圍", 22.3772, 114.1950), s("CKT", "Che Kung Temple", "車公廟", 22.3747, 114.1860),
         s("HIK", "Hin Keng", "顯徑", 22.3639, 114.1711), s("KAT", "Kai Tak", "啟德", 22.3307, 114.1994),
-        s("SWT", "Sung Wong Toi", "宋皇臺", 22.3258, 114.1914), s("TKW", "To Kwa Wan", "土瓜灣", 22.3172, 114.1876),
+        s("SUW", "Sung Wong Toi", "宋皇臺", 22.3258, 114.1914), s("TKW", "To Kwa Wan", "土瓜灣", 22.3172, 114.1876),
         s("AUS", "Austin", "柯士甸", 22.3047, 114.1663), s("TWW", "Tsuen Wan West", "荃灣西", 22.3684, 114.1098),
         s("KSR", "Kam Sheung Road", "錦上路", 22.4347, 114.0635), s("YUL", "Yuen Long", "元朗", 22.4461, 114.0347),
         s("LOP", "Long Ping", "朗屏", 22.4476, 114.0254), s("TIS", "Tin Shui Wai", "天水圍", 22.4482, 114.0047),
@@ -200,13 +216,13 @@ public enum MTRRouter {
 
     private static let rideLines: [(MTRLine, [String])] = [
         (.ISL, ["KET", "HKU", "SYP", "SHW", "CEN", "ADM", "WAC", "CAB", "TIH", "FOH", "NOP", "QUB", "TAK", "SWH", "SKW", "HFC", "CHW"]),
-        (.TWL, ["CEN", "ADM", "TST", "JOR", "YMT", "MOK", "PRE", "SSP", "CSW", "LCK", "MEF", "LIK", "KWF", "KWH", "TWH", "TSW"]),
-        (.KTL, ["WHA", "HOMT", "YMT", "MOK", "PRE", "SKM", "KOT", "LOF", "WTS", "DIH", "CHH", "KOB", "NTK", "KWT", "LAT", "YAT", "TIK"]),
+        (.TWL, ["CEN", "ADM", "TST", "JOR", "YMT", "MOK", "PRE", "SSP", "CSW", "LCK", "MEF", "LAK", "KWF", "KWH", "TWH", "TSW"]),
+        (.KTL, ["WHA", "HOM", "YMT", "MOK", "PRE", "SKM", "KOT", "LOF", "WTS", "DIH", "CHH", "KOB", "NTK", "KWT", "LAT", "YAT", "TIK"]),
         (.TKO, ["NOP", "QUB", "YAT", "TIK", "TKO", "HAH", "POA"]),
-        (.TCL, ["HOK", "KOW", "OLY", "NAC", "LIK", "TSY", "SUN", "TUC"]),
+        (.TCL, ["HOK", "KOW", "OLY", "NAC", "LAK", "TSY", "SUN", "TUC"]),
         (.AEL, ["HOK", "KOW", "TSY", "AIR", "AWE"]),
         (.EAL, ["ADM", "EXC", "HUH", "MKK", "KOT", "TAW", "SHT", "FOT", "UNI", "TAP", "TWO", "FAN", "SHS", "LOW"]),
-        (.TML, ["WKS", "MOS", "HEO", "TSH", "SHM", "CIO", "STW", "CKT", "TAW", "HIK", "DIH", "KAT", "SWT", "TKW", "HOMT", "HUH", "ETS", "AUS", "NAC", "MEF", "TWW", "KSR", "YUL", "LOP", "TIS", "SIH", "TUM"]),
+        (.TML, ["WKS", "MOS", "HEO", "TSH", "SHM", "CIO", "STW", "CKT", "TAW", "HIK", "DIH", "KAT", "SUW", "TKW", "HOM", "HUH", "ETS", "AUS", "NAC", "MEF", "TWW", "KSR", "YUL", "LOP", "TIS", "SIH", "TUM"]),
         (.SIL, ["ADM", "OCP", "WCH", "LET", "SOH"]),
         (.DRL, ["SUN", "DIS"]),
     ]

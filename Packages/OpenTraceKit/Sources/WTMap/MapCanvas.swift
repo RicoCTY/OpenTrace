@@ -11,6 +11,8 @@ public final class MapState {
     public var showSeating = false
     public var showCooling = false
     public var visitedCells: Set<String> = []
+    /// District outlines and how much of each has been walked, drawn while the footprint is showing.
+    public var footprintAreas: [FootprintArea] = []
     public var panelHeight: CGFloat = 220
     public var userCoordinate: CLLocationCoordinate2D?
     public var focusToken = 0
@@ -29,6 +31,23 @@ public final class MapState {
         center: CLLocationCoordinate2D(latitude: 22.33, longitude: 114.16),
         span: MKCoordinateSpan(latitudeDelta: 0.35, longitudeDelta: 0.4)
     )
+}
+
+/// One district for the footprint layer: its outline rings and the share of it walked so far.
+public struct FootprintArea: Sendable, Equatable {
+    public var id: String
+    public var rings: [[CLLocationCoordinate2D]]
+    public var fraction: Double
+
+    public init(id: String, rings: [[CLLocationCoordinate2D]], fraction: Double) {
+        self.id = id
+        self.rings = rings
+        self.fraction = fraction
+    }
+
+    public static func == (lhs: FootprintArea, rhs: FootprintArea) -> Bool {
+        lhs.id == rhs.id && lhs.fraction == rhs.fraction && lhs.rings.count == rhs.rings.count
+    }
 }
 
 public struct MapPin: Identifiable, Sendable, Equatable {
@@ -54,6 +73,7 @@ public struct MapCanvas: UIViewRepresentable {
     var pins: [MapPin]
     var route: [CLLocationCoordinate2D]
     var focusToken: Int
+    var topInset: CGFloat
     var bottomInset: CGFloat
     var locateToken: Int
     var showsFootprint: Bool
@@ -67,6 +87,7 @@ public struct MapCanvas: UIViewRepresentable {
         pins: [MapPin],
         route: [CLLocationCoordinate2D] = [],
         focusToken: Int = 0,
+        topInset: CGFloat = 72,
         bottomInset: CGFloat = 88,
         locateToken: Int = 0,
         showsFootprint: Bool = false,
@@ -79,6 +100,7 @@ public struct MapCanvas: UIViewRepresentable {
         self.pins = pins
         self.route = route
         self.focusToken = focusToken
+        self.topInset = topInset
         self.bottomInset = bottomInset
         self.locateToken = locateToken
         self.showsFootprint = showsFootprint
@@ -100,6 +122,8 @@ public struct MapCanvas: UIViewRepresentable {
         map.overrideUserInterfaceStyle = .light
         map.pointOfInterestFilter = .excludingAll
         let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+        // The configuration carries its own filter and would bring Apple's places back over ours.
+        config.pointOfInterestFilter = .excludingAll
         map.preferredConfiguration = config
         let boundary = MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 22.33, longitude: 114.16),
@@ -108,7 +132,7 @@ public struct MapCanvas: UIViewRepresentable {
         map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: boundary)
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 200, maxCenterCoordinateDistance: 80_000)
         map.setRegion(state.region, animated: false)
-        map.layoutMargins = UIEdgeInsets(top: 72, left: 12, bottom: bottomInset, right: 12)
+        map.layoutMargins = UIEdgeInsets(top: topInset, left: 12, bottom: bottomInset, right: 12)
         context.coordinator.startHeading(on: map)
         return map
     }
@@ -118,7 +142,7 @@ public struct MapCanvas: UIViewRepresentable {
         context.coordinator.onSelect = onSelect
         context.coordinator.onBackgroundTap = onBackgroundTap
         context.coordinator.onUserZoom = onUserZoom
-        map.layoutMargins = UIEdgeInsets(top: 72, left: 12, bottom: bottomInset, right: 12)
+        map.layoutMargins = UIEdgeInsets(top: topInset, left: 12, bottom: bottomInset, right: 12)
         if context.coordinator.appliedLocate != locateToken {
             context.coordinator.appliedLocate = locateToken
             if locateToken > 0, !context.coordinator.recenter(map) {
@@ -130,7 +154,7 @@ public struct MapCanvas: UIViewRepresentable {
             focus(map, animated: true)
         }
         syncPins(on: map)
-        context.coordinator.syncFog(on: map, shows: showsFootprint, visited: state.visitedCells, revision: footprintRevision)
+        context.coordinator.syncFog(on: map, shows: showsFootprint, visited: state.visitedCells, areas: state.footprintAreas, revision: footprintRevision)
         syncRoute(on: map)
     }
 
@@ -142,8 +166,16 @@ public struct MapCanvas: UIViewRepresentable {
             let padding = UIEdgeInsets(top: 24, left: 28, bottom: 48, right: 28)
             map.setVisibleMapRect(line.boundingMapRect, edgePadding: padding, animated: animated)
         } else {
-            map.setRegion(state.region, animated: animated)
+            // A map rect, unlike a region, is fitted inside layoutMargins, so the sheet never covers the middle.
+            map.setVisibleMapRect(Self.mapRect(state.region), edgePadding: .zero, animated: animated)
         }
+    }
+
+    private static func mapRect(_ region: MKCoordinateRegion) -> MKMapRect {
+        let span = region.span
+        let corner = MKMapPoint(CLLocationCoordinate2D(latitude: region.center.latitude + span.latitudeDelta / 2, longitude: region.center.longitude - span.longitudeDelta / 2))
+        let opposite = MKMapPoint(CLLocationCoordinate2D(latitude: region.center.latitude - span.latitudeDelta / 2, longitude: region.center.longitude + span.longitudeDelta / 2))
+        return MKMapRect(x: min(corner.x, opposite.x), y: min(corner.y, opposite.y), width: abs(opposite.x - corner.x), height: abs(opposite.y - corner.y))
     }
 
     private func syncPins(on map: MKMapView) {
@@ -255,18 +287,18 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
         view.setHeading(heading.map { $0 - map.camera.heading })
     }
 
-    func syncFog(on map: MKMapView, shows: Bool, visited: Set<String>, revision: Int) {
+    func syncFog(on map: MKMapView, shows: Bool, visited: Set<String>, areas: [FootprintArea], revision: Int) {
         _ = revision
         let fog = map.overlays.compactMap { $0 as? FogOverlay }.first
-        fog?.visited = visited
+        let changed = fog?.update(visited: visited, areas: areas) ?? false
         guard appliedFootprint != shows else {
-            if let fog { map.renderer(for: fog)?.setNeedsDisplay() }
+            if changed, let fog { map.renderer(for: fog)?.setNeedsDisplay() }
             return
         }
         appliedFootprint = shows
         if shows {
             let overlay = fog ?? {
-                let created = FogOverlay(visited: visited)
+                let created = FogOverlay(visited: visited, areas: areas)
                 created.strength = 0
                 map.addOverlay(created, level: .aboveLabels)
                 return created
@@ -379,6 +411,7 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
         view.image = marker.image
         view.centerOffset = marker.offset
         view.displayPriority = pin.selected ? .required : .defaultHigh
+        view.zPriority = pin.selected ? .max : .defaultUnselected
         return view
     }
     public func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
@@ -412,56 +445,108 @@ private enum MapMarkers {
         UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 1).resolvedColor(with: traits)
     }
 
-    /// A small symbol with the place name beside it. The offset keeps the symbol on the coordinate.
+    private static let ink = UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1)
+    /// Room around the drawing for the drop shadow.
+    private static let pad: CGFloat = 4
+
+    /// A blue dot with the place name beside it, or a tall pin with the name under it once selected.
     static func marker(symbol: String, title: String, selected: Bool, traits: UITraitCollection) -> (image: UIImage, offset: CGPoint) {
-        let brand = brand(traits)
-        let fill = selected ? brand : UIColor.white
-        let glyph = selected ? UIColor.white : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1)
-        let border = selected ? brand : UIColor(red: 207 / 255, green: 217 / 255, blue: 222 / 255, alpha: 1)
-        let nameColor = selected ? brand : UIColor(red: 15 / 255, green: 20 / 255, blue: 25 / 255, alpha: 1)
-        let halo = UIColor.white
-        let diameter: CGFloat = selected ? 22 : 18
-        let font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        selected ? balloon(symbol: symbol, title: title, traits: traits) : dot(symbol: symbol, title: title, traits: traits)
+    }
+
+    /// The dot's centre sits on the coordinate.
+    private static func dot(symbol: String, title: String, traits: UITraitCollection) -> (image: UIImage, offset: CGPoint) {
+        let tint = brand(traits)
+        let diameter: CGFloat = 26
+        let font = UIFont.systemFont(ofSize: 12, weight: .semibold)
         let label = trimmed(title)
         let textWidth: CGFloat = label.isEmpty ? 0 : min(120, ceil((label as NSString).size(withAttributes: [.font: font]).width))
-        let gap: CGFloat = label.isEmpty ? 0 : 4
-        let pad: CGFloat = 2
+        let gap: CGFloat = label.isEmpty ? 0 : 5
         let width = pad + diameter + gap + textWidth + pad
         let height = diameter + pad * 2
-        let format = UIGraphicsImageRendererFormat(for: traits)
-        format.opaque = false
-        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in
-            let rect = CGRect(x: pad, y: pad, width: diameter, height: diameter).insetBy(dx: 0.5, dy: 0.5)
-            let path = UIBezierPath(ovalIn: rect)
-            fill.setFill()
-            path.fill()
-            border.setStroke()
-            path.lineWidth = 1
-            path.stroke()
-            let iconSide = diameter * 0.52
-            let iconRect = CGRect(
-                x: pad + (diameter - iconSide) / 2,
-                y: pad + (diameter - iconSide) / 2,
-                width: iconSide,
-                height: iconSide
-            )
-            UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSide, weight: .bold))?
-                .withTintColor(glyph, renderingMode: .alwaysOriginal)
-                .draw(in: iconRect)
+        let image = render(CGSize(width: width, height: height), traits: traits) { context in
+            let circle = CGRect(x: pad, y: pad, width: diameter, height: diameter)
+            drawDisc(circle, tint: tint, ring: 2, context: context)
+            drawGlyph(symbol, in: circle, side: 13)
             guard !label.isEmpty else { return }
             let textRect = CGRect(x: pad + diameter + gap, y: (height - font.lineHeight) / 2, width: textWidth, height: font.lineHeight)
-            let haloText: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: halo,
-                .strokeColor: halo,
-                .strokeWidth: -6,
-            ]
-            (label as NSString).draw(in: textRect, withAttributes: haloText)
-            let name: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: nameColor]
-            (label as NSString).draw(in: textRect, withAttributes: name)
+            drawName(label, in: textRect, font: font, color: ink)
         }
         let circleCenter = pad + diameter / 2
         return (image, CGPoint(x: circleCenter - width / 2, y: 0))
+    }
+
+    /// A teardrop whose tip sits on the coordinate, with the name in bold below it.
+    private static func balloon(symbol: String, title: String, traits: UITraitCollection) -> (image: UIImage, offset: CGPoint) {
+        let tint = brand(traits)
+        let radius: CGFloat = 21
+        let tail: CGFloat = 11
+        let font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        let label = trimmed(title)
+        let textWidth: CGFloat = label.isEmpty ? 0 : min(160, ceil((label as NSString).size(withAttributes: [.font: font]).width))
+        let width = max(radius * 2, textWidth) + pad * 2
+        let tipY = pad + radius * 2 + tail
+        let height = tipY + (label.isEmpty ? pad : 3 + font.lineHeight + pad)
+        let image = render(CGSize(width: width, height: height), traits: traits) { context in
+            let center = CGPoint(x: width / 2, y: pad + radius)
+            let tip = CGPoint(x: center.x, y: tipY)
+            let spread = acos(radius / (radius + tail))
+            let path = UIBezierPath()
+            path.move(to: tip)
+            path.addLine(to: CGPoint(x: center.x + radius * cos(.pi / 2 + spread), y: center.y + radius * sin(.pi / 2 + spread)))
+            path.addArc(withCenter: center, radius: radius, startAngle: .pi / 2 + spread, endAngle: .pi / 2 - spread, clockwise: true)
+            path.close()
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: 2), blur: 5, color: UIColor.black.withAlphaComponent(0.3).cgColor)
+            UIColor.white.setFill()
+            path.fill()
+            context.restoreGState()
+            let inner = UIBezierPath(arcCenter: center, radius: radius - 3, startAngle: 0, endAngle: .pi * 2, clockwise: true)
+            tint.setFill()
+            inner.fill()
+            drawGlyph(symbol, in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2), side: 18)
+            guard !label.isEmpty else { return }
+            let textRect = CGRect(x: (width - textWidth) / 2, y: tipY + 3, width: textWidth, height: font.lineHeight)
+            drawName(label, in: textRect, font: font, color: ink)
+        }
+        return (image, CGPoint(x: 0, y: height / 2 - tipY))
+    }
+
+    private static func render(_ size: CGSize, traits: UITraitCollection, draw: (CGContext) -> Void) -> UIImage {
+        let format = UIGraphicsImageRendererFormat(for: traits)
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { draw($0.cgContext) }
+    }
+
+    private static func drawDisc(_ rect: CGRect, tint: UIColor, ring: CGFloat, context: CGContext) {
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.28).cgColor)
+        UIColor.white.setFill()
+        UIBezierPath(ovalIn: rect).fill()
+        context.restoreGState()
+        tint.setFill()
+        UIBezierPath(ovalIn: rect.insetBy(dx: ring, dy: ring)).fill()
+    }
+
+    /// Draws the symbol at its own aspect ratio, centred in the circle.
+    private static func drawGlyph(_ symbol: String, in circle: CGRect, side: CGFloat) {
+        guard let glyph = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: side, weight: .bold))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal) else { return }
+        let scale = min(side / glyph.size.width, side / glyph.size.height, 1)
+        let size = CGSize(width: glyph.size.width * scale, height: glyph.size.height * scale)
+        glyph.draw(in: CGRect(x: circle.midX - size.width / 2, y: circle.midY - size.height / 2, width: size.width, height: size.height))
+    }
+
+    /// Dark text with a white halo, so it reads over roads and parks.
+    private static func drawName(_ label: String, in rect: CGRect, font: UIFont, color: UIColor) {
+        let halo: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor.white,
+            .strokeColor: UIColor.white,
+            .strokeWidth: -7,
+        ]
+        (label as NSString).draw(in: rect, withAttributes: halo)
+        (label as NSString).draw(in: rect, withAttributes: [.font: font, .foregroundColor: color])
     }
 
     private static func trimmed(_ title: String) -> String {
@@ -483,34 +568,96 @@ final class FogTicker: NSObject {
     }
 }
 
+/// The footprint layer. Its data is replaced as a whole on the main thread and read by the renderer's tile threads.
 final class FogOverlay: NSObject, MKOverlay {
-    var visited: Set<String>
-    var strength: CGFloat
-    init(visited: Set<String>, strength: CGFloat = 0) {
-        self.visited = visited
-        self.strength = strength
+    struct District {
+        var rings: [[MKMapPoint]]
+        var bounds: MKMapRect
+        var fraction: Double
     }
+
+    struct Snapshot {
+        var cells: [MKMapRect] = []
+        var districts: [District] = []
+    }
+
+    private let lock = NSLock()
+    private var current = Snapshot()
+    private var signature = ""
+    var strength: CGFloat
+
+    init(visited: Set<String>, areas: [FootprintArea], strength: CGFloat = 0) {
+        self.strength = strength
+        super.init()
+        update(visited: visited, areas: areas)
+    }
+
+    var snapshot: Snapshot {
+        lock.lock(); defer { lock.unlock() }
+        return current
+    }
+
+    /// Returns whether anything changed, so the map only redraws the layer when it must.
+    @discardableResult
+    func update(visited: Set<String>, areas: [FootprintArea]) -> Bool {
+        let key = "\(visited.count)|" + areas.map { "\($0.id):\($0.fraction)" }.joined(separator: ",")
+        guard key != signature else { return false }
+        signature = key
+        let cells = visited.map { hash -> MKMapRect in
+            let bounds = Geohash.bounds(hash)
+            let topLeft = MKMapPoint(CLLocationCoordinate2D(latitude: bounds.maxLat, longitude: bounds.minLon))
+            let bottomRight = MKMapPoint(CLLocationCoordinate2D(latitude: bounds.minLat, longitude: bounds.maxLon))
+            return MKMapRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y)
+        }
+        let districts = areas.map { area -> District in
+            let rings = area.rings.map { $0.map(MKMapPoint.init) }
+            let bounds = rings.flatMap { $0 }.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) }
+            return District(rings: rings, bounds: bounds, fraction: area.fraction)
+        }
+        lock.lock()
+        current = Snapshot(cells: cells, districts: districts)
+        lock.unlock()
+        return true
+    }
+
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: 22.33, longitude: 114.16) }
     var boundingMapRect: MKMapRect { MKMapRect.world }
 }
 
+/// A light haze over the unexplored city, walked cells in clear blue, and walked districts tinted by progress.
+/// The map stays light: the haze is white, never a dark wash.
 final class FogOverlayRenderer: MKOverlayRenderer {
+    private static let brand = UIColor(red: 29.0 / 255, green: 155.0 / 255, blue: 240.0 / 255, alpha: 1)
+
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
-        guard let fog = overlay as? FogOverlay else { return }
-        let alpha = 0.62 * fog.strength
-        guard alpha > 0.001, zoomScale > 0 else { return }
-        context.setFillColor(UIColor(white: 0.12, alpha: alpha).cgColor)
+        guard let fog = overlay as? FogOverlay, zoomScale > 0 else { return }
+        let strength = fog.strength
+        guard strength > 0.001 else { return }
+        let snapshot = fog.snapshot
+        let visibleCells = snapshot.cells.filter { $0.intersects(mapRect) }
+
+        context.setFillColor(UIColor(white: 1, alpha: 0.6 * strength).cgColor)
         context.fill(rect(for: mapRect))
         context.setBlendMode(.clear)
-        for hash in fog.visited {
-            let bounds = Geohash.bounds(hash)
-            let topLeft = MKMapPoint(CLLocationCoordinate2D(latitude: bounds.maxLat, longitude: bounds.minLon))
-            let bottomRight = MKMapPoint(CLLocationCoordinate2D(latitude: bounds.minLat, longitude: bounds.maxLon))
-            let cell = MKMapRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y)
-            guard cell.intersects(mapRect) else { continue }
-            context.fill(rect(for: cell))
-        }
+        for cell in visibleCells { context.fill(rect(for: cell)) }
         context.setBlendMode(.normal)
+
+        for district in snapshot.districts where district.bounds.intersects(mapRect) {
+            let path = CGMutablePath()
+            for ring in district.rings where ring.count > 2 {
+                path.addLines(between: ring.map { point(for: $0) })
+                path.closeSubpath()
+            }
+            guard district.fraction > 0 else { continue }
+            // Even a little walking shows; a fully walked district is a clear blue.
+            let alpha = (0.08 + 0.22 * min(1, district.fraction * 4)) * strength
+            context.addPath(path)
+            context.setFillColor(Self.brand.withAlphaComponent(alpha).cgColor)
+            context.fillPath()
+        }
+
+        context.setFillColor(Self.brand.withAlphaComponent(0.42 * strength).cgColor)
+        for cell in visibleCells { context.fill(rect(for: cell)) }
     }
 }
 

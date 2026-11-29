@@ -28,6 +28,8 @@ struct RemoteRoute: Codable, Equatable, Identifiable, Sendable {
     var description: String
     var descriptionZh: String
     var tags: [String]
+    /// Cover saved with the published route. The post shows this photo and no other.
+    var cover: PhotoRef?
     var stops: [ItineraryStop]
     var legs: [ItineraryLeg]
     var distanceM: Int?
@@ -93,11 +95,21 @@ struct UserProfile: Codable, Hashable, Sendable {
     var handle: String?
     var displayName: String?
     var bio: String?
+    var bioZh: String?
+    var avatarTint: String?
+    var avatarURL: String?
     var createdAt: Date?
+
+    var tint: Color? { avatarTint.flatMap(Color.init(hexString:)) }
+    var photoURL: URL? { avatarURL.flatMap(URL.init(string:)) }
+    func bio(chinese: Bool) -> String { chinese && !(bioZh ?? "").isEmpty ? (bioZh ?? "") : (bio ?? "") }
 
     enum CodingKeys: String, CodingKey {
         case id, handle, bio
         case displayName = "display_name"
+        case bioZh = "bio_zh"
+        case avatarTint = "avatar_tint"
+        case avatarURL = "avatar_url"
         case createdAt = "created_at"
     }
 }

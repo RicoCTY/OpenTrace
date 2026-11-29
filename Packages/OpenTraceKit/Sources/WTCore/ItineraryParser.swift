@@ -85,6 +85,23 @@ public enum ItineraryParser {
               let draft = try? JSONDecoder().decode(Draft.self, from: data) else {
             return .unreadable
         }
+        guard let plan = materialize(draft, catalog: catalog) else { return .noMatch }
+        return .plan(plan)
+    }
+
+    /// Reads `{"plans":[...]}` or, failing that, one itinerary object.
+    public static func parseMany(_ raw: String, catalog: [CatalogPlace]) -> [Itinerary] {
+        let json = strippedJSON(raw)
+        if let data = json.data(using: .utf8),
+           let wrapper = try? JSONDecoder().decode(PlanList.self, from: data) {
+            let plans = wrapper.plans.compactMap(\.value).compactMap { materialize($0, catalog: catalog) }
+            if !plans.isEmpty { return plans }
+        }
+        if case .plan(let plan) = parse(raw, catalog: catalog) { return [plan] }
+        return []
+    }
+
+    private static func materialize(_ draft: Draft, catalog: [CatalogPlace]) -> Itinerary? {
         let places = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var stops: [ItineraryStop] = []
         var seen: Set<String> = []
@@ -103,17 +120,18 @@ public enum ItineraryParser {
             if stops.count == 8 { break }
         }
         let title = clip(draft.title, 80)
-        guard !stops.isEmpty, !title.isEmpty else { return .noMatch }
-        return .plan(Itinerary(
+        guard !stops.isEmpty, !title.isEmpty else { return nil }
+        return Itinerary(
             title: title,
             summary: clip(draft.summary, 360),
             stops: stops,
             legs: makeLegs(draft.legs, stops: stops),
             safetyNotes: draft.safetyNotes.prefix(3).map { clip($0, 160) }.filter { !$0.isEmpty }
-        ))
+        )
     }
 
-    static func strippedJSON(_ raw: String) -> String {
+    /// The outermost `{...}` in a model reply, without a markdown fence around it.
+    public static func strippedJSON(_ raw: String) -> String {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("```") {
             if let newline = text.firstIndex(of: "\n") {
@@ -183,6 +201,17 @@ public enum ItineraryParser {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > limit else { return trimmed }
         return String(trimmed.prefix(limit))
+    }
+}
+
+private struct PlanList: Decodable {
+    var plans: [Lossy<Draft>]
+
+    enum CodingKeys: String, CodingKey { case plans }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        plans = try container.decodeIfPresent([Lossy<Draft>].self, forKey: .plans) ?? []
     }
 }
 

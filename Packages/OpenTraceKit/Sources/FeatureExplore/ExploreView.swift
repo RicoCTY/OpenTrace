@@ -96,7 +96,6 @@ public struct ExploreView: View {
     var exploredFraction: Double
     var footprintRequest: Int
     var place: ExplorePlace?
-    var onPlanPlace: (ExplorePlace) -> Void
     var onClosePlace: () -> Void
     var onOpenMenu: () -> Void
     var onShowRestaurants: () -> Void
@@ -109,8 +108,17 @@ public struct ExploreView: View {
     /// Walking line from the user to the selected place, and its length and time.
     @State private var placeRoute: [CLLocationCoordinate2D] = []
     @State private var placeWalk: (meters: Int, minutes: Int)?
-    @FocusState private var searchFocused: Bool
-    @State private var planningMTR = false
+    @State private var placeContact = PlaceContact()
+    /// MTR and bus rides to the open place, and which way to go the user picked (nil follows the fastest).
+    @State private var transitOptions: [TravelOption] = []
+    @State private var transitLoading = false
+    @State private var travelChoice: String?
+    /// "See more" lists every nearby place and event in the sheet.
+    @State private var showingAll = false
+    /// Natural heights of the sheet's title row and content, so the sheet can fit what it shows.
+    @State private var headerHeight: CGFloat = 44
+    @State private var contentHeight: CGFloat = 0
+    @State private var tapGate = SheetTapGate()
     @State private var keyboardUp = false
     @State private var locateToken = 0
     @State private var hereName = ""
@@ -120,7 +128,6 @@ public struct ExploreView: View {
     @State private var sheetDrag: CGFloat = 0
     @State private var sheetDragActive = false
     @State private var districtMarks: [DistrictMark] = FootprintStory.load(chinese: Locale.current.language.languageCode == .chinese).marks
-    @State private var shareImage: UIImage?
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -145,7 +152,6 @@ public struct ExploreView: View {
         exploredFraction: Double = 0,
         footprintRequest: Int = 0,
         place: ExplorePlace? = nil,
-        onPlanPlace: @escaping (ExplorePlace) -> Void = { _ in },
         onClosePlace: @escaping () -> Void = {},
         onOpenMenu: @escaping () -> Void = {},
         onShowRestaurants: @escaping () -> Void = {},
@@ -173,7 +179,6 @@ public struct ExploreView: View {
         self.exploredFraction = exploredFraction
         self.footprintRequest = footprintRequest
         self.place = place
-        self.onPlanPlace = onPlanPlace
         self.onClosePlace = onClosePlace
         self.onOpenMenu = onOpenMenu
         self.onShowRestaurants = onShowRestaurants
@@ -191,8 +196,9 @@ public struct ExploreView: View {
             MapCanvas(
                 state: $mapState,
                 pins: footprint ? [] : pins,
-                route: footprint ? [] : (route.isEmpty ? placeRoute : route),
+                route: footprint ? [] : (route.isEmpty ? placePath : route),
                 focusToken: mapState.focusToken,
+                topInset: place == nil ? Self.topControlsHeight : 60,
                 bottomInset: restingHeight,
                 locateToken: locateToken,
                 showsFootprint: footprint,
@@ -212,52 +218,72 @@ public struct ExploreView: View {
                     .accessibilityAddTraits(.isButton)
             }
             VStack(spacing: 10) {
-                if let warning {
-                    Label(warning.name, systemImage: "exclamationmark.triangle.fill")
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(warning.blocksOutdoor ? Color.black : Theme.warningFill, in: Capsule())
-                        .foregroundStyle(warning.blocksOutdoor ? Color.white : Color.black)
+                if place == nil {
+                    searchField
+                        .padding(.horizontal, 12)
+                    quickActions
+                        .contentMargins(.horizontal, 12, for: .scrollContent)
                 }
-                if let placeWalk, place != nil, !footprint {
-                    walkLabel(placeWalk)
+                VStack(spacing: 10) {
+                    if let warning {
+                        Label(warning.name, systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(warning.blocksOutdoor ? Color.black : Theme.warningFill, in: Capsule())
+                            .foregroundStyle(warning.blocksOutdoor ? Color.white : Color.black)
+                    }
+                    if let place, !footprint, let option = chosenOption(for: place) {
+                        tripLabel(option)
+                    }
                 }
+                .allowsHitTesting(false)
                 Spacer()
             }
             .padding(.top, topInset + 8)
-            .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
-            .allowsHitTesting(false)
-            .opacity(detent == .full ? 0 : 1)
-            BottomPanel(detent: $detent, dragOnlyHandle: detent == .full, ownsDrag: true, onHandleTap: toggleSheet) {
-                VStack(alignment: .leading, spacing: 12) {
-                    sheetHeader
-                    Group {
-                        if footprint {
-                            FootprintBoard(marks: districtMarks, fraction: shownFraction, chinese: asksInChinese, onShare: shareFootprint, canScroll: detent == .full && sheetDrag <= 0, onAtTop: { sheetAtTop = $0 })
-                        } else {
-                            mapPanel
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                }
-            }
-            .frame(height: panelHeight, alignment: .top)
-            .clipped()
-            .simultaneousGesture(sheetDragGesture(total: geo.size.height))
-        }
-        .overlay(alignment: .bottomTrailing) {
-            locateButton
-            .padding(.trailing, 16)
-            .padding(.bottom, panelHeight + 16)
             .opacity(detent == .full ? 0 : 1)
             .allowsHitTesting(detent != .full)
             .accessibilityHidden(detent == .full)
+            BottomPanel(detent: $detent, dragOnlyHandle: detent == .full, ownsDrag: true, onHandleTap: toggleSheet) {
+                VStack(alignment: .leading, spacing: 12) {
+                    sheetHeader
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                    mapPanel
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+            }
+            .environment(\.sheetTapGate, tapGate)
+            .frame(height: panelHeight, alignment: .top)
+            .clipped()
+            // The sheet runs on down to the screen edge, so the glass tab bar sits on it, not on the map.
+            .background(alignment: .bottom) {
+                Theme.surface
+                    .frame(height: 240)
+                    .offset(y: 240)
+                    .allowsHitTesting(false)
+            }
+            .simultaneousGesture(sheetDragGesture(total: geo.size.height))
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: detent)
+        .overlay(alignment: .bottomTrailing) {
+            VStack(spacing: 10) {
+                if place == nil {
+                    footprintButton
+                }
+                locateButton
+            }
+            .padding(.trailing, 16)
+            .padding(.bottom, panelHeight + 16)
+            .opacity(detent == .full || keyboardUp ? 0 : 1)
+            .allowsHitTesting(detent != .full && !keyboardUp)
+            .accessibilityHidden(detent == .full || keyboardUp)
+        }
+        .ignoresSafeArea(.keyboard)
+        .animation(sheetAnimation, value: detent)
+        .animation(sheetAnimation, value: contentHeight)
         .onAppear {
             mapState.panelHeight = panelHeight
+            if let place { open(place) }
             guard !didCenterOnUser else { return }
             didCenterOnUser = true
             locateToken = 1
@@ -267,38 +293,35 @@ public struct ExploreView: View {
         }
         .onChange(of: activeShortcut) { _, kind in
             if kind != nil {
-                planningMTR = false
+                showingAll = false
                 footprint = false
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+                withAnimation(sheetAnimation) { detent = .half }
             } else if !restaurantsActive, place == nil {
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+                withAnimation(sheetAnimation) { detent = .peek }
             }
         }
         .onChange(of: restaurantsActive) { _, active in
             if active {
-                planningMTR = false
+                showingAll = false
                 footprint = false
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+                withAnimation(sheetAnimation) { detent = .half }
             } else if activeShortcut == nil, place == nil {
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+                withAnimation(sheetAnimation) { detent = .peek }
             }
         }
         .onChange(of: place?.id) { _, id in
             if id == nil {
-                guard activeShortcut == nil, !restaurantsActive, !planningMTR else { return }
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+                guard activeShortcut == nil, !restaurantsActive, !showingAll else { return }
+                withAnimation(sheetAnimation) { detent = .peek }
                 return
             }
-            planningMTR = false
             footprint = false
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
+            if let place { open(place) }
         }
         .task(id: locationKey) { await resolveHere() }
         .task(id: place?.id) { await loadWalk(to: place) }
-        .onChange(of: searchFocused) { _, focused in
-            guard focused, detent == .peek else { return }
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .half }
-        }
+        .task(id: place?.id) { await loadContact(for: place) }
+        .task(id: place?.id) { await loadTransit(to: place) }
         .onChange(of: footprintRequest) { _, _ in
             selectFootprint(true)
         }
@@ -309,10 +332,10 @@ public struct ExploreView: View {
             }.value
             districtMarks = loaded.marks
             mapState.visitedCells = loaded.cells
+            mapState.footprintAreas = loaded.areas
         }
-        .sheet(isPresented: sharePresented) {
-            ActivityShare(items: shareItems)
-        }
+        .task(priority: .utility) { await TravelPlanner.warmUp() }
+        .task(id: place?.id) { await keepLiveTimesFresh() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             keyboardUp = frame.minY < UIScreen.main.bounds.height - 1
@@ -324,26 +347,29 @@ public struct ExploreView: View {
         locale.language.languageCode == .chinese
     }
 
-    /// The sheet's top row: "Where to?" while browsing, or the title of what is open with a way back.
-    @ViewBuilder
+    /// The sheet's top row: where the user is while browsing, or the title of what is open with a way back.
     private var sheetHeader: some View {
-        if browsing {
-            HStack(spacing: 10) {
-                searchField
-                if !weatherText.isEmpty {
-                    WeatherPill(weatherText, warning: warning != nil)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                if browsing {
+                    Label(asksInChinese ? zh("目前位置") : "Current location", systemImage: "location.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textSecondary)
                 }
-            }
-        } else {
-            HStack(alignment: .center, spacing: 12) {
                 Text(panelTitle)
                     .font(Theme.sheetTitle)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .frame(minHeight: 44, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
+            }
+            .frame(minHeight: 44, alignment: .leading)
+            Spacer(minLength: 8)
+            if browsing {
+                if !weatherText.isEmpty {
+                    WeatherPill(weatherText, warning: warning != nil)
+                }
+            } else {
                 Button(action: closeCurrent) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.bold))
@@ -353,17 +379,27 @@ public struct ExploreView: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
-                .buttonStyle(ExplorePress())
+                .buttonStyle(SheetTap())
                 .accessibilityLabel(asksInChinese ? zh("關閉") : "Close")
             }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: toggleSheet)
         }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggleSheet)
     }
 
     /// Nothing is selected, filtered or open, so the sheet offers search and suggestions.
     private var browsing: Bool {
-        place == nil && !footprint && !planningMTR && !restaurantsActive && activeShortcut == nil && pins.isEmpty
+        place == nil && !footprint && !showingAll && !restaurantsActive && activeShortcut == nil && pins.isEmpty
+    }
+
+    /// Half sheet with the map zoomed in close, so the pin sits in the open map above the sheet.
+    private func open(_ place: ExplorePlace) {
+        withAnimation(sheetAnimation) { detent = .half }
+        mapState.show(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+            latitudinalMeters: 450,
+            longitudinalMeters: 450
+        ), overRoute: true)
     }
 
     private func closeCurrent() {
@@ -371,27 +407,27 @@ public struct ExploreView: View {
         dismissKeyboard()
         if footprint {
             selectFootprint(false)
-        } else if planningMTR {
-            planningMTR = false
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+        } else if showingAll, place == nil {
+            showingAll = false
+            withAnimation(sheetAnimation) { detent = .half }
         } else if place != nil, restaurantsActive || activeShortcut != nil {
             onClosePlace()
         } else {
             query = ""
             onClearShortcut()
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+            withAnimation(sheetAnimation) { detent = .peek }
         }
     }
 
+    /// Home's capsule search, on white so it reads over the map.
     private var searchField: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
             TextField(asksInChinese ? zh("想去哪裡？") : "Where to?", text: $query)
-                .font(.body.weight(.medium))
+                .font(.body)
                 .submitLabel(.search)
-                .focused($searchFocused)
                 .onSubmit {
                     dismissKeyboard()
                     onSearch(query)
@@ -405,15 +441,24 @@ public struct ExploreView: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 52)
-        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(height: 46)
+        .background(Theme.surface, in: Capsule())
+        .shadow(color: .black.opacity(0.14), radius: 8, y: 2)
     }
 
     /// Black label floating over the map, like a trip time on a ride app.
-    private func walkLabel(_ walk: (meters: Int, minutes: Int)) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "figure.walk")
-            Text(walkText(walk))
+    private func tripLabel(_ option: TravelOption) -> some View {
+        let (symbol, text): (String, String) = switch option.mode {
+        case .walk(let meters):
+            ("figure.walk", walkText((meters, option.minutes)))
+        case .mtr:
+            ("tram.fill", asksInChinese ? zh("港鐵約 \(option.minutes) 分鐘") : "\(option.minutes) min by MTR")
+        case .bus(let ride):
+            ("bus.fill", asksInChinese ? zh("九巴 \(ride.route) 約 \(option.minutes) 分鐘") : "\(option.minutes) min on KMB \(ride.route)")
+        }
+        return HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(text)
                 .monospacedDigit()
         }
         .font(.subheadline.weight(.semibold))
@@ -426,7 +471,7 @@ public struct ExploreView: View {
     }
 
     private func walkText(_ walk: (meters: Int, minutes: Int)) -> String {
-        let distance = walk.meters >= 1_000 ? String(format: "%.1f km", Double(walk.meters) / 1_000) : "\(walk.meters) m"
+        let distance = distanceText(walk.meters)
         return asksInChinese ? zh("步行 \(walk.minutes) 分鐘 · \(distance)") : "\(walk.minutes) min walk · \(distance)"
     }
 
@@ -449,17 +494,42 @@ public struct ExploreView: View {
         found.polyline.getCoordinates(&points, range: NSRange(location: 0, length: found.polyline.pointCount))
         placeRoute = points
         placeWalk = (Int(found.distance.rounded()), max(1, Int((found.expectedTravelTime / 60).rounded())))
-        mapState.show(mapState.region)
     }
 
     private func selectFootprint(_ on: Bool) {
         guard footprint != on else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         dismissKeyboard()
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.42)) {
+        withAnimation(sheetAnimation) {
             footprint = on
             if on { detent = .half }
         }
+        if on { mapState.show(footprintRegion, overRoute: true) }
+    }
+
+    /// Fits everything walked so far, or all of Hong Kong before the first walk.
+    private var footprintRegion: MKCoordinateRegion {
+        let boxes = mapState.visitedCells.map(Geohash.bounds)
+        guard let minLat = boxes.map(\.minLat).min(), let maxLat = boxes.map(\.maxLat).max(),
+              let minLon = boxes.map(\.minLon).min(), let maxLon = boxes.map(\.maxLon).max() else { return MapState.hongKong }
+        return MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
+            span: MKCoordinateSpan(latitudeDelta: max(0.02, (maxLat - minLat) * 1.4), longitudeDelta: max(0.02, (maxLon - minLon) * 1.4))
+        )
+    }
+
+    /// Frames one district and lowers the sheet so the map shows it.
+    private func showDistrict(_ mark: DistrictMark) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guard let area = mapState.footprintAreas.first(where: { $0.id == mark.id }) else { return }
+        let points = area.rings.flatMap { $0 }
+        guard let minLat = points.map(\.latitude).min(), let maxLat = points.map(\.latitude).max(),
+              let minLon = points.map(\.longitude).min(), let maxLon = points.map(\.longitude).max() else { return }
+        withAnimation(sheetAnimation) { detent = .peek }
+        mapState.show(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
+            span: MKCoordinateSpan(latitudeDelta: (maxLat - minLat) * 1.15, longitudeDelta: (maxLon - minLon) * 1.15)
+        ), overRoute: true)
     }
 
     private var shownFraction: Double {
@@ -475,21 +545,27 @@ public struct ExploreView: View {
                         .font(.subheadline)
                         .foregroundStyle(Theme.danger)
                 }
-                if let place, !planningMTR {
-                    placeDetail(place)
-                } else if planningMTR {
-                    MTRPlanner(chinese: asksInChinese, selectedPin: pins.first { $0.selected })
-                } else if showingResults {
-                    quickActions
-                    resultList
-                } else {
-                    quickActions
-                    suggestions
+                Group {
+                    if footprint {
+                        FootprintBoard(marks: districtMarks, fraction: shownFraction, chinese: asksInChinese, onSelectDistrict: showDistrict)
+                    } else if let place {
+                        placeDetail(place)
+                    } else if showingAll {
+                        allSpotsList
+                    } else if showingResults {
+                        resultList
+                    } else {
+                        suggestions
+                    }
                 }
+                .id(sheetContentKey)
+                .transition(.opacity.combined(with: .offset(y: 10)))
             }
             .padding(.bottom, 12)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: sheetContentKey)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        .scrollDisabled(detent != .full || sheetDrag > 0)
+        .scrollDisabled(sheetDrag > 0 || (detent != .full && place == nil))
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .onScrollGeometryChange(for: Bool.self) { geo in
@@ -505,21 +581,25 @@ public struct ExploreView: View {
             .onChanged { value in
                 let dy = value.translation.height
                 if abs(value.translation.width) > abs(dy), !sheetDragActive { return }
-                if detent == .full, !sheetAtTop, !sheetDragActive { return }
+                if detent == .full || place != nil, !sheetAtTop, !sheetDragActive { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
+                tapGate.dragging = true
                 withTransaction(transaction) {
                     sheetDragActive = true
                     sheetDrag = dy
                 }
             }
             .onEnded { value in
+                tapGate.dragEnded()
                 guard sheetDragActive else { return }
                 let resting = sheetHeight(in: total)
-                let projected = min(total, max(Self.shortSheet, resting - value.predictedEndTranslation.height))
-                let stops: [(PanelDetent, CGFloat)] = [(.peek, Self.shortSheet), (.half, Self.halfSheet), (.full, total)]
+                let projected = min(maxSheet(total), max(Self.shortSheet, resting - value.predictedEndTranslation.height))
+                var stops: [(PanelDetent, CGFloat)] = [(.peek, Self.shortSheet), (.half, fittedHeight(total))]
+                if place == nil { stops.append((.full, total)) }
                 let next = stops.min { abs($0.1 - projected) < abs($1.1 - projected) }?.0 ?? detent
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
+                if next != detent { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
+                withAnimation(sheetAnimation) {
                     detent = next
                     sheetDrag = 0
                     sheetDragActive = false
@@ -527,23 +607,62 @@ public struct ExploreView: View {
             }
     }
 
+    /// Follows the finger, and past the top or bottom stop gives way less and less, like a system sheet.
     private func draggedHeight(resting: CGFloat, total: CGFloat) -> CGFloat {
-        min(total, max(Self.shortSheet, resting - sheetDrag))
+        let raw = resting - sheetDrag
+        let top = maxSheet(total)
+        if raw > top { return min(total, top + Self.rubberBand(raw - top)) }
+        if raw < Self.shortSheet { return Self.shortSheet - Self.rubberBand(Self.shortSheet - raw) }
+        return raw
+    }
+
+    private static func rubberBand(_ overshoot: CGFloat) -> CGFloat {
+        let limit: CGFloat = 60
+        return limit * (1 - 1 / (overshoot / limit * 0.55 + 1))
+    }
+
+    private var sheetAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86)
+    }
+
+    /// Changes whenever the sheet switches what it shows, so the content cross-fades instead of jumping.
+    private var sheetContentKey: String {
+        if footprint { return "footprint" }
+        if let place { return "place-\(place.id)" }
+        if showingAll { return "all" }
+        if restaurantsActive { return "restaurants" }
+        if let activeShortcut { return "shortcut-\(activeShortcut.rawValue)" }
+        if !pins.isEmpty { return "results" }
+        return "browse"
+    }
+
+    /// A place has little to show, so its sheet stops at the height its details need.
+    private func maxSheet(_ total: CGFloat) -> CGFloat {
+        place == nil ? total : fittedHeight(total)
+    }
+
+    /// The open sheet is as tall as what it shows, from the short bar up to most of the screen.
+    private func fittedHeight(_ total: CGFloat) -> CGFloat {
+        guard contentHeight > 0 else { return Self.halfSheet }
+        // Handle row and its spacing, the title row, the gap under it, and the sheet's bottom padding.
+        let natural = 36 + headerHeight + 12 + contentHeight + 12
+        return min(max(natural, Self.shortSheet + 60), total * Self.maxFitted)
     }
 
     private func toggleSheet() {
+        guard tapGate.allowsTap else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         let next: PanelDetent = switch detent {
         case .peek: .half
-        case .half: .full
+        case .half: place == nil ? .full : .peek
         case .full: .half
         }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = next }
+        withAnimation(sheetAnimation) { detent = next }
     }
 
     private func collapseForZoom() {
         guard detent != .peek else { return }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .peek }
+        withAnimation(sheetAnimation) { detent = .peek }
     }
 
     private var showingResults: Bool {
@@ -551,13 +670,14 @@ public struct ExploreView: View {
     }
 
     private var panelTitle: String {
-        if let place, !planningMTR { return place.title }
+        if footprint { return asksInChinese ? zh("我的足跡") : "My footprint" }
+        if let place { return place.title }
         if restaurantsActive { return asksInChinese ? zh("餐廳") : "Restaurants" }
         if activeShortcut == .toilet { return asksInChinese ? zh("5 公里內的廁所") : "Toilets within 5 km" }
         if activeShortcut == .airConditioned { return asksInChinese ? zh("空調") : "Air-con" }
         if activeShortcut == .seating { return asksInChinese ? zh("座位") : "Seats" }
         if activeShortcut == .shelter { return asksInChinese ? zh("避暑") : "Shelter" }
-        if planningMTR { return asksInChinese ? zh("港鐵") : "MTR" }
+        if showingAll { return asksInChinese ? zh("附近") : "Nearby" }
         if !pins.isEmpty { return asksInChinese ? zh("搜尋結果") : "Results" }
         if !hereName.isEmpty { return hereName }
         if !areaLabel.isEmpty, !areaLabel.contains("·") { return areaLabel }
@@ -567,13 +687,15 @@ public struct ExploreView: View {
     private var featuredSpot: MapSpot? { spots.first ?? events.first }
 
     private var railPlaces: [MapSpot] {
-        spots.isEmpty ? [] : Array(spots.dropFirst())
+        Array(spots.dropFirst().prefix(Self.railLength))
     }
 
     private var railEvents: [MapSpot] {
-        guard !events.isEmpty else { return [] }
-        return spots.isEmpty ? Array(events.dropFirst()) : events
+        Array((spots.isEmpty ? events.dropFirst() : events[...]).prefix(Self.railLength))
     }
+
+    /// Rails stay short; "See more" lists the rest.
+    private static let railLength = 8
 
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -618,14 +740,17 @@ public struct ExploreView: View {
                     .lineLimit(2)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SheetTap())
         .accessibilityLabel(spot.title)
     }
 
     private var seeMore: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .full }
+            withAnimation(sheetAnimation) {
+                showingAll = true
+                detent = .full
+            }
         } label: {
             HStack(spacing: 4) {
                 Text(asksInChinese ? zh("查看更多") : "See more")
@@ -638,7 +763,7 @@ public struct ExploreView: View {
             .frame(height: 44)
             .background(Theme.fill, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SheetTap())
     }
 
     private func spotRail(_ title: String, spots: [MapSpot]) -> some View {
@@ -683,8 +808,62 @@ public struct ExploreView: View {
             .frame(width: 212, alignment: .leading)
             .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SheetTap())
         .accessibilityLabel(spot.title)
+    }
+
+    /// Every nearby place, then every nearby event, as rows.
+    private var allSpotsList: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !spots.isEmpty {
+                spotList(asksInChinese ? zh("附近地方") : "Places around you", spots: spots)
+            }
+            if !events.isEmpty {
+                spotList(asksInChinese ? zh("附近活動") : "Happening nearby", spots: events)
+            }
+        }
+    }
+
+    private func spotList(_ title: String, spots: [MapSpot]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Theme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(spots) { spot in
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showingAll = false
+                    onOpenSpot(spot)
+                } label: {
+                    HStack(spacing: 12) {
+                        PlacePhoto(key: spot.photoKey, name: spot.photoName, latitude: spot.latitude, longitude: spot.longitude, known: spot.photo)
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(spot.title)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Theme.textPrimary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Text([spot.subtitle, spot.meta].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.footnote)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(SheetTap())
+                .accessibilityLabel(spot.title)
+            }
+        }
     }
 
     private var resultList: some View {
@@ -701,12 +880,11 @@ public struct ExploreView: View {
         }
     }
 
-    /// Shortcut chips inside the sheet, under "Where to?".
+    /// Shortcut chips floating under the search bar; each one puts its places on the map.
     private var quickActions: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 mapChip(asksInChinese ? zh("餐廳") : "Restaurants", symbol: "fork.knife", selected: restaurantsActive) {
-                    planningMTR = false
                     onShowRestaurants()
                 }
                 mapChip(asksInChinese ? zh("廁所") : "Toilets", symbol: "toilet", selected: activeShortcut == .toilet) {
@@ -717,18 +895,6 @@ public struct ExploreView: View {
                 }
                 mapChip(asksInChinese ? zh("座位") : "Seats", symbol: "chair.lounge", selected: activeShortcut == .seating) {
                     onShortcut(.seating)
-                }
-                mapChip(asksInChinese ? zh("足跡") : "Footprint", symbol: "shoeprints.fill", selected: footprint) {
-                    selectFootprint(true)
-                }
-                mapChip(asksInChinese ? zh("港鐵") : "MTR", symbol: "tram.fill", selected: planningMTR) {
-                    if planningMTR {
-                        planningMTR = false
-                    } else {
-                        onClearShortcut()
-                        planningMTR = true
-                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { detent = .full }
-                    }
                 }
             }
         }
@@ -741,17 +907,21 @@ public struct ExploreView: View {
             dismissKeyboard()
             action()
         } label: {
+            // Home's filter tabs: semibold text, light blue capsule when picked; white so they read over the map.
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.brandText)
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(selected ? Theme.brandText : Theme.textPrimary)
                     .lineLimit(1)
             }
-            .foregroundStyle(selected ? Theme.onInk : Theme.textPrimary)
             .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(selected ? Theme.ink : Theme.fill, in: Capsule())
+            .frame(height: 38)
+            .background(selected ? Theme.brandSubtle : Theme.surface, in: Capsule())
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .contentShape(Capsule())
         }
         .buttonStyle(ExplorePress())
         .accessibilityLabel(title)
@@ -771,76 +941,213 @@ public struct ExploreView: View {
         if !name.isEmpty { hereName = name }
     }
 
-    /// The selected place: what it is, how far, one main action and a quieter way out to Maps.
+    /// The selected place, short enough for the half sheet: what it is, how far, its address and phone.
     private func placeDetail(_ place: ExplorePlace) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
+        let rows = place.details.filter { !Self.distanceSymbols.contains($0.symbol) && $0.symbol != "mappin.and.ellipse" }
+        let knownAddress = place.details.first { $0.symbol == "mappin.and.ellipse" }?.text ?? ""
+        let contact = placeContact.id == place.id ? placeContact : nil
+        let address = knownAddress.isEmpty ? contact?.address ?? "" : knownAddress
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label(place.category, systemImage: place.symbol)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
-                    if let placeWalk {
-                        Text(walkText(placeWalk))
+                        .lineLimit(1)
+                    if let walk = shownWalk(to: place) {
+                        Text(asksInChinese ? zh("距離 \(distanceText(walk.meters))") : "\(distanceText(walk.meters)) away")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
-                    }
-                    ForEach(place.details, id: \.self) { detail in
-                        Label(detail.text, systemImage: detail.symbol)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(2)
+                            .monospacedDigit()
                     }
                 }
                 Spacer(minLength: 0)
-                PlacePhoto(key: place.photoKey, name: place.photoName, latitude: place.latitude, longitude: place.longitude, known: place.photo, large: true)
-                    .frame(width: 88, height: 88)
+                PlacePhoto(key: place.photoKey, name: place.photoName, latitude: place.latitude, longitude: place.longitude, known: place.photo)
+                    .frame(width: 64, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            InkButton(asksInChinese ? zh("規劃步行路線") : "Plan a walk here", symbol: "figure.walk") {
-                onPlanPlace(place)
-            }
-            HStack(spacing: 10) {
-                OutlineButton(asksInChinese ? zh("在地圖 App 導航") : "Directions in Maps", symbol: "arrow.triangle.turn.up.right.diamond", fullWidth: true) {
-                    openDirections(place)
+            VStack(alignment: .leading, spacing: 0) {
+                if !address.isEmpty {
+                    infoRow(address, symbol: "mappin.and.ellipse")
+                } else if contact == nil {
+                    infoRow(asksInChinese ? zh("正在查找地址…") : "Finding the address…", symbol: "mappin.and.ellipse", secondary: true)
+                } else {
+                    infoRow(asksInChinese ? zh("未有地址") : "No address listed", symbol: "mappin.and.ellipse", secondary: true)
+                }
+                if let phone = contact?.phone, !phone.isEmpty {
+                    Hairline()
+                    linkRow(phone, symbol: "phone.fill", url: URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" }))
+                }
+                ForEach(rows, id: \.self) { detail in
+                    Hairline()
+                    infoRow(detail.text, symbol: detail.symbol)
                 }
                 if let link = place.link {
-                    OutlineButton(asksInChinese ? zh("活動詳情") : "Details", symbol: "safari", fullWidth: true) {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        openURL(link)
-                    }
+                    Hairline()
+                    linkRow(link.host() ?? link.absoluteString, symbol: "safari", url: link)
                 }
+            }
+            .padding(.horizontal, 14)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            let options = travelOptions(for: place)
+            if !options.isEmpty {
+                TravelOptionsBlock(
+                    options: options,
+                    selectedID: chosenOption(for: place)?.id ?? "",
+                    loading: transitLoading,
+                    chinese: asksInChinese,
+                    onSelect: chooseTravel
+                )
             }
         }
         .padding(.bottom, 8)
     }
 
-    private func openDirections(_ place: ExplorePlace) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)))
-        item.name = place.title
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+    /// Walking, plus any MTR or bus ride that saves a few minutes over it, fastest first.
+    private func travelOptions(for place: ExplorePlace) -> [TravelOption] {
+        guard let walk = shownWalk(to: place) else { return [] }
+        let walking = TravelOption(mode: .walk(meters: walk.meters), minutes: walk.minutes)
+        let quicker = transitOptions.filter { $0.minutes + 3 < walk.minutes }
+        return ([walking] + quicker).sorted { $0.minutes < $1.minutes }
     }
 
-    private var sharePresented: Binding<Bool> {
-        Binding(get: { shareImage != nil }, set: { if !$0 { shareImage = nil } })
+    private func chosenOption(for place: ExplorePlace) -> TravelOption? {
+        let options = travelOptions(for: place)
+        return options.first { $0.id == travelChoice } ?? options.first
     }
 
-    private var shareItems: [Any] {
-        guard let shareImage else { return [] }
-        let percent = FootprintStory.percent(shownFraction)
-        let line = asksInChinese ? zh("我探索了香港的 \(percent)%") : "I've explored \(percent)% of Hong Kong"
-        return [shareImage, line]
+    /// The line drawn to the open place: Apple's street route on foot, the stations by MTR, none for a bus.
+    private var placePath: [CLLocationCoordinate2D] {
+        guard let place, let origin = mapState.userCoordinate, let option = chosenOption(for: place) else { return placeRoute }
+        if case .walk = option.mode { return placeRoute }
+        return option.path(from: origin, to: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
     }
 
-    private func shareFootprint() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        dismissKeyboard()
-        let poster = FootprintPoster(marks: districtMarks, fraction: shownFraction, chinese: asksInChinese)
-        let renderer = ImageRenderer(content: poster)
-        renderer.scale = 3
-        guard let image = renderer.uiImage else { return }
-        shareImage = image
+    private func chooseTravel(_ option: TravelOption) {
+        travelChoice = option.id
+        mapState.show(mapState.region)
     }
+
+    /// Next-train and next-bus times go stale fast, so they refresh every 30 seconds while the place is open.
+    private func keepLiveTimesFresh() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled, place != nil, !transitOptions.isEmpty else { continue }
+            let refreshed = await TravelPlanner.refreshLive(transitOptions)
+            guard !Task.isCancelled else { return }
+            transitOptions = refreshed
+        }
+    }
+
+    private func loadTransit(to place: ExplorePlace?) async {
+        transitOptions = []
+        travelChoice = nil
+        transitLoading = false
+        guard let place, let origin = mapState.userCoordinate else { return }
+        let destination = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+        let meters = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+            .distance(from: CLLocation(latitude: destination.latitude, longitude: destination.longitude))
+        guard meters > TravelPlanner.walkOnlyMeters else { return }
+        transitLoading = true
+        let found = await TravelPlanner.transit(from: origin, to: destination)
+        guard !Task.isCancelled, self.place?.id == place.id else { return }
+        transitOptions = found
+        transitLoading = false
+    }
+
+    /// Walking and distance details are shown under the category, so the rows skip them.
+    private static let distanceSymbols: Set<String> = ["figure.walk", "location"]
+
+    /// The Apple Maps walk once it arrives; until then a straight-line guess from where the user is.
+    private func shownWalk(to place: ExplorePlace) -> (meters: Int, minutes: Int)? {
+        if let placeWalk { return placeWalk }
+        guard let origin = mapState.userCoordinate else { return nil }
+        let meters = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+            .distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))
+        return (Int(meters.rounded()), max(1, Int((meters * 1.3 / 75).rounded())))
+    }
+
+    private func distanceText(_ meters: Int) -> String {
+        meters >= 1_000 ? String(format: "%.1f km", Double(meters) / 1_000) : "\(meters) m"
+    }
+
+    private func infoRow(_ text: String, symbol: String, secondary: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(secondary ? Theme.textSecondary : Theme.textPrimary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private func linkRow(_ text: String, symbol: String, url: URL?) -> some View {
+        if let url {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                openURL(url)
+            } label: {
+                HStack(spacing: 8) {
+                    infoRow(text, symbol: symbol)
+                        .foregroundStyle(Theme.brandText)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(SheetTap())
+        } else {
+            infoRow(text, symbol: symbol)
+        }
+    }
+
+    /// Looks the place up in Apple Maps for its phone number and street address.
+    private func loadContact(for place: ExplorePlace?) async {
+        guard let place else { return }
+        if let known = Self.contacts[place.id] {
+            placeContact = known
+            return
+        }
+        let target = CLLocation(latitude: place.latitude, longitude: place.longitude)
+        var contact = PlaceContact(id: place.id)
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = place.photoName.isEmpty ? place.title : place.photoName
+        request.region = MKCoordinateRegion(center: target.coordinate, latitudinalMeters: 1_000, longitudinalMeters: 1_000)
+        request.resultTypes = .pointOfInterest
+        let items = (try? await MKLocalSearch(request: request).start().mapItems) ?? []
+        let match = items
+            .compactMap { item in item.placemark.location.map { (item, $0.distance(from: target)) } }
+            .filter { $0.1 < 250 }
+            .min { $0.1 < $1.1 }?.0
+        if let match {
+            contact.address = Self.address(of: match.placemark)
+            contact.phone = match.phoneNumber ?? ""
+        }
+        if contact.address.isEmpty, let mark = try? await CLGeocoder().reverseGeocodeLocation(target).first {
+            contact.address = Self.address(of: mark)
+        }
+        guard !Task.isCancelled, self.place?.id == place.id else { return }
+        if !contact.address.isEmpty || !contact.phone.isEmpty { Self.contacts[place.id] = contact }
+        placeContact = contact
+    }
+
+    /// Apple Maps lookups already made this session, so reopening a place shows its phone at once.
+    @MainActor private static var contacts: [String: PlaceContact] = [:]
+
+    private static func address(of mark: CLPlacemark) -> String {
+        let street = [mark.subThoroughfare, mark.thoroughfare].compactMap { $0 }.joined(separator: " ")
+        return [street, mark.subLocality ?? mark.locality ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
 
     private func placeRow(_ pin: WTMap.MapPin) -> some View {
         Button {
@@ -865,22 +1172,36 @@ public struct ExploreView: View {
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .overlay(alignment: .bottom) { Hairline() }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SheetTap())
         .accessibilityLabel(pin.title)
         .accessibilityAddTraits(pin.selected ? .isSelected : [])
     }
 
     private var locateButton: some View {
         Button(action: locate) {
-            Image(systemName: "location.fill")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(width: 44, height: 44)
-                .background(Theme.surface, in: Circle())
-                .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
+            mapButtonFace("location.fill", on: false)
         }
         .buttonStyle(ExplorePress())
         .accessibilityLabel(asksInChinese ? zh("我的位置") : "My location")
+    }
+
+    /// Shows or hides the explored-areas layer.
+    private var footprintButton: some View {
+        Button { selectFootprint(!footprint) } label: {
+            mapButtonFace("shoeprints.fill", on: footprint)
+        }
+        .buttonStyle(ExplorePress())
+        .accessibilityLabel(asksInChinese ? zh("足跡") : "Footprint")
+        .accessibilityAddTraits(footprint ? .isSelected : [])
+    }
+
+    private func mapButtonFace(_ symbol: String, on: Bool) -> some View {
+        Image(systemName: symbol)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(on ? Theme.brandText : Theme.textPrimary)
+            .frame(width: 44, height: 44)
+            .background(on ? Theme.brandSubtle : Theme.surface, in: Circle())
+            .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
     }
 
     private func locate() {
@@ -894,18 +1215,28 @@ public struct ExploreView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    /// Tall enough for the handle and "Where to?".
+    /// Tall enough for the handle and the location title.
     private static let shortSheet: CGFloat = 104
+    /// Search bar, gap and chip row, kept clear when the map fits pins or a route.
+    private static let topControlsHeight: CGFloat = 8 + 46 + 10 + 38 + 12
     private static let halfSheet: CGFloat = 330
+    /// The tallest a fitted sheet gets, so some map always shows above it.
+    private static let maxFitted: CGFloat = 0.62
 
     /// Collapsed bar, the short open sheet, then a sheet that covers the search row.
     private func sheetHeight(in total: CGFloat) -> CGFloat {
         switch detent {
         case .peek: Self.shortSheet
-        case .half: Self.halfSheet
+        case .half: fittedHeight(total)
         case .full: total
         }
     }
+}
+
+private struct PlaceContact: Equatable {
+    var id = ""
+    var address = ""
+    var phone = ""
 }
 
 private struct ExplorePress: ButtonStyle {

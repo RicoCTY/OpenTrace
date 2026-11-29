@@ -133,6 +133,18 @@ Deno.serve(async (req) => {
       tip: s.tip ? stripLinksAndPhones(String(s.tip)).slice(0, 280) : "",
     }));
 
+    // The cover is the first stop's catalog photo, saved on this version so the post keeps that picture.
+    const firstStopID = typeof cleanedStops[0]?.id === "string" ? cleanedStops[0].id : null;
+    let cover: unknown = null;
+    if (firstStopID) {
+      const { data: place } = await ctx.supabaseAdmin
+        .from("pois")
+        .select("photo")
+        .eq("slug", firstStopID)
+        .maybeSingle();
+      cover = place?.photo ?? null;
+    }
+
     // The service role records the safety result; client inserts are forced to pending.
     const { data: version, error: verErr } = await ctx.supabaseAdmin
       .from("route_versions")
@@ -145,6 +157,7 @@ Deno.serve(async (req) => {
         legs: body.legs ?? [],
         districts: body.districts ?? [],
         tags: body.tags ?? [],
+        cover,
         cover_path: body.cover_path ?? null,
         distance_m: body.distance_m ?? null,
         duration_min: body.duration_min ?? null,

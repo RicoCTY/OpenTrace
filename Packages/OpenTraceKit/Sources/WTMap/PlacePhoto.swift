@@ -19,6 +19,8 @@ public struct PhotoCredit: Codable, Sendable, Hashable, Identifiable {
 /// A real photo of a place. Uses the known photo when given, otherwise the place's Wikidata main image,
 /// then Apple's Look Around street view, then a freely licensed Commons photo taken nearby.
 /// Shows a skeleton while loading.
+/// `exact` shows only the known photo. A post cover from the server uses this so a failed download
+/// is not replaced with a different picture.
 public struct PlacePhoto: View {
     let key: String
     let name: String
@@ -26,18 +28,24 @@ public struct PlacePhoto: View {
     let longitude: Double
     var known: PhotoRef?
     var large: Bool
+    var exact: Bool
 
     @State private var photo: PlacePhotoStore.Photo?
     @State private var finished = false
 
-    public init(key: String, name: String, latitude: Double, longitude: Double, known: PhotoRef? = nil, large: Bool = false) {
+    private var sourceID: String {
+        "\(key)|\(large)|\(exact)|\(known?.small.absoluteString ?? "")"
+    }
+
+    public init(key: String, name: String, latitude: Double, longitude: Double, known: PhotoRef? = nil, large: Bool = false, exact: Bool = false) {
         self.key = key
         self.name = name
         self.latitude = latitude
         self.longitude = longitude
         self.known = known
         self.large = large
-        let cached = PlacePhotoStore.shared.cached(key, large: large)
+        self.exact = exact
+        let cached = PlacePhotoStore.shared.cached(key, large: large, known: exact ? known : nil)
         _photo = State(initialValue: cached)
         _finished = State(initialValue: cached != nil)
     }
@@ -88,15 +96,24 @@ public struct PlacePhoto: View {
         .clipped()
         .contentShape(Rectangle())
         .accessibilityHidden(true)
-        .task(id: key) {
-            guard photo == nil else { return }
+        .task(id: sourceID) {
             let loaded = await PlacePhotoStore.shared.photo(
                 key: key,
                 name: name,
                 coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
                 known: known,
-                large: large
+                large: large,
+                exact: exact
             )
+            guard !Task.isCancelled else { return }
+            if loaded == nil, photo == nil {
+                finished = true
+                return
+            }
+            if let loaded, photo?.image === loaded.image || (loaded.ref != nil && photo?.ref == loaded.ref) {
+                finished = true
+                return
+            }
             withAnimation(.easeOut(duration: 0.2)) {
                 photo = loaded
                 finished = true
@@ -218,18 +235,27 @@ final class PlacePhotoStore {
             .filter { $0.value.timeIntervalSinceNow > -7 * 86_400 }
     }
 
-    func cached(_ key: String, large: Bool) -> Photo? { photos[cacheKey(key, large)] }
+    func cached(_ key: String, large: Bool, known: PhotoRef? = nil) -> Photo? {
+        photos[cacheKey(key, large, known)]
+    }
 
-    private func cacheKey(_ key: String, _ large: Bool) -> String { large ? key + "#large" : key }
+    private func cacheKey(_ key: String, _ large: Bool, _ known: PhotoRef? = nil) -> String {
+        var slot = large ? key + "#large" : key
+        if let known { slot += "\n" + known.small.absoluteString }
+        return slot
+    }
 
-    func photo(key: String, name: String, coordinate: CLLocationCoordinate2D, known: PhotoRef?, large: Bool) async -> Photo? {
-        let slot = cacheKey(key, large)
+    func photo(key: String, name: String, coordinate: CLLocationCoordinate2D, known: PhotoRef?, large: Bool, exact: Bool = false) async -> Photo? {
+        let slot = cacheKey(key, large, exact ? known : nil)
         if let photo = photos[slot] { return photo }
         if let task = inFlight[slot] { return await task.value }
-        let saved = known ?? refs[key]?.photo
-        let missed = misses[key] != nil
         let task = Task { () -> Photo? in
-            var ref = saved
+            if exact {
+                guard let known, let image = await Self.image(known, large: large) else { return nil }
+                return Photo(image: image, ref: known)
+            }
+            var ref = known ?? self.refs[key]?.photo
+            let missed = self.misses[key] != nil
             if ref == nil, !missed {
                 ref = await Self.wikidata(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude)
                 if let ref { self.remember(ref, for: key, place: name) } else { self.rememberMiss(key) }

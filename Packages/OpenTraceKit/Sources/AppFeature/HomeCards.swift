@@ -111,7 +111,7 @@ struct RouteCard: View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan))
+                RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan), modes: plan.legs.map(\.mode))
             }
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 8) {
@@ -327,9 +327,17 @@ struct NoteTile: View {
 
     @ViewBuilder
     private var cover: some View {
-        if let stop = route.stops.first {
-            let name = stop.nameEn.isEmpty ? stop.nameZh : stop.nameEn
-            PlacePhoto(key: "note-\(route.id.uuidString)", name: name, latitude: stop.latitude, longitude: stop.longitude)
+        if let photo = route.cover {
+            let stop = route.stops.first
+            let name = [stop?.nameEn, stop?.nameZh, route.title].compactMap { $0 }.first { !$0.isEmpty } ?? route.title
+            PlacePhoto(
+                key: "note-\(route.id.uuidString)",
+                name: name,
+                latitude: stop?.latitude ?? 0,
+                longitude: stop?.longitude ?? 0,
+                known: photo,
+                exact: true
+            )
         } else {
             Theme.fill
         }
@@ -459,9 +467,18 @@ struct NotePostScreen: View {
 
     @ViewBuilder
     private var cover: some View {
-        if let stop = live.stops.first {
-            let name = stop.nameEn.isEmpty ? stop.nameZh : stop.nameEn
-            PlacePhoto(key: "note-\(live.id.uuidString)", name: name, latitude: stop.latitude, longitude: stop.longitude, large: true)
+        if let photo = live.cover {
+            let stop = live.stops.first
+            let name = [stop?.nameEn, stop?.nameZh, live.title].compactMap { $0 }.first { !$0.isEmpty } ?? live.title
+            PlacePhoto(
+                key: "note-\(live.id.uuidString)",
+                name: name,
+                latitude: stop?.latitude ?? 0,
+                longitude: stop?.longitude ?? 0,
+                known: photo,
+                large: true,
+                exact: true
+            )
         } else {
             Theme.fill
         }
@@ -494,7 +511,7 @@ struct NotePostScreen: View {
             Color.clear
                 .aspectRatio(4.0 / 3.0, contentMode: .fit)
                 .overlay {
-                    RouteMapImage(id: plan.id.uuidString, points: points)
+                    RouteMapView(points: points, modes: plan.legs.map(\.mode), aspect: 4.0 / 3.0)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -765,7 +782,6 @@ struct NotePostScreen: View {
 
     private var actionBar: some View {
         HStack(spacing: 22) {
-            Spacer(minLength: 0)
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 Task { await content.toggleLike(live.id) }
@@ -808,6 +824,7 @@ struct NotePostScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(chinese ? zh("收藏") : "Save")
+            Spacer(minLength: 0)
         }
         .foregroundStyle(Theme.textPrimary)
         .padding(.horizontal, 16)

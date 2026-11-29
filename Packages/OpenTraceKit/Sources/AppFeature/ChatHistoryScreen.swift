@@ -5,11 +5,12 @@ import WTCore
 
 struct ChatHistoryScreen: View {
     var conversations: [ChatRecord]
-    var activeID: UUID?
     var onOpen: (ChatRecord) -> Void
     var onPin: (ChatRecord) -> Void
     var onDelete: (ChatRecord) -> Void
     var onNew: () -> Void
+    /// When set, a leading chevron closes the page. The history page slides in from the left, so it closes back that way.
+    var onClose: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
     @State private var query = ""
@@ -24,39 +25,29 @@ struct ChatHistoryScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                XSearchBar(text: $query, placeholder: chinese ? zh("搜尋對話") : "Search chats")
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                if conversations.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(chinese ? zh("尚未有對話") : "No chats yet")
-                            .font(.title3.weight(.heavy))
-                            .foregroundStyle(Theme.textPrimary)
-                        Text(chinese ? zh("向 AI 查詢路線，對話會保存在這裡。") : "Ask the AI for a route and your chats stay here.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textSecondary)
-                        InkButton(chinese ? zh("開始新對話") : "Start a chat", size: .compact, fullWidth: false, action: onNew)
-                            .padding(.top, 8)
-                    }
-                    .padding(20)
-                } else {
-                    let pinned = filtered.filter(\.pinned)
-                    let recent = filtered.filter { !$0.pinned }
-                    if !pinned.isEmpty {
-                        section(chinese ? zh("置頂") : "Pinned", pinned)
-                    }
-                    if !recent.isEmpty {
-                        section(chinese ? zh("對話") : "Conversations", recent)
-                    }
-                }
+        VStack(spacing: 0) {
+            XSearchBar(text: $query, placeholder: chinese ? zh("搜尋對話") : "Search chats")
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(Theme.background)
+            ScrollView {
+                historyList
             }
-            .padding(.bottom, 24)
+            .scrollDismissesKeyboard(.immediately)
         }
-        .scrollDismissesKeyboard(.immediately)
+        .shrinksTabBar()
         .xNavigation(chinese ? zh("對話紀錄") : "Chat History")
         .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onClose) {
+                        Image(systemName: "chevron.left")
+                    }
+                    .tint(Theme.textPrimary)
+                    .accessibilityLabel(chinese ? zh("返回") : "Back")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onNew) {
                     Image(systemName: "square.and.pencil")
@@ -77,6 +68,34 @@ struct ChatHistoryScreen: View {
         }
     }
 
+    private var historyList: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if conversations.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(chinese ? zh("尚未有對話") : "No chats yet")
+                        .font(.title3.weight(.heavy))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(chinese ? zh("向 AI 查詢路線，對話會保存在這裡。") : "Ask the AI for a route and your chats stay here.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                    InkButton(chinese ? zh("開始新對話") : "Start a chat", size: .compact, fullWidth: false, action: onNew)
+                        .padding(.top, 8)
+                }
+                .padding(20)
+            } else {
+                let pinned = filtered.filter(\.pinned)
+                let recent = filtered.filter { !$0.pinned }
+                if !pinned.isEmpty {
+                    section(chinese ? zh("置頂") : "Pinned", pinned)
+                }
+                if !recent.isEmpty {
+                    section(chinese ? zh("對話") : "Conversations", recent)
+                }
+            }
+        }
+        .padding(.bottom, 24)
+    }
+
     private func section(_ title: String, _ records: [ChatRecord]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             XSectionTitle(title, style: .muted)
@@ -90,33 +109,22 @@ struct ChatHistoryScreen: View {
     }
 
     private func row(_ record: ChatRecord) -> some View {
-        let active = record.id == activeID
-        return Button {
+        Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onOpen(record)
         } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(record.title)
-                        .font(.body)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                    Text(RelativeTime.short(record.updatedAt, chinese: chinese))
-                        .font(.footnote)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                Spacer(minLength: 0)
-                if record.messages.contains(where: { $0.plan != nil }) {
-                    Image(systemName: "map")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.brand)
-                        .accessibilityLabel(chinese ? zh("有路線") : "Has a route")
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(record.title)
+                    .font(.body)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(RelativeTime.short(record.updatedAt, chinese: chinese))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(active ? Theme.brandSubtle : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(XPress())

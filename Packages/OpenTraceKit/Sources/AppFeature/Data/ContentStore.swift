@@ -182,11 +182,105 @@ final class ContentStore {
         }
     }
 
+    /// People who follow this account, and people this account follows.
+    /// Pass an id to count another person's follows.
+    func followCounts(for id: UUID? = nil) async -> (followers: Int, following: Int) {
+        guard let userID = id ?? userID else { return (0, 0) }
+        async let followers = countFollows(matching: "following_id", userID: userID)
+        async let following = countFollows(matching: "follower_id", userID: userID)
+        return await (followers, following)
+    }
+
+    /// People who follow `id` (`followers: true`) or people `id` follows (`followers: false`).
+    func followProfiles(for id: UUID? = nil, followers: Bool) async -> [UserProfile] {
+        guard let client, let target = id ?? userID else { return [] }
+        do {
+            struct FollowerRow: Decodable { let follower_id: UUID }
+            struct FollowingRow: Decodable { let following_id: UUID }
+            let ids: [UUID]
+            if followers {
+                let rows: [FollowerRow] = try await client.from("follows")
+                    .select("follower_id")
+                    .eq("following_id", value: target)
+                    .execute()
+                    .value
+                ids = rows.map(\.follower_id)
+            } else {
+                let rows: [FollowingRow] = try await client.from("follows")
+                    .select("following_id")
+                    .eq("follower_id", value: target)
+                    .execute()
+                    .value
+                ids = rows.map(\.following_id)
+            }
+            guard !ids.isEmpty else { return [] }
+            let profiles: [UserProfile] = try await client.from("profiles")
+                .select(Self.profileColumns)
+                .in("id", values: ids)
+                .execute()
+                .value
+            if let me = userID {
+                let mine: [FollowingRow] = try await client.from("follows")
+                    .select("following_id")
+                    .eq("follower_id", value: me)
+                    .in("following_id", values: ids)
+                    .execute()
+                    .value
+                let followed = Set(mine.map(\.following_id))
+                for personID in ids {
+                    if followed.contains(personID) {
+                        extraFollows.insert(personID)
+                    } else {
+                        extraFollows.remove(personID)
+                    }
+                }
+            }
+            let byID = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
+            return ids.compactMap { byID[$0] }
+        } catch {
+            Log.error("follow profiles failed: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// Another person's public profile. Their private routes stay out of this.
+    func publicProfile(_ id: UUID) async -> UserProfile? {
+        guard let client else { return nil }
+        do {
+            let row: UserProfile = try await client.from("profiles")
+                .select(Self.profileColumns)
+                .eq("id", value: id)
+                .single()
+                .execute()
+                .value
+            return row
+        } catch {
+            Log.error("public profile failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private static let profileColumns = "id, handle, display_name, bio, bio_zh, avatar_tint, avatar_url, created_at"
+
+    private func countFollows(matching column: String, userID: UUID) async -> Int {
+        guard let client else { return 0 }
+        do {
+            let response = try await client.from("follows")
+                .select("follower_id", head: true, count: .exact)
+                .eq(column, value: userID)
+                .execute()
+            return response.count ?? 0
+        } catch {
+            Log.error("follow count failed: \(error.localizedDescription)")
+            return 0
+        }
+    }
+
     func refreshProfile() async {
         guard let client, let userID else { return }
         do {
             let row: UserProfile = try await client.from("profiles")
-                .select("id, handle, display_name, bio, created_at")
+                .select(Self.profileColumns)
                 .eq("id", value: userID)
                 .single()
                 .execute()
@@ -321,54 +415,50 @@ final class ContentStore {
         case failed(String)
     }
 
-    /// Uploads one of the user's routes to the community. Safe text is approved and shows on Home
-    /// for everyone; flagged text waits for a moderator.
-    func upload(_ plan: Itinerary, chinese: Bool) async -> UploadOutcome {
-        guard let client, userID != nil else {
+    /// Posts one of the user's routes to the community through `publish_route`, with the post text
+    /// the user wrote or approved. Clean text is approved and shows on everyone's Home; flagged text
+    /// waits for a moderator.
+    func upload(_ plan: Itinerary, tags: [String] = [], chinese: Bool) async -> UploadOutcome {
+        guard let client, let userID else {
             return .failed(AppDataError.signedOut.localizedDescription)
         }
-        if !myRoutes.contains(where: { $0.id == plan.id }) {
-            await saveOwn(plan)
+        struct Params: Encodable {
+            let p_id: UUID
+            let p_title: String
+            let p_description: String
+            let p_stops: [ItineraryStop]
+            let p_legs: [ItineraryLeg]
+            let p_distance_m: Int
+            let p_duration_min: Int
+            let p_tags: [String]
         }
-        guard myRoutes.contains(where: { $0.id == plan.id }) else {
-            return .failed(chinese ? zh("未能儲存路線，請稍後再試。") : "Couldn't save the route. Try again in a moment.")
+        struct Reply: Decodable {
+            let moderation_status: String
+            let route: RemoteRoute
         }
-        struct Body: Encodable {
-            let route_id: UUID
-            let title: String
-            let description: String
-            let stops: [ItineraryStop]
-            let legs: [ItineraryLeg]
-            let distance_m: Int
-            let duration_min: Int
-            let visibility = "public"
-            let guidelines_accepted = true
-        }
-        struct Reply: Decodable { let moderation_status: String }
-        struct Failure: Decodable { let error: String; let message: String? }
         do {
-            let reply: Reply = try await client.functions.invoke(
-                "publish-route",
-                options: FunctionInvokeOptions(body: Body(
-                    route_id: plan.id,
-                    title: String(plan.title.prefix(120)),
-                    description: plan.summary,
-                    stops: Array(plan.stops.prefix(20)),
-                    legs: plan.legs,
-                    distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
-                    duration_min: plan.durationMin
-                ))
-            )
-            async let mine: Void = refreshMyRoutes()
-            async let home: Void = refreshFeed()
-            _ = await (mine, home)
+            let reply: Reply = try await client.call("publish_route", Params(
+                p_id: plan.id,
+                p_title: String(plan.title.prefix(120)),
+                p_description: plan.summary,
+                p_stops: Array(plan.stops.prefix(20)),
+                p_legs: plan.legs,
+                p_distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
+                p_duration_min: plan.durationMin,
+                p_tags: tags
+            ))
+            pending[plan.id] = nil
+            undismiss(plan.id)
+            myRoutes.removeAll { $0.id == reply.route.id }
+            myRoutes.insert(reply.route, at: 0)
+            cache.write(myRoutes, key: "myRoutes.\(userID)")
+            await refreshFeed()
             return reply.moderation_status == "approved" ? .live : .review
-        } catch FunctionsError.httpError(_, let data) {
-            let failure = try? JSONDecoder().decode(Failure.self, from: data)
-            return .failed(Self.uploadMessage(failure?.error, chinese: chinese))
         } catch {
             Log.error("route upload to community failed: \(error.localizedDescription)")
-            return .failed(Self.uploadMessage(nil, chinese: chinese))
+            let text = String(describing: error)
+            let code = ["rate_limited", "duplicate_route", "not_your_route", "invalid_title", "invalid_stops"].first { text.contains($0) }
+            return .failed(Self.uploadMessage(code, chinese: chinese))
         }
     }
 
@@ -380,6 +470,10 @@ final class ContentStore {
             chinese ? zh("今天上傳次數已達上限，明天再試。") : "You've reached today's upload limit. Try again tomorrow."
         case "duplicate_route":
             chinese ? zh("你已上傳過相同站點的路線。") : "You've already uploaded a route with the same stops."
+        case "invalid_title":
+            chinese ? zh("請先為貼文加上標題。") : "Give the post a title first."
+        case "not_your_route":
+            chinese ? zh("你只可以上傳自己的路線。") : "You can only upload your own routes."
         default:
             chinese ? zh("暫時未能上傳，請稍後再試。") : "Couldn't upload just now. Try again in a moment."
         }
@@ -536,23 +630,53 @@ final class ContentStore {
 
     // MARK: Profile
 
-    func updateProfile(name: String, handle: String, bio: String) async throws {
+    /// Stores the profile photo in the public avatars bucket and returns its address.
+    func uploadAvatar(_ data: Data) async throws -> String {
+        guard let client, let userID else { throw AppDataError.signedOut }
+        let path = "\(userID.uuidString)/avatar.jpg"
+        try await client.storage.from("avatars").upload(
+            path,
+            data: data,
+            options: FileOptions(contentType: "image/jpeg", upsert: true)
+        )
+        return try client.storage.from("avatars")
+            .getPublicURL(path: path, cacheNonce: String(Int(Date().timeIntervalSince1970)))
+            .absoluteString
+    }
+
+    func updateProfile(name: String, handle: String, bio: String, tint: String, avatarURL: String? = nil) async throws {
         guard let client, let userID else { throw AppDataError.signedOut }
         struct Changes: Encodable {
             let display_name: String
             let handle: String?
             let bio: String?
+            let avatar_tint: String?
+            let avatar_url: String?
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(display_name, forKey: .display_name)
+                if let handle { try container.encode(handle, forKey: .handle) } else { try container.encodeNil(forKey: .handle) }
+                if let bio { try container.encode(bio, forKey: .bio) } else { try container.encodeNil(forKey: .bio) }
+                if let avatar_tint { try container.encode(avatar_tint, forKey: .avatar_tint) } else { try container.encodeNil(forKey: .avatar_tint) }
+                if let avatar_url { try container.encode(avatar_url, forKey: .avatar_url) }
+            }
+            enum CodingKeys: String, CodingKey {
+                case display_name, handle, bio, avatar_tint, avatar_url
+            }
         }
         let cleanHandle = handle.trimmingCharacters(in: .whitespaces).lowercased()
+        let cleanTint = tint.trimmingCharacters(in: .whitespacesAndNewlines)
         let changes = Changes(
             display_name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             handle: cleanHandle.isEmpty ? nil : cleanHandle,
-            bio: bio.isEmpty ? nil : String(bio.prefix(280))
+            bio: bio.isEmpty ? nil : String(bio.prefix(280)),
+            avatar_tint: cleanTint.isEmpty ? nil : cleanTint,
+            avatar_url: avatarURL
         )
         let row: UserProfile = try await client.from("profiles")
             .update(changes)
             .eq("id", value: userID)
-            .select("id, handle, display_name, bio, created_at")
+            .select(Self.profileColumns)
             .single()
             .execute()
             .value
@@ -570,6 +694,16 @@ final class ContentStore {
         defaults.set(profile.bio ?? "", forKey: LocalProfile.bioKey)
         if let created = profile.createdAt {
             defaults.set(created.timeIntervalSince1970, forKey: LocalProfile.joinedKey)
+        }
+        if let tint = profile.avatarTint, !tint.isEmpty {
+            defaults.set(tint, forKey: LocalProfile.avatarTintKey)
+        } else {
+            defaults.removeObject(forKey: LocalProfile.avatarTintKey)
+        }
+        if let url = profile.avatarURL, !url.isEmpty {
+            defaults.set(url, forKey: LocalProfile.avatarURLKey)
+        } else {
+            defaults.removeObject(forKey: LocalProfile.avatarURLKey)
         }
     }
 }

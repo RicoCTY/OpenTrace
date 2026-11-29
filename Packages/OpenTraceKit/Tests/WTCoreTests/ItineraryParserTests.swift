@@ -71,6 +71,20 @@ final class ItineraryParserTests: XCTestCase {
         XCTAssertEqual(plan.legs[0].instruction, "")
     }
 
+    func testParsesSeveralPlans() {
+        let raw = """
+        {"plans":[
+          {"title":"One","summary":"A","stops":[{"poi_id":"poi-tai-kwun"}],"legs":[]},
+          {"title":"Two","summary":"B","stops":[{"poi_id":"poi-pmq"}],"legs":[]},
+          {"title":"","summary":"Dropped","stops":[{"poi_id":"poi-tai-kwun"}],"legs":[]}
+        ]}
+        """
+        let plans = ItineraryParser.parseMany(raw, catalog: [taiKwun, pmq])
+        XCTAssertEqual(plans.map(\.title), ["One", "Two"])
+        XCTAssertEqual(plans[0].stops.map(\.id), ["poi-tai-kwun"])
+        XCTAssertEqual(plans[1].stops.map(\.id), ["poi-pmq"])
+    }
+
     func testUnknownPlacesDoNotInventARoute() {
         let raw = """
         {"title":"Nowhere","summary":"Nothing matched","stops":[{"poi_id":"made-up","dwell_min":20,"why":"","tip":""}],"legs":[]}

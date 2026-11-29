@@ -1,11 +1,11 @@
 import Observation
 import SwiftUI
 
-/// How far the home header and bottom bar have slid away: 0 is fully shown, 1 is fully hidden.
+/// How far the home header has slid away and the tab bar has shrunk: 0 is fully open, 1 is fully collapsed.
 ///
-/// Works like X: the bars follow the finger point for point, then snap open or closed when the
-/// scroll comes to rest. Only the two bar views read `progress`, so a scroll frame redraws the
-/// bars and nothing else, and the feed underneath never changes size.
+/// The bars follow the finger point for point, then snap open or closed when the scroll comes
+/// to rest. Only the two bar views read `progress`, so a scroll frame redraws the bars and
+/// nothing else, and the feed underneath never changes size.
 @Observable
 @MainActor
 final class HomeChrome {
@@ -28,13 +28,13 @@ final class HomeChrome {
     func settle() {
         let target: CGFloat = progress > 0.5 ? 1 : 0
         guard target != progress else { return }
-        withAnimation(.smooth(duration: 0.2)) { progress = target }
+        withAnimation(.smooth(duration: 0.3)) { progress = target }
     }
 
     func reveal(animated: Bool = true) {
         guard progress != 0 else { return }
         if animated {
-            withAnimation(.smooth(duration: 0.2)) { progress = 0 }
+            withAnimation(.smooth(duration: 0.3)) { progress = 0 }
         } else {
             progress = 0
         }
@@ -71,33 +71,67 @@ extension View {
     }
 }
 
-/// The home header slides up out of its own frame. Its frame never changes, so the feed keeps its layout.
-struct HomeTopBar<Content: View>: View {
-    let chrome: HomeChrome
-    var height: CGFloat
-    @ViewBuilder var content: Content
+extension EnvironmentValues {
+    /// Shrinks the glass tab bar while a page other than Home scrolls down.
+    @Entry var tabBarShrink: HomeChrome?
+}
 
-    var body: some View {
-        let progress = chrome.progress
+/// Shrinks the tab bar while this list scrolls down and grows it back on the way up, as on Home.
+private struct ShrinksTabBar: ViewModifier {
+    @Environment(\.tabBarShrink) private var shrink
+
+    func body(content: Content) -> some View {
         content
-            .offset(y: -progress * height)
-            .clipped()
-            .allowsHitTesting(progress < 0.5)
-            .accessibilityHidden(progress >= 1)
+            .onScrollGeometryChange(for: ScrollSample.self, of: ScrollSample.init) { old, new in
+                shrink?.track(from: old, to: new, distance: 60)
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .idle { shrink?.settle() }
+            }
     }
 }
 
-/// The bottom bar slides down off the screen on Home.
-struct HomeBottomBar<Content: View>: View {
+extension View {
+    func shrinksTabBar() -> some View {
+        modifier(ShrinksTabBar())
+    }
+}
+
+/// Reserves the space under a page where the glass tab bar floats.
+struct TabBarClearance: ViewModifier {
+    var active: Bool
+    var height: CGFloat
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if active {
+                Color.clear
+                    .frame(height: height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// The home header slides up out of its own frame, and the pinned row under it rides along.
+/// Both move as one view with one offset, so no gap can open between them. The frame never
+/// changes, so the feed keeps its layout.
+struct HomeTopBar<Header: View, Pinned: View>: View {
     let chrome: HomeChrome
-    var distance: CGFloat
-    @ViewBuilder var content: Content
+    var height: CGFloat
+    @ViewBuilder var header: Header
+    @ViewBuilder var pinned: Pinned
 
     var body: some View {
         let progress = chrome.progress
-        content
-            .offset(y: progress * distance)
-            .allowsHitTesting(progress < 0.5)
-            .accessibilityHidden(progress >= 1)
+        VStack(spacing: 0) {
+            header
+                .allowsHitTesting(progress < 0.5)
+                .accessibilityHidden(progress >= 1)
+            pinned
+        }
+        .offset(y: -progress * height)
+        .clipped()
     }
 }

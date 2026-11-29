@@ -11,6 +11,8 @@ struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     var role: Role
     var text: String
     var plan: Itinerary?
+    /// Short replies the user can tap to send next. Only the latest assistant message shows them.
+    var suggestions: [String]?
 }
 
 struct ChatRecord: Codable, Equatable, Identifiable, Sendable {

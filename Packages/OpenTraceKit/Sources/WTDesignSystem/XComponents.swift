@@ -17,17 +17,44 @@ public struct XAvatar: View {
     var size: CGFloat
     var initial: String?
     var tint: Color?
+    var photo: UIImage?
+    var photoURL: URL?
 
     private static let fill = Color(uiColor: Theme.uiColor(light: 0xCFD9DE, dark: 0x333639))
     private static let glyph = Color(uiColor: Theme.uiColor(light: 0x8B98A5, dark: 0x71767B))
 
-    public init(size: CGFloat = 32, initial: String? = nil, tint: Color? = nil) {
+    public init(size: CGFloat = 32, initial: String? = nil, tint: Color? = nil, photo: UIImage? = nil, photoURL: URL? = nil) {
         self.size = size
         self.initial = initial
         self.tint = tint
+        self.photo = photo
+        self.photoURL = photoURL
     }
 
     public var body: some View {
+        ZStack {
+            if let photo {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()
+            } else if let photoURL {
+                AsyncImage(url: photoURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        placeholder
+                    }
+                }
+            } else {
+                placeholder
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View {
         ZStack {
             Circle().fill(tint ?? Self.fill)
             if let initial, !initial.isEmpty {
@@ -43,9 +70,6 @@ public struct XAvatar: View {
                     .offset(y: size * 0.14)
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .accessibilityHidden(true)
     }
 }
 
@@ -575,7 +599,7 @@ public struct XOptionSheet<ID: Hashable>: View {
     }
 }
 
-/// Grok-style starter card: icon top-left, label bottom-left.
+/// Grok-style prompt: icon and label in one capsule, with no outline.
 public struct SuggestionCard: View {
     let symbol: String
     let title: String
@@ -591,29 +615,36 @@ public struct SuggestionCard: View {
 
     public var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
                 ZStack {
                     Image(systemName: symbol)
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.system(size: 15, weight: .medium))
                         .opacity(busy ? 0 : 1)
                     if busy { ProgressView().controlSize(.small) }
                 }
-                .frame(width: 22, height: 22, alignment: .leading)
-                Spacer(minLength: 12)
+                .frame(width: 18, height: 18)
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.medium))
                     .lineLimit(1)
-                    .fixedSize()
             }
             .foregroundStyle(Theme.textPrimary)
-            .padding(14)
-            .frame(minWidth: 116, alignment: .topLeading)
-            .frame(height: 88)
-            .background(Theme.fill.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.separator, lineWidth: 1))
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .modifier(CapsuleGlass())
         }
-        .buttonStyle(XPress())
+        .buttonStyle(.plain)
         .accessibilityLabel(title)
+    }
+}
+
+/// Prompt pills. Liquid glass capsules, with no stroke.
+private struct CapsuleGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(.regularMaterial, in: Capsule())
+        }
     }
 }
 

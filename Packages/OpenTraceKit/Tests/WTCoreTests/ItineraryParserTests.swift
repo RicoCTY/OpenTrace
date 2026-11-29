@@ -152,4 +152,24 @@ final class ItineraryParserTests: XCTestCase {
         XCTAssertEqual(plan.localizedSafetyNotes(chinese: false), ["Wear comfortable shoes"])
         XCTAssertEqual(plan.localizedSafetyNotes(chinese: true), [zh("建議穿著舒適步鞋")])
     }
+
+    func testAcceptsIDFallbackAndMoreThanEightStops() {
+        let places = (1...10).map { index in
+            CatalogPlace(
+                id: "poi-\(index)",
+                nameEn: "Spot \(index)",
+                nameZh: "地點\(index)",
+                category: "views",
+                latitude: 22.28 + Double(index) * 0.001,
+                longitude: 114.15 + Double(index) * 0.001
+            )
+        }
+        let stopsJSON = places.map { #"{"id":"\#($0.id)","dwell_min":20,"why":"Nice","tip":"Go"}"# }.joined(separator: ",")
+        let raw = #"{"title":"Long Walk","summary":"Ten stops","stops":[\#(stopsJSON)],"legs":[]}"#
+        guard case .plan(let plan) = ItineraryParser.parse(raw, catalog: places) else {
+            return XCTFail("Expected a 10-stop plan")
+        }
+        XCTAssertEqual(plan.stops.count, 10)
+        XCTAssertEqual(plan.legs.count, 9)
+    }
 }

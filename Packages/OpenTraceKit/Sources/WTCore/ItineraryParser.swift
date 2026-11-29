@@ -123,7 +123,7 @@ public enum ItineraryParser {
                 tip: tipEn.isEmpty ? tipZh : tipEn,
                 tipZh: tipZh.isEmpty ? nil : tipZh
             ))
-            if stops.count == 8 { break }
+            if stops.count == 15 { break }
         }
         let titleEn = clip(draft.title, 80)
         let titleZh = clip(draft.titleZh, 80)
@@ -275,6 +275,7 @@ private struct StopDraft: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case poiID = "poi_id"
+        case id
         case dwellMin = "dwell_min"
         case why, tip
         case whyZh = "why_zh"
@@ -283,7 +284,10 @@ private struct StopDraft: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let poiID = try container.decode(String.self, forKey: .poiID).trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawID = (try? container.decode(String.self, forKey: .poiID))
+            ?? (try? container.decode(String.self, forKey: .id))
+            ?? ""
+        let poiID = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !poiID.isEmpty else {
             throw DecodingError.dataCorruptedError(forKey: .poiID, in: container, debugDescription: "empty poi_id")
         }

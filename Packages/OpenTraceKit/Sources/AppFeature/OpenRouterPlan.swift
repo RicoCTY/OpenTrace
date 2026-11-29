@@ -198,6 +198,53 @@ struct DeepSeekPlanner: Sendable {
         }
     }
 
+    /// Chats with the user about an existing route and returns an updated bilingual route when they ask to change it.
+    func editRoute(
+        current: Itinerary,
+        history: [(role: String, text: String)],
+        catalog: [CatalogPlace],
+        chinese: Bool
+    ) async -> PlannerReply {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.hasPrefix("$(") else {
+            return PlannerReply(text: Self.missingKey(chinese), plan: nil)
+        }
+        guard !catalog.isEmpty else {
+            return PlannerReply(text: Self.missingCatalog(chinese), plan: nil)
+        }
+        // Keep every existing stop parseable even if it came from outside the current place catalog.
+        let knownIDs = Set(catalog.map(\.id))
+        let extra = current.stops.filter { !knownIDs.contains($0.id) }.map { stop in
+            CatalogPlace(
+                id: stop.id,
+                nameEn: stop.nameEn,
+                nameZh: stop.nameZh,
+                category: "place",
+                latitude: stop.latitude,
+                longitude: stop.longitude
+            )
+        }
+        let mergedCatalog = catalog + extra
+        let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
+        do {
+            let content = try await complete(
+                apiKey: key,
+                model: chosenModel,
+                system: Self.editPrompt(current: current, catalog: mergedCatalog, chinese: chinese),
+                history: history,
+                temperature: 0.5
+            )
+            try Task.checkCancellation()
+            return Self.chatReply(content, catalog: mergedCatalog, chinese: chinese)
+        } catch _ where Task.isCancelled {
+            return PlannerReply(text: "", plan: nil)
+        } catch PlannerError.rejectedKey {
+            return PlannerReply(text: Self.rejectedKey(chinese), plan: nil)
+        } catch {
+            return PlannerReply(text: Self.failed(chinese), plan: nil)
+        }
+    }
+
     /// Reads `{"reply": ..., "plan": ...}`. A route the catalog can't place is dropped and the words are kept.
     private static func chatReply(_ content: String, catalog: [CatalogPlace], chinese: Bool) -> PlannerReply {
         let json = ItineraryParser.strippedJSON(content)
@@ -411,6 +458,53 @@ struct DeepSeekPlanner: Sendable {
         {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","title_zh":"中環海濱漫步","summary":"A short walk along the harbour.","summary_zh":"沿著海濱輕鬆散步。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[],"safety_notes":["Stay on the pavement."],"safety_notes_zh":["請沿行人路前行。"]},"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
         mode is walk, mtr, or bus.
         Catalog:
+        \(catalogLines(catalog))
+        """
+    }
+
+    /// Route-editing sheet prompt: knows the exact current route and modifies it on request.
+    private static func editPrompt(current: Itinerary, catalog: [CatalogPlace], chinese: Bool) -> String {
+        let replyLanguage = chinese
+            ? "Write reply and suggestions in \(ChineseScript.aiLanguage)."
+            : "Write reply and suggestions in English."
+        let stops = current.stops.enumerated().map { index, stop in
+            "\(index + 1). poi_id=\(stop.id) | \(stop.nameEn) | \(stop.nameZh) | \(stop.dwellMin) min | why: \(stop.localizedWhy(chinese: false)) | tip: \(stop.localizedTip(chinese: false))"
+        }.joined(separator: "\n")
+        let legs = current.legs.map { "\($0.fromName) -> \($0.toName): \($0.mode), \($0.minutes) min" }.joined(separator: "\n")
+        return """
+        You are OpenTrace's Hong Kong route editor. The user is viewing their route and chatting with you to edit or ask about it.
+
+        CURRENT ROUTE (\(current.stops.count) stops):
+        Title (EN): \(current.localizedTitle(chinese: false))
+        Title (ZH): \(current.localizedTitle(chinese: true))
+        Summary (EN): \(current.localizedSummary(chinese: false))
+        Summary (ZH): \(current.localizedSummary(chinese: true))
+        Total length: \(current.durationMin) min
+        Stops:
+        \(stops)
+        Legs:
+        \(legs.isEmpty ? "none" : legs)
+
+        EDITING RULES (strict):
+        - Whenever the user asks to add, remove, swap, reorder, shorten, lengthen, make indoor, or change the route in ANY way, you MUST return the complete updated route inside "plan" (never set "plan" to null for an edit request).
+        - When asked to ADD N places (for example "add two more places"), KEEP ALL \(current.stops.count) existing stops using their exact poi_id AND add N NEW distinct catalog poi_id places near the route, ordered smoothly so there is no backtracking. The updated route can have up to 12 stops (do NOT drop existing stops to stay under 6).
+        - When asked to REMOVE or SWAP a stop, only change what the user asked for and keep the remaining existing stops.
+        - Every stop in "plan.stops" MUST use an exact "poi_id" from CURRENT ROUTE or CATALOG below. Never invent a poi_id.
+        - Only set "plan" to null when the user is purely asking a question without asking for any route change.
+        - Keep "reply" concise (1 to 3 short sentences) naming the specific changes made.
+        - Add 2 or 3 short follow-up "suggestions" (under 24 characters / 12 Chinese characters).
+        - \(replyLanguage)
+
+        BILINGUAL ROUTE OUTPUT (required whenever "plan" is not null):
+        - Write title, summary, why, tip, instruction, safety_notes in natural English.
+        - ALSO write title_zh, summary_zh, why_zh, tip_zh, instruction_zh, safety_notes_zh in \(Self.traditionalChineseRule).
+        - mode is "walk", "mtr", or "bus". legs has one fewer item than stops.
+
+        Reply with ONE json object and no markdown around it.
+        EXAMPLE JSON OUTPUT WHEN EDITING:
+        {"reply":"Added Man Mo Temple and PMQ along Hollywood Road.","plan":{"title":"Central & Sheung Wan Walk","title_zh":"中上環漫步","summary":"A harbour and heritage walk with two extra stops.","summary_zh":"結合維港與歷史建築的漫步路線，新增兩個站點。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[],"safety_notes":["Wear comfortable shoes."],"safety_notes_zh":["建議穿著舒適步鞋。"]},"suggestions":["Swap a stop for food","Make it shorter","Add an indoor stop"]}
+
+        CATALOG (id | English name | Chinese name | category | nearest MTR | lat,lon):
         \(catalogLines(catalog))
         """
     }

@@ -30,6 +30,9 @@ struct XTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(LocalProfile.nameKey) private var profileName = ""
     @AppStorage(LocalProfile.avatarTintKey) private var avatarTint = ""
+    @AppStorage(LocalProfile.avatarURLKey) private var avatarURL = ""
+    @AppStorage(LocalProfile.avatarRevisionKey) private var avatarRevision = 0
+    @State private var avatarPhoto: UIImage?
 
     private let tabs = AppTab.allCases
     private var dragging: Bool { dragX != nil }
@@ -120,8 +123,12 @@ struct XTabBar: View {
         XAvatar(
             size: selected ? 25 : 28,
             initial: avatarTint.isEmpty ? nil : profileName,
-            tint: Color(hexString: avatarTint)
+            tint: Color(hexString: avatarTint),
+            photo: avatarPhoto,
+            photoURL: avatarPhoto == nil ? URL(string: avatarURL) : nil
         )
+        .onAppear { avatarPhoto = LocalAvatar.image() }
+        .onChange(of: avatarRevision) { _, _ in avatarPhoto = LocalAvatar.image() }
     }
 
     private func choose(_ tab: AppTab) {

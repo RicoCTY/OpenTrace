@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 import WTDesignSystem
@@ -139,6 +140,8 @@ struct AccountInfoScreen: View {
     @State private var handle = ""
     @State private var bio = ""
     @State private var tint = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var picked: UIImage?
     @State private var loaded = false
     @State private var saving = false
     @State private var message: String?
@@ -147,7 +150,7 @@ struct AccountInfoScreen: View {
     private var chinese: Bool { locale.prefersChinese }
     private var changed: Bool {
         guard let profile = content.profile else { return false }
-        return name != (profile.displayName ?? "") || handle != (profile.handle ?? "") || bio != (profile.bio ?? "") || tint != (profile.avatarTint ?? "")
+        return picked != nil || name != (profile.displayName ?? "") || handle != (profile.handle ?? "") || bio != (profile.bio ?? "") || tint != (profile.avatarTint ?? "")
     }
 
     var body: some View {
@@ -217,51 +220,39 @@ struct AccountInfoScreen: View {
     }
 
     private var avatarPicker: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            XAvatar(size: 84, initial: tint.isEmpty ? nil : name, tint: Color(hexString: tint))
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel(chinese ? zh("你的頭像") : "Your icon")
-            Text(chinese ? zh("頭像顏色") : "Icon colour")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5), spacing: 12) {
-                colorChoice(hex: "")
-                ForEach(Self.palette, id: \.self) { hex in
-                    colorChoice(hex: hex)
+        VStack(spacing: 8) {
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                XAvatar(
+                    size: 96,
+                    initial: tint.isEmpty ? nil : name,
+                    tint: Color(hexString: tint),
+                    photo: picked ?? LocalAvatar.image(),
+                    photoURL: picked == nil && LocalAvatar.image() == nil ? content.profile?.photoURL : nil
+                )
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "camera.circle.fill")
+                        .font(.system(size: 28))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Theme.surface, Theme.textPrimary)
                 }
             }
-        }
-    }
-
-    private func colorChoice(hex: String) -> some View {
-        let selected = tint.caseInsensitiveCompare(hex) == .orderedSame
-            || (hex.isEmpty && tint.isEmpty)
-            || tint.caseInsensitiveCompare("#\(hex)") == .orderedSame
-        return Button {
-            tint = hex
-        } label: {
-            Circle()
-                .fill(hex.isEmpty ? Color(uiColor: Theme.uiColor(light: 0xCFD9DE, dark: 0x333639)) : (Color(hexString: hex) ?? Theme.brand))
-                .frame(width: 36, height: 36)
-                .overlay {
-                    if hex.isEmpty {
-                        Image(systemName: "person.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(Color(uiColor: Theme.uiColor(light: 0x8B98A5, dark: 0x71767B)))
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(chinese ? zh("上傳頭像") : "Upload icon")
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let image = UIImage(data: data) {
+                        picked = image
                     }
                 }
-                .overlay {
-                    if selected {
-                        Circle().strokeBorder(Theme.textPrimary, lineWidth: 2)
-                    }
-                }
+            }
+            Text(chinese ? zh("點按頭像以上傳相片") : "Tap the icon to upload a photo")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(hex.isEmpty ? (chinese ? zh("預設頭像") : "Default icon") : hex)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
-
-    private static let palette = ["1D9BF0", "7856FF", "F91880", "FF7A00", "00BA7C", "E0245E", "794BC4", "536471", "F7B928"]
 
     private func save() {
         let cleanHandle = handle.trimmingCharacters(in: .whitespaces).lowercased()
@@ -274,7 +265,13 @@ struct AccountInfoScreen: View {
         Task {
             defer { saving = false }
             do {
-                try await content.updateProfile(name: name, handle: cleanHandle, bio: bio, tint: tint)
+                var uploaded: String?
+                if let picked, let jpeg = LocalAvatar.jpeg(picked) {
+                    uploaded = try await content.uploadAvatar(jpeg)
+                    try LocalAvatar.save(jpeg)
+                }
+                try await content.updateProfile(name: name, handle: cleanHandle, bio: bio, tint: tint, avatarURL: uploaded)
+                picked = nil
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
                 let text = String(describing: error)

@@ -21,9 +21,10 @@ struct ProfileScreen: View {
     @AppStorage(LocalProfile.nameKey) private var name = ""
     @AppStorage(LocalProfile.handleKey) private var handle = ""
     @AppStorage(LocalProfile.bioKey) private var bio = ""
-    @AppStorage(LocalProfile.joinedKey) private var joined: Double = 0
     @AppStorage(LocalProfile.showFootprintKey) private var showFootprint = true
     @AppStorage(LocalProfile.avatarTintKey) private var avatarTint = ""
+    @AppStorage(LocalProfile.avatarURLKey) private var storedAvatarURL = ""
+    @AppStorage(LocalProfile.avatarRevisionKey) private var avatarRevision = 0
     @State private var tab = 0
     @State private var explored: Double?
     @State private var followers = 0
@@ -31,6 +32,7 @@ struct ProfileScreen: View {
     @State private var person: UserProfile?
     @State private var personRoutes: [RemoteRoute] = []
     @State private var loadingPerson = false
+    @State private var localPhoto: UIImage?
 
     private var chinese: Bool { locale.prefersChinese }
     private var isSelf: Bool { personID == nil }
@@ -50,6 +52,11 @@ struct ProfileScreen: View {
     private var tintHex: String {
         if isSelf { return avatarTint.isEmpty ? (content.profile?.avatarTint ?? "") : avatarTint }
         return person?.avatarTint ?? personRoutes.first?.author.avatarTint ?? ""
+    }
+    private var ownPhotoURL: URL? {
+        let raw = content.profile?.avatarURL ?? storedAvatarURL
+        guard !raw.isEmpty else { return nil }
+        return URL(string: raw)
     }
     private var sharedRoutes: [SavedRoute] { routes.filter { $0.sharedAt != nil } }
     private var myRoutes: [SavedRoute] { routes.filter(\.mine) }
@@ -100,6 +107,8 @@ struct ProfileScreen: View {
         }
         .background(Theme.surface)
         .task(id: personID) { await load() }
+        .onAppear { if isSelf { localPhoto = LocalAvatar.image() } }
+        .onChange(of: avatarRevision) { _, _ in if isSelf { localPhoto = LocalAvatar.image() } }
         .navigationTitle(onSettings == nil ? navName : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
@@ -158,18 +167,19 @@ struct ProfileScreen: View {
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if isSelf || person?.createdAt != nil {
-                Text(LocalProfile.joinedLine(isSelf ? joined : (person?.createdAt?.timeIntervalSince1970 ?? 0), chinese: chinese))
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-            }
         }
     }
 
     @ViewBuilder
     private var avatar: some View {
-        let mark = XAvatar(size: 86, initial: tintHex.isEmpty ? nil : shownName, tint: Color(hexString: tintHex))
-            .accessibilityLabel(shownName)
+        let mark = XAvatar(
+            size: 86,
+            initial: tintHex.isEmpty ? nil : shownName,
+            tint: Color(hexString: tintHex),
+            photo: isSelf ? localPhoto : nil,
+            photoURL: isSelf ? (localPhoto == nil ? ownPhotoURL : nil) : person?.photoURL
+        )
+        .accessibilityLabel(shownName)
         if isSelf {
             Button(action: onEdit) {
                 mark.overlay(alignment: .bottomTrailing) {

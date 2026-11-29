@@ -17,17 +17,44 @@ public struct XAvatar: View {
     var size: CGFloat
     var initial: String?
     var tint: Color?
+    var photo: UIImage?
+    var photoURL: URL?
 
     private static let fill = Color(uiColor: Theme.uiColor(light: 0xCFD9DE, dark: 0x333639))
     private static let glyph = Color(uiColor: Theme.uiColor(light: 0x8B98A5, dark: 0x71767B))
 
-    public init(size: CGFloat = 32, initial: String? = nil, tint: Color? = nil) {
+    public init(size: CGFloat = 32, initial: String? = nil, tint: Color? = nil, photo: UIImage? = nil, photoURL: URL? = nil) {
         self.size = size
         self.initial = initial
         self.tint = tint
+        self.photo = photo
+        self.photoURL = photoURL
     }
 
     public var body: some View {
+        ZStack {
+            if let photo {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()
+            } else if let photoURL {
+                AsyncImage(url: photoURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        placeholder
+                    }
+                }
+            } else {
+                placeholder
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View {
         ZStack {
             Circle().fill(tint ?? Self.fill)
             if let initial, !initial.isEmpty {
@@ -43,9 +70,6 @@ public struct XAvatar: View {
                     .offset(y: size * 0.14)
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .accessibilityHidden(true)
     }
 }
 

@@ -208,7 +208,7 @@ final class ContentStore {
         }
     }
 
-    private static let profileColumns = "id, handle, display_name, bio, bio_zh, avatar_tint, created_at"
+    private static let profileColumns = "id, handle, display_name, bio, bio_zh, avatar_tint, avatar_url, created_at"
 
     private func countFollows(matching column: String, userID: UUID) async -> Int {
         guard let client else { return 0 }
@@ -578,13 +578,39 @@ final class ContentStore {
 
     // MARK: Profile
 
-    func updateProfile(name: String, handle: String, bio: String, tint: String) async throws {
+    /// Stores the profile photo in the public avatars bucket and returns its address.
+    func uploadAvatar(_ data: Data) async throws -> String {
+        guard let client, let userID else { throw AppDataError.signedOut }
+        let path = "\(userID.uuidString)/avatar.jpg"
+        try await client.storage.from("avatars").upload(
+            path,
+            data: data,
+            options: FileOptions(contentType: "image/jpeg", upsert: true)
+        )
+        return try client.storage.from("avatars")
+            .getPublicURL(path: path, cacheNonce: String(Int(Date().timeIntervalSince1970)))
+            .absoluteString
+    }
+
+    func updateProfile(name: String, handle: String, bio: String, tint: String, avatarURL: String? = nil) async throws {
         guard let client, let userID else { throw AppDataError.signedOut }
         struct Changes: Encodable {
             let display_name: String
             let handle: String?
             let bio: String?
             let avatar_tint: String?
+            let avatar_url: String?
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(display_name, forKey: .display_name)
+                if let handle { try container.encode(handle, forKey: .handle) } else { try container.encodeNil(forKey: .handle) }
+                if let bio { try container.encode(bio, forKey: .bio) } else { try container.encodeNil(forKey: .bio) }
+                if let avatar_tint { try container.encode(avatar_tint, forKey: .avatar_tint) } else { try container.encodeNil(forKey: .avatar_tint) }
+                if let avatar_url { try container.encode(avatar_url, forKey: .avatar_url) }
+            }
+            enum CodingKeys: String, CodingKey {
+                case display_name, handle, bio, avatar_tint, avatar_url
+            }
         }
         let cleanHandle = handle.trimmingCharacters(in: .whitespaces).lowercased()
         let cleanTint = tint.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -592,7 +618,8 @@ final class ContentStore {
             display_name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             handle: cleanHandle.isEmpty ? nil : cleanHandle,
             bio: bio.isEmpty ? nil : String(bio.prefix(280)),
-            avatar_tint: cleanTint.isEmpty ? nil : cleanTint
+            avatar_tint: cleanTint.isEmpty ? nil : cleanTint,
+            avatar_url: avatarURL
         )
         let row: UserProfile = try await client.from("profiles")
             .update(changes)
@@ -620,6 +647,11 @@ final class ContentStore {
             defaults.set(tint, forKey: LocalProfile.avatarTintKey)
         } else {
             defaults.removeObject(forKey: LocalProfile.avatarTintKey)
+        }
+        if let url = profile.avatarURL, !url.isEmpty {
+            defaults.set(url, forKey: LocalProfile.avatarURLKey)
+        } else {
+            defaults.removeObject(forKey: LocalProfile.avatarURLKey)
         }
     }
 }

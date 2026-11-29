@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import WTCore
 
 enum AppTab: String, CaseIterable, Identifiable, Hashable {
@@ -46,6 +47,8 @@ enum LocalProfile {
     static let joinedKey = "opentrace.profile.joined"
     static let showFootprintKey = "opentrace.profile.showFootprint"
     static let avatarTintKey = "opentrace.profile.avatarTint"
+    static let avatarURLKey = "opentrace.profile.avatarURL"
+    static let avatarRevisionKey = "opentrace.profile.avatarRevision"
 
     static func shownName(_ stored: String, chinese: Bool) -> String {
         let trimmed = stored.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -61,7 +64,10 @@ enum LocalProfile {
     /// Forgets the signed-out account's details on this device.
     static func clear() {
         let defaults = UserDefaults.standard
-        for key in [nameKey, handleKey, bioKey, joinedKey, avatarTintKey] { defaults.removeObject(forKey: key) }
+        for key in [nameKey, handleKey, bioKey, joinedKey, avatarTintKey, avatarURLKey, avatarRevisionKey] {
+            defaults.removeObject(forKey: key)
+        }
+        LocalAvatar.remove()
     }
 
     static func markJoinedIfNeeded() {
@@ -83,6 +89,48 @@ enum LocalProfile {
 
 extension Locale {
     var prefersChinese: Bool { language.languageCode == .chinese }
+}
+
+/// The signed-in person's profile photo on this device, so the icon shows before the network replies.
+enum LocalAvatar {
+    static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("opentrace-avatar.jpg")
+    }
+
+    static func image() -> UIImage? {
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return UIImage(data: data)
+    }
+
+    static func save(_ data: Data) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: fileURL, options: .atomic)
+        let defaults = UserDefaults.standard
+        defaults.set(defaults.integer(forKey: LocalProfile.avatarRevisionKey) + 1, forKey: LocalProfile.avatarRevisionKey)
+    }
+
+    static func remove() {
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    /// Centre-crops to a square and shrinks it so the upload stays small.
+    static func jpeg(_ image: UIImage, side: CGFloat = 512) -> Data? {
+        let length = min(image.size.width, image.size.height)
+        guard length > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+        let squared = renderer.image { _ in
+            image.draw(in: CGRect(
+                x: -(image.size.width - length) / 2 * side / length,
+                y: -(image.size.height - length) / 2 * side / length,
+                width: image.size.width * side / length,
+                height: image.size.height * side / length
+            ))
+        }
+        return squared.jpegData(compressionQuality: 0.82)
+    }
 }
 
 enum RelativeTime {

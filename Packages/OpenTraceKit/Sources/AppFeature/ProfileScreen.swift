@@ -35,6 +35,11 @@ struct ProfileScreen: View {
     @State private var person: UserProfile?
     @State private var loadingPerson = false
     @State private var localPhoto: UIImage?
+    /// Slides the handle and settings bar away while the profile scrolls down.
+    @State private var barChrome = HomeChrome()
+
+    private let titleBarHeight: CGFloat = 52
+    private var showsTitleBar: Bool { onSettings != nil }
 
     private var chinese: Bool { locale.prefersChinese }
     private var isSelf: Bool { personID == nil }
@@ -82,31 +87,52 @@ struct ProfileScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if onSettings != nil {
-                titleBar
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    identity
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                    actionButton
-                        .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                    if isSelf {
-                        XTopTabs(
-                            items: chinese ? [zh("分享路線"), zh("我的路線")] : ["Shared routes", "My routes"],
-                            selection: $tab
-                        )
-                        .padding(.top, 12)
-                    }
-                    routeGrid
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                identity
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                actionButton
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                if isSelf {
+                    XTopTabs(
+                        items: chinese ? [zh("分享路線"), zh("我的路線")] : ["Shared routes", "My routes"],
+                        selection: $tab
+                    )
+                    .padding(.top, 12)
                 }
+                routeGrid
             }
-            .shrinksTabBar()
+            .padding(.bottom, 24)
+            .offset(y: showsTitleBar ? -barChrome.progress * titleBarHeight : 0)
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaPadding(.top, showsTitleBar ? titleBarHeight : 0)
+        .shrinksTabBar()
+        .tracksHomeChrome(barChrome, active: showsTitleBar, distance: titleBarHeight)
+        .overlay(alignment: .top) {
+            if showsTitleBar {
+                titleBar
+                    .background(Theme.surface)
+                    .offset(y: -barChrome.progress * titleBarHeight)
+                    .frame(height: titleBarHeight, alignment: .top)
+                    .clipped()
+                    .allowsHitTesting(barChrome.progress < 0.5)
+                    .accessibilityHidden(barChrome.progress >= 1)
+            }
+        }
+        // Keep the status bar solid once the header slides away.
+        .overlay(alignment: .top) {
+            if showsTitleBar {
+                Color.clear
+                    .frame(height: 0)
+                    .background(Theme.surface.ignoresSafeArea(edges: .top))
+                    .allowsHitTesting(false)
+            }
         }
         .background(Theme.surface)
+        .onChange(of: tab) { _, _ in barChrome.reveal() }
         .task(id: personID) { await load() }
         .onAppear { if isSelf { localPhoto = LocalAvatar.image() } }
         .onChange(of: avatarRevision) { _, _ in if isSelf { localPhoto = LocalAvatar.image() } }

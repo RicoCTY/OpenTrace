@@ -51,6 +51,19 @@ struct ChatSeed: Equatable {
 
 enum ChatLibrary {
     private static let storageKey = "opentrace.chat.records.v1"
+    private static let ownerKey = "opentrace.chat.owner.v1"
+
+    static var ownerID: UUID? {
+        UserDefaults.standard.string(forKey: ownerKey).flatMap(UUID.init(uuidString:))
+    }
+
+    static func setOwner(_ userID: UUID?) {
+        if let userID {
+            UserDefaults.standard.set(userID.uuidString, forKey: ownerKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: ownerKey)
+        }
+    }
 
     static func load() -> [ChatRecord] {
         guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [] }
@@ -62,6 +75,7 @@ enum ChatLibrary {
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: storageKey)
+        UserDefaults.standard.removeObject(forKey: ownerKey)
     }
 
     static func save(_ records: [ChatRecord]) {

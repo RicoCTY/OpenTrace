@@ -385,6 +385,7 @@ final class ContentStore {
     /// Plans that appear in a chat are kept in My Routes, unless the user removed them.
     func remember(_ plan: Itinerary) {
         guard userID != nil, !dismissed.contains(plan.id), !isInMyRoutes(plan.id) else { return }
+        pending[plan.id] = plan
         Task { await saveOwn(plan) }
     }
 
@@ -476,7 +477,7 @@ final class ContentStore {
             myRoutes.insert(saved, at: 0)
             cache.write(myRoutes, key: "myRoutes.\(userID)")
         } catch {
-            Log.error("route upload failed, will retry: \(error.localizedDescription)")
+            Log.error("route upload failed, will retry: \(error)")
         }
     }
 

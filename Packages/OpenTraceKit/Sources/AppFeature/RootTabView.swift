@@ -51,10 +51,12 @@ public struct RootTabView: View {
     @State private var barShrink = HomeChrome()
     /// Chat history covers the AI page and slides in from the left, where its button sits.
     @State private var historyOpen = false
+    @State private var syncingUserItems = false
     /// Home-indicator inset. The capsule sits over part of it, lower than the safe-area line.
     @State private var bottomSafe: CGFloat = 34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
 
@@ -88,9 +90,22 @@ public struct RootTabView: View {
         }
         .onAppear { appearanceMode.apply() }
         .onChange(of: appearance) { _, _ in appearanceMode.apply() }
-        .onChange(of: tab) { _, _ in
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, session.userID != nil {
+                Task { await syncUserItems() }
+            }
+        }
+        .onChange(of: historyOpen) { _, open in
+            if open, session.userID != nil {
+                Task { await syncUserItems() }
+            }
+        }
+        .onChange(of: tab) { _, newTab in
             homeChrome.reveal(animated: false)
             barShrink.reveal(animated: false)
+            if (newTab == .routes || newTab == .ask), session.userID != nil {
+                Task { await syncUserItems() }
+            }
         }
         .onChange(of: paths) { _, _ in
             barShrink.reveal()
@@ -119,9 +134,30 @@ public struct RootTabView: View {
             return
         }
         guard let new else { return }
+        // Never carry one account's local cache into another account.
+        if let owner = ChatLibrary.ownerID, owner != new {
+            ChatLibrary.clear()
+            conversations = []
+            chatSeed = ChatSeed(id: UUID(), messages: [])
+        }
+        if let owner = SavedLinkLibrary.ownerID, owner != new {
+            SavedLinkLibrary.clear()
+            savedLinks = []
+        }
+        ChatLibrary.setOwner(new)
+        SavedLinkLibrary.setOwner(new)
         await content.activate(userID: new)
-        if let merged = await sync.merge(.chats, local: conversations, updatedAt: \.updatedAt) {
+        await syncUserItems()
+    }
+
+    private func syncUserItems() async {
+        guard let userID = session.userID, !syncingUserItems else { return }
+        syncingUserItems = true
+        defer { syncingUserItems = false }
+        let userSync = UserItemSync(client: AppServices.shared.client, userID: userID)
+        if let merged = await userSync.merge(.chats, local: conversations, updatedAt: \.updatedAt) {
             conversations = ChatLibrary.trimmed(merged)
+            ChatLibrary.setOwner(userID)
             ChatLibrary.save(conversations)
             for record in conversations {
                 for message in record.messages {
@@ -129,8 +165,9 @@ public struct RootTabView: View {
                 }
             }
         }
-        if let merged = await sync.merge(.savedLinks, local: savedLinks, updatedAt: \.savedAt) {
+        if let merged = await userSync.merge(.savedLinks, local: savedLinks, updatedAt: \.savedAt) {
             savedLinks = merged.sorted { $0.savedAt > $1.savedAt }
+            SavedLinkLibrary.setOwner(userID)
             SavedLinkLibrary.save(savedLinks)
         }
     }
@@ -561,13 +598,15 @@ public struct RootTabView: View {
 
     private func pinConversation(_ record: ChatRecord) {
         guard let index = conversations.firstIndex(where: { $0.id == record.id }) else { return }
+        let now = Date()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
             conversations[index].pinned.toggle()
+            conversations[index].updatedAt = now
             conversations.sort(by: ChatLibrary.order)
         }
         ChatLibrary.save(conversations)
         if let saved = conversations.first(where: { $0.id == record.id }) {
-            Task { await sync.push(.chats, saved, updatedAt: Date()) }
+            Task { await sync.push(.chats, saved, updatedAt: saved.updatedAt) }
         }
     }
 

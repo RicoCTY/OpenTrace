@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 public struct AppConfiguration: Sendable, Equatable {
     public var supabaseURL: URL
@@ -64,12 +65,19 @@ public struct AppConfiguration: Sendable, Equatable {
 }
 
 public enum Log: Sendable {
+    private static let logger = Logger(subsystem: "io.github.ricocty.opentrace", category: "app")
+
     public static func info(_ message: String) { write("INFO", message) }
     public static func error(_ message: String) { write("ERROR", message) }
 
     private static func write(_ level: String, _ message: String) {
         #if DEBUG
         print("OpenTrace [\(level)] \(message)")
+        if level == "ERROR" {
+            logger.error("\(message, privacy: .public)")
+        } else {
+            logger.info("\(message, privacy: .public)")
+        }
         #endif
     }
 }

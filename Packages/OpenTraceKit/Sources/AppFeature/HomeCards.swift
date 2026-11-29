@@ -200,10 +200,10 @@ struct RouteCard: View {
         } label: {
             Text(following ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(following ? Theme.textPrimary : Theme.onInk)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(following ? Theme.fill : Theme.ink, in: Capsule())
+                .foregroundStyle(following ? Theme.textPrimary : Theme.onBrand)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .background(following ? Theme.fill : Theme.brand, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(following ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
@@ -450,10 +450,10 @@ struct NotePostScreen: View {
         } label: {
             Text(following ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(following ? Theme.textPrimary : Theme.onInk)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(following ? Theme.fill : Theme.ink, in: Capsule())
+                .foregroundStyle(following ? Theme.textPrimary : Theme.onBrand)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .background(following ? Theme.fill : Theme.brand, in: Capsule())
         }
         .buttonStyle(.plain)
     }

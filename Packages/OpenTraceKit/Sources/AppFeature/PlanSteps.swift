@@ -398,17 +398,17 @@ struct PlanSteps: View {
                 .opacity(loading ? 0 : 1)
                 if loading { ProgressView().tint(filled ? Theme.onBrand : Theme.brand) }
             }
-            .font(.body.weight(.bold))
+            .font(.body.weight(.semibold))
             .foregroundStyle(filled ? Theme.onBrand : Theme.brandText)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: Theme.buttonHeight)
             .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                Capsule()
                     .fill(filled ? Theme.brand : Theme.surface)
             }
             .overlay {
                 if !filled {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    Capsule()
                         .stroke(Theme.brand.opacity(0.45), lineWidth: 1.5)
                 }
             }

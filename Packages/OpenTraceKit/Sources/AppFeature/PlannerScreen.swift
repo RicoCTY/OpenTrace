@@ -291,19 +291,13 @@ struct PlannerScreen: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
             } else if offers.isEmpty {
-                Text(offerNote ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                Button { requestOffers() } label: {
-                    Text(asksInChinese ? zh("再試一次") : "Try again")
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(Theme.onBrand)
-                        .padding(.horizontal, 28)
-                        .frame(height: 48)
-                        .background(Theme.brand, in: Capsule())
-                }
-                .buttonStyle(XPress())
+                EmptyState(
+                    asksInChinese ? zh("未能規劃路線") : "Couldn't plan routes",
+                    message: offerNote ?? "",
+                    symbol: "exclamationmark.triangle",
+                    actionTitle: asksInChinese ? zh("再試一次") : "Try again",
+                    action: requestOffers
+                )
             } else {
                 HStack {
                     Text(asksInChinese ? zh("選一條路線") : "Choose a route")
@@ -380,20 +374,12 @@ struct PlannerScreen: View {
                         .lineLimit(4)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button {
+                InkButton(chinese ? zh("選擇這個計劃") : "Choose this plan") {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     offers = []
                     offerNote = nil
                     onOpenPlan(plan)
-                } label: {
-                    Text(chinese ? zh("選擇這個計劃") : "Choose this plan")
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(Theme.onBrand)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Theme.brand, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                .buttonStyle(XPress())
                 .padding(.top, 4)
             }
             .padding(16)
@@ -713,9 +699,9 @@ struct PlannerScreen: View {
     private var speakButton: some View {
         Image(systemName: "mic.fill")
             .font(.body.weight(.semibold))
-            .foregroundStyle(Theme.onInk)
+            .foregroundStyle(Theme.onBrand)
             .frame(width: 36, height: 36)
-            .background(Theme.ink, in: Circle())
+            .background(Theme.brand, in: Circle())
             .overlay(MicControl(action: enterVoiceMode))
             .opacity(planning ? 0.45 : 1)
             .allowsHitTesting(!planning)
@@ -743,9 +729,9 @@ struct PlannerScreen: View {
         Button(action: stopReply) {
             Image(systemName: "stop.fill")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Theme.onInk)
+                .foregroundStyle(Theme.onBrand)
                 .frame(width: 36, height: 36)
-                .background(Theme.ink, in: Circle())
+                .background(Theme.brand, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(asksInChinese ? zh("停止回覆") : "Stop reply")
@@ -757,9 +743,9 @@ struct PlannerScreen: View {
         } label: {
             Image(systemName: "arrow.up")
                 .font(.body.weight(.bold))
-                .foregroundStyle(Theme.onInk)
+                .foregroundStyle(Theme.onBrand)
                 .frame(width: 36, height: 36)
-                .background(Theme.ink, in: Circle())
+                .background(Theme.brand, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!canSend)

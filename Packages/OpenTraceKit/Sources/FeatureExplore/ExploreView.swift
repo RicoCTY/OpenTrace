@@ -869,10 +869,11 @@ public struct ExploreView: View {
     private var resultList: some View {
         VStack(spacing: 0) {
             if pins.isEmpty, searchNotice.isEmpty {
-                Text(asksInChinese ? zh("地圖上暫時沒有結果") : "Nothing on the map yet")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                EmptyState(
+                    asksInChinese ? zh("地圖上暫時沒有結果") : "Nothing on the map yet",
+                    message: asksInChinese ? zh("試試搜尋其他地點或選擇上方分類。") : "Try searching for a place or pick a category above.",
+                    symbol: "map"
+                )
             }
             ForEach(pins) { pin in
                 placeRow(pin)
@@ -907,20 +908,25 @@ public struct ExploreView: View {
             dismissKeyboard()
             action()
         } label: {
-            // Home's filter tabs: semibold text, light blue capsule when picked; white so they read over the map.
-            HStack(spacing: 6) {
+            // Matches XChip sizing and typography; white surface when idle so chips stay legible over the map.
+            HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.brandText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.textPrimary)
                 Text(title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(selected ? Theme.brandText : Theme.textPrimary)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
             }
             .padding(.horizontal, 14)
-            .frame(height: 38)
-            .background(selected ? Theme.brandSubtle : Theme.surface, in: Capsule())
-            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .frame(height: 32)
+            .background(selected ? Theme.fill : Theme.surface, in: Capsule())
+            .overlay {
+                if !selected {
+                    Capsule().strokeBorder(Theme.stroke, lineWidth: 1)
+                }
+            }
+            .shadow(color: .black.opacity(0.1), radius: 5, y: 2)
             .contentShape(Capsule())
         }
         .buttonStyle(ExplorePress())

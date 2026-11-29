@@ -122,8 +122,6 @@ struct XTabBar: View {
     private func youAvatar(selected: Bool) -> some View {
         XAvatar(
             size: selected ? 25 : 28,
-            initial: avatarTint.isEmpty ? nil : profileName,
-            tint: Color(hexString: avatarTint),
             photo: avatarPhoto,
             photoURL: avatarPhoto == nil ? URL(string: avatarURL) : nil
         )

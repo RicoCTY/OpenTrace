@@ -22,7 +22,7 @@ public struct ProgressScreen: View {
                     ListRow(area.bilingualName, subtitle: config.tierName(for: area.exploredFraction), trailing: percent(area.exploredFraction), showChevron: true)
                 }
                 if areas.isEmpty {
-                    EmptyState("No districts yet", message: "The offline map bundle is still loading.")
+                    EmptyState("No districts yet", message: "The offline map bundle is still loading.", symbol: "map")
                 }
             }
             .padding()

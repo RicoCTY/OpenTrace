@@ -24,8 +24,7 @@ public struct AccountScreen: View {
                             .foregroundStyle(Theme.brandText)
                     }
                     Spacer()
-                    Circle().fill(Theme.brandSubtle).frame(width: Theme.avatar, height: Theme.avatar)
-                        .overlay(Image(systemName: "person.fill").font(.title))
+                    XAvatar(size: Theme.avatar)
                         .accessibilityLabel("Avatar")
                 }
                 TileGrid(tiles: [("Progress", "map"), ("AI plans", "sparkles"), ("Privacy", "lock"), ("Inbox", "envelope")], onSelect: onOpen)
@@ -54,7 +53,7 @@ public struct InboxScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             LargeTitleHeader("Inbox")
             ChipBar(items: ["All", "Invites", "Routes", "Updates"], selection: $filter)
-            if visible.isEmpty { EmptyState("You're caught up", message: "Invites and route activity land here.") }
+            if visible.isEmpty { EmptyState("You're caught up", message: "Invites and route activity land here.", symbol: "tray") }
             ForEach(visible) { item in
                 HStack {
                     VStack(alignment: .leading) {

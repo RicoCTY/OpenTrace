@@ -232,8 +232,6 @@ struct ProfileScreen: View {
     private var avatar: some View {
         let mark = XAvatar(
             size: 86,
-            initial: tintHex.isEmpty ? nil : shownName,
-            tint: Color(hexString: tintHex),
             photo: isSelf ? localPhoto : nil,
             photoURL: isSelf ? (localPhoto == nil ? ownPhotoURL : nil) : person?.photoURL
         )
@@ -272,8 +270,8 @@ struct ProfileScreen: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 32)
-                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(height: 36)
+                .background(Theme.fill, in: Capsule())
         }
         .buttonStyle(XPress())
     }
@@ -291,10 +289,10 @@ struct ProfileScreen: View {
         } label: {
             Text(followsThem ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(followsThem ? Theme.textPrimary : Theme.onInk)
+                .foregroundStyle(followsThem ? Theme.textPrimary : Theme.onBrand)
                 .frame(maxWidth: .infinity)
-                .frame(height: 32)
-                .background(followsThem ? Theme.fill : Theme.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(height: 36)
+                .background(followsThem ? Theme.fill : Theme.brand, in: Capsule())
         }
         .buttonStyle(XPress())
     }
@@ -464,33 +462,19 @@ struct ProfileScreen: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: tab == 0 || !isSelf ? "square.and.arrow.up" : "point.topleft.down.to.point.bottomright.curvepath")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(Theme.textSecondary)
-                .accessibilityHidden(true)
-            Text(tab == 0 || !isSelf
+        EmptyState(
+            tab == 0 || !isSelf
                 ? (chinese ? zh("尚未分享路線") : "No shared routes")
-                : (chinese ? zh("尚未有路線") : "No routes yet"))
-                .font(.title3.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.center)
-            Text(!isSelf
+                : (chinese ? zh("尚未有路線") : "No routes yet"),
+            message: !isSelf
                 ? (chinese ? zh("這個人尚未分享路線。") : "This person hasn't shared a route yet.")
                 : (tab == 0
                     ? (chinese ? zh("上傳到社群的路線會顯示在這裡。") : "Routes you upload to the community show up here.")
-                    : (chinese ? zh("你規劃的路線會留在這裡。") : "Routes you plan stay here.")))
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-            if isSelf, tab == 1 {
-                InkButton(chinese ? zh("規劃路線") : "Plan a route", size: .compact, fullWidth: false, action: onPlan)
-                    .padding(.top, 8)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 40)
-        .padding(.vertical, 48)
+                    : (chinese ? zh("你規劃的路線會留在這裡。") : "Routes you plan stay here.")),
+            symbol: tab == 0 || !isSelf ? "square.and.arrow.up" : "point.topleft.down.to.point.bottomright.curvepath",
+            actionTitle: isSelf && tab == 1 ? (chinese ? zh("規劃路線") : "Plan a route") : nil,
+            action: isSelf && tab == 1 ? onPlan : nil
+        )
     }
 
     private func refreshCounts() async {
@@ -659,17 +643,12 @@ private struct FollowListSheet: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if shown.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "person.2")
-                        .font(.system(size: 32, weight: .light))
-                        .foregroundStyle(Theme.textSecondary)
-                        .accessibilityHidden(true)
-                    Text(tab == 0
+                EmptyState(
+                    tab == 0
                         ? (chinese ? zh("尚未有追蹤者") : "No followers yet")
-                        : (chinese ? zh("尚未追蹤任何人") : "Not following anyone yet"))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                }
+                        : (chinese ? zh("尚未追蹤任何人") : "Not following anyone yet"),
+                    symbol: "person.2"
+                )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -698,12 +677,7 @@ private struct FollowListSheet: View {
                 onOpenAuthor(person.id)
             } label: {
                 HStack(spacing: 12) {
-                    XAvatar(
-                        size: 44,
-                        initial: (person.avatarTint ?? "").isEmpty ? nil : name,
-                        tint: person.tint,
-                        photoURL: person.photoURL
-                    )
+                    XAvatar(size: 44, photoURL: person.photoURL)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name)
                             .font(.subheadline.weight(.semibold))
@@ -726,10 +700,10 @@ private struct FollowListSheet: View {
                 } label: {
                     Text(follows ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(follows ? Theme.textPrimary : Theme.onInk)
+                        .foregroundStyle(follows ? Theme.textPrimary : Theme.onBrand)
                         .padding(.horizontal, 14)
-                        .frame(height: 30)
-                        .background(follows ? Theme.fill : Theme.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(height: 32)
+                        .background(follows ? Theme.fill : Theme.brand, in: Capsule())
                 }
                 .buttonStyle(XPress())
             }

@@ -56,19 +56,13 @@ public struct XAvatar: View {
 
     private var placeholder: some View {
         ZStack {
-            Circle().fill(tint ?? Self.fill)
-            if let initial, !initial.isEmpty {
-                Text(initial.prefix(1).uppercased())
-                    .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-            } else {
-                Image(systemName: "person.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: size * 0.62)
-                    .foregroundStyle(Self.glyph)
-                    .offset(y: size * 0.14)
-            }
+            Circle().fill(Self.fill)
+            Image(systemName: "person.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.62)
+                .foregroundStyle(Self.glyph)
+                .offset(y: size * 0.14)
         }
     }
 }
@@ -197,7 +191,7 @@ public struct XIconButton: View {
     }
 }
 
-/// X's solid primary button: black on Day, white on Night.
+/// Primary solid action button in the app's brand blue.
 public struct InkButton: View {
     public enum Size { case large, compact }
     let title: String
@@ -224,15 +218,15 @@ public struct InkButton: View {
                     Text(title).lineLimit(1)
                 }
                 .opacity(isLoading ? 0 : 1)
-                if isLoading { ProgressView().tint(Theme.onInk) }
+                if isLoading { ProgressView().tint(Theme.onBrand) }
             }
-            .font(size == .large ? .body.weight(.bold) : .subheadline.weight(.bold))
-            .foregroundStyle(Theme.onInk)
-            .padding(.horizontal, size == .large ? 24 : 16)
+            .font(size == .large ? .body.weight(.semibold) : .subheadline.weight(.semibold))
+            .foregroundStyle(Theme.onBrand)
+            .padding(.horizontal, size == .large ? 24 : 20)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(height: size == .large ? Theme.buttonHeight : 40)
-            .background(Theme.ink, in: RoundedRectangle(cornerRadius: size == .large ? Theme.cornerButton : 10, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.cornerButton, style: .continuous))
+            .background(Theme.brand, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(XPress())
         .disabled(isLoading)
@@ -257,14 +251,14 @@ public struct OutlineButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).font(.subheadline.weight(.semibold)) }
-                Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
             }
             .foregroundStyle(Theme.textPrimary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(height: 40)
-            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Theme.fill, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(XPress())
         .accessibilityLabel(title)

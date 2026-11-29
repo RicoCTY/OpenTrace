@@ -467,17 +467,17 @@ struct RouteMapScreen: View {
             Button(action: primaryAction) {
                 HStack(spacing: 8) {
                     if uploading {
-                        ProgressView().tint(pending ? Theme.onInk : Theme.textPrimary)
+                        ProgressView().tint(pending ? Theme.onBrand : Theme.textPrimary)
                     } else {
                         Image(systemName: primarySymbol)
                     }
                     Text(primaryTitle).lineLimit(1)
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(pending ? Theme.onInk : Theme.textPrimary)
+                .foregroundStyle(pending ? Theme.onBrand : Theme.textPrimary)
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.barHeight)
-                .modifier(GlassCapsule(tint: pending ? Theme.ink : nil))
+                .modifier(GlassCapsule(tint: pending ? Theme.brand : nil))
             }
             .buttonStyle(.plain)
             .disabled(uploading || (!isMine && isSaved))

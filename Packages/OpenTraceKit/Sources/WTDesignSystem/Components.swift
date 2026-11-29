@@ -291,15 +291,15 @@ public struct PrimaryButton: View {
     public var body: some View {
         Button(action: action) {
             Group {
-                if isLoading { ProgressView().tint(Theme.onInk) }
-                else { Text(title).font(.headline) }
+                if isLoading { ProgressView().tint(Theme.onBrand) }
+                else { Text(title).font(.body.weight(.semibold)) }
             }
             .frame(maxWidth: .infinity)
             .frame(height: Theme.buttonHeight)
-            .foregroundStyle(Theme.onInk)
-            .background(Theme.ink, in: Capsule())
+            .foregroundStyle(Theme.onBrand)
+            .background(Theme.brand, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(XPress())
         .disabled(isLoading)
         .accessibilityLabel(title)
     }
@@ -459,17 +459,47 @@ public struct UnreadDot: View {
 public struct EmptyState: View {
     let title: String
     var message: String
-    public init(_ title: String, message: String) {
+    var symbol: String?
+    var actionTitle: String?
+    var action: (() -> Void)?
+    public init(_ title: String, message: String = "", symbol: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.title = title
         self.message = message
+        self.symbol = symbol
+        self.actionTitle = actionTitle
+        self.action = action
     }
     public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
-            Text(message).font(.subheadline).foregroundStyle(Theme.textSecondary)
+        VStack(spacing: 12) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 26, weight: .regular))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 68, height: 68)
+                    .background(Theme.fill, in: Circle())
+                    .padding(.bottom, 4)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Theme.textPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if !message.isEmpty {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let actionTitle, let action {
+                InkButton(actionTitle, size: .compact, fullWidth: false, action: action)
+                    .padding(.top, 8)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 24)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 36)
+        .padding(.vertical, 48)
     }
 }
 

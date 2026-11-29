@@ -220,14 +220,14 @@ struct AccountInfoScreen: View {
     }
 
     private var avatarPicker: some View {
-        VStack(spacing: 8) {
+        let localPhoto = picked ?? LocalAvatar.image()
+        let remoteURL = localPhoto == nil ? content.profile?.photoURL : nil
+        return VStack(spacing: 8) {
             PhotosPicker(selection: $photoItem, matching: .images) {
                 XAvatar(
                     size: 96,
-                    initial: tint.isEmpty ? nil : name,
-                    tint: Color(hexString: tint),
-                    photo: picked ?? LocalAvatar.image(),
-                    photoURL: picked == nil && LocalAvatar.image() == nil ? content.profile?.photoURL : nil
+                    photo: localPhoto,
+                    photoURL: remoteURL
                 )
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "camera.circle.fill")

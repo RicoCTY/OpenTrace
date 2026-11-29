@@ -12,7 +12,7 @@ public struct RoutesScreen: View {
                 LargeTitleHeader("Routes")
                 ChipBar(items: ["Discover", "Following", "Saved"], selection: $tab)
                 if routes.isEmpty {
-                    EmptyState("No routes yet", message: "Publish a walk and it will show up here.")
+                    EmptyState("No routes yet", message: "Publish a walk and it will show up here.", symbol: "point.topleft.down.to.point.bottomright.curvepath")
                 } else {
                     ForEach(routes) { route in RouteCard(route) }
                 }

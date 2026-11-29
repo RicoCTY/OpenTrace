@@ -230,9 +230,9 @@ struct PostComposer: View {
                                 Text("#\(tag)")
                                 Image(systemName: "xmark").font(.caption2.weight(.bold))
                             }
-                            .font(.footnote.weight(.semibold))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Theme.textPrimary)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 14)
                             .frame(height: 32)
                             .background(Theme.fill, in: Capsule())
                         }

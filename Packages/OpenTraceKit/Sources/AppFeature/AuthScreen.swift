@@ -161,22 +161,11 @@ struct AuthScreen: View {
     }
 
     private var continueButton: some View {
-        Button {
+        InkButton(chinese ? zh("用電郵繼續") : "Continue with email", symbol: "envelope") {
             withAnimation(.smooth(duration: 0.28)) {
                 showsEmail = true
             }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "envelope")
-                Text(chinese ? zh("用電郵繼續") : "Continue with email")
-            }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .background(Color(hex: 0x0F1419), in: Capsule())
         }
-        .buttonStyle(.plain)
     }
 
     private var sheet: some View {

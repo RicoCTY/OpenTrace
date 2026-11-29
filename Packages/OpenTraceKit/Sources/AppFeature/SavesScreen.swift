@@ -138,10 +138,11 @@ struct SavesScreen: View {
                     )
                 }
                 if shown.isEmpty && pending.isEmpty {
-                    Text(chinese ? zh("此分類尚未有收藏。") : "Nothing saved in this filter yet.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(20)
+                    EmptyState(
+                        chinese ? zh("此分類尚未有收藏") : "Nothing saved here yet",
+                        message: chinese ? zh("試試切換其他分類或加入新連結。") : "Try another tag or add a new link.",
+                        symbol: "bookmark"
+                    )
                 }
             }
             .padding(.bottom, 24)
@@ -177,9 +178,9 @@ struct SavesScreen: View {
                 Button(action: submit) {
                     Image(systemName: "arrow.up")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Theme.onInk)
+                        .foregroundStyle(Theme.onBrand)
                         .frame(width: 30, height: 30)
-                        .background(Theme.ink, in: Circle())
+                        .background(Theme.brand, in: Circle())
                 }
                 .buttonStyle(XPress())
                 .accessibilityLabel(chinese ? zh("儲存") : "Save")

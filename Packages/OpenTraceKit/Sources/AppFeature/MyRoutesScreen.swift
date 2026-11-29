@@ -143,7 +143,7 @@ struct MyRoutesScreen: View {
                     selectKind(nil)
                 }
                 ForEach(PlaceKind.allCases, id: \.self) { kind in
-                    XChip(kind.title(chinese: chinese), symbol: kind.symbol, selected: selectedKind == kind) {
+                    XChip(kind.title(chinese: chinese), selected: selectedKind == kind) {
                         selectKind(selectedKind == kind ? nil : kind)
                     }
                 }

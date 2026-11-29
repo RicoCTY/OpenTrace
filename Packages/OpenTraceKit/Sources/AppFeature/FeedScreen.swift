@@ -445,10 +445,10 @@ struct FeedScreen: View {
                 Spacer()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        filterTab(chinese ? zh("全部") : "All", selected: nearbyFilter == nil) { selectFilter(nil) }
+                    HStack(spacing: 8) {
+                        XChip(chinese ? zh("全部") : "All", selected: nearbyFilter == nil) { selectFilter(nil) }
                         ForEach(nearbyCategories, id: \.self) { category in
-                            filterTab(CatalogCategory.title(category, chinese: chinese), selected: nearbyFilter == category) {
+                            XChip(CatalogCategory.title(category, chinese: chinese), selected: nearbyFilter == category) {
                                 selectFilter(category)
                             }
                         }
@@ -480,23 +480,6 @@ struct FeedScreen: View {
         .padding(.trailing, 4)
         .padding(.top, 6)
         .padding(.bottom, 6)
-    }
-
-    /// Plain text tabs; the selected one sits in a light blue capsule.
-    private func filterTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(selected ? Theme.brandText : Theme.textPrimary)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(height: 38)
-                .background(selected ? Theme.brandSubtle : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(XPress())
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func selectFilter(_ value: String?) {

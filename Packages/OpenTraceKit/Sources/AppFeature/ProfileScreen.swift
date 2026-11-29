@@ -17,8 +17,9 @@ struct ProfileScreen: View {
     var onOpenAuthor: (UUID) -> Void = { _ in }
     var onEdit: () -> Void = {}
     var onPlan: () -> Void = {}
-    /// Set on the profile tab. The gear stays on the profile until it is tapped.
+    /// Set on the profile tab. Settings sits on the top left; saved posts sits on the top right.
     var onSettings: (() -> Void)? = nil
+    var onSavedPosts: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
     @Environment(ContentStore.self) private var content
@@ -41,7 +42,7 @@ struct ProfileScreen: View {
     @State private var barChrome = HomeChrome()
 
     private let titleBarHeight: CGFloat = 52
-    private var showsTitleBar: Bool { onSettings != nil }
+    private var showsTitleBar: Bool { onSettings != nil || onSavedPosts != nil }
 
     private var chinese: Bool { locale.prefersChinese }
     private var isSelf: Bool { personID == nil }
@@ -160,13 +161,13 @@ struct ProfileScreen: View {
             .presentationCornerRadius(32)
             .presentationBackground(Theme.surface)
         }
-        .navigationTitle(onSettings == nil ? navName : "")
+        .navigationTitle(showsTitleBar ? "" : navName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbarBackground(Theme.surface, for: .navigationBar)
     }
 
-    /// Username centred, settings on the right, as on Instagram's own profile.
+    /// Settings on the left, username centred, saved posts on the right.
     private var titleBar: some View {
         ZStack {
             Text(navName)
@@ -177,8 +178,6 @@ struct ProfileScreen: View {
                 .padding(.horizontal, 64)
                 .accessibilityAddTraits(.isHeader)
             HStack {
-                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
-                Spacer(minLength: 0)
                 if let onSettings {
                     GlassCircleButton(
                         symbol: "gearshape",
@@ -187,6 +186,20 @@ struct ProfileScreen: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         onSettings()
                     }
+                } else {
+                    Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+                }
+                Spacer(minLength: 0)
+                if let onSavedPosts {
+                    GlassCircleButton(
+                        symbol: "bookmark",
+                        label: chinese ? zh("已收藏貼文") : "Saved posts"
+                    ) {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        onSavedPosts()
+                    }
+                } else {
+                    Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
                 }
             }
         }
@@ -719,5 +732,73 @@ private struct FollowListSheet: View {
         followers = await loadedFollowers
         following = await loadedFollowing
         loading = false
+    }
+}
+
+/// Posts by other users that the signed-in person bookmarked.
+struct SavedPostsScreen: View {
+    var onOpenNote: (UUID) -> Void
+    var onOpenAuthor: (UUID) -> Void
+
+    @Environment(\.locale) private var locale
+    @Environment(ContentStore.self) private var content
+
+    private var chinese: Bool { locale.prefersChinese }
+    private var posts: [RemoteRoute] { content.savedPosts }
+
+    var body: some View {
+        ScrollView {
+            if posts.isEmpty {
+                EmptyState(
+                    chinese ? zh("尚未收藏貼文") : "No saved posts yet",
+                    message: chinese ? zh("收藏其他人的路線貼文後，會顯示在這裡。") : "Bookmark other people's posts and they'll show up here.",
+                    symbol: "bookmark"
+                )
+            } else {
+                let left = posts.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+                let right = posts.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
+                HStack(alignment: .top, spacing: 8) {
+                    LazyVStack(spacing: 14) {
+                        ForEach(left) { route in
+                            tile(route)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    LazyVStack(spacing: 14) {
+                        ForEach(right) { route in
+                            tile(route)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .refreshable { await content.refreshMyRoutes() }
+        .task { if posts.isEmpty { await content.refreshMyRoutes() } }
+        .shrinksTabBar()
+        .navigationTitle(chinese ? zh("已收藏貼文") : "Saved posts")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarRole(.editor)
+        .toolbarBackground(Theme.surface, for: .navigationBar)
+        .background(Theme.surface.ignoresSafeArea())
+    }
+
+    private func tile(_ route: RemoteRoute) -> some View {
+        NoteTile(
+            route: route,
+            chinese: chinese,
+            onOpen: {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenNote(route.id)
+            },
+            onOpenAuthor: { onOpenAuthor(route.author.id) },
+            onLike: { Task { await content.toggleLike(route.id) } }
+        )
     }
 }

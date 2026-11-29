@@ -373,11 +373,14 @@ struct NotePostScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ContentStore.self) private var content
     @Environment(SessionStore.self) private var session
+    @State private var savingRoute = false
 
     private var chinese: Bool { locale.prefersChinese }
     private var live: RemoteRoute { content.route(id: route.id) ?? route }
     private var plan: Itinerary { live.plan(chinese: chinese) }
-    private var showsFollow: Bool { live.author.id != session.userID && live.ownerID != session.userID }
+    private var isOwnPost: Bool { live.author.id == session.userID || live.ownerID == session.userID }
+    private var showsFollow: Bool { !isOwnPost }
+    private var hasSavedRoute: Bool { content.hasRouteCopy(of: live, chinese: chinese) }
     private var following: Bool { content.isFollowing(live.author.id) }
     private var totalMeters: Int { plan.legs.reduce(0) { $0 + $1.distanceMeters } }
     private var catalog: [CatalogPlace] { PlaceCatalog.shared }
@@ -781,7 +784,7 @@ struct NotePostScreen: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 20) {
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 Task { await content.toggleLike(live.id) }
@@ -794,7 +797,7 @@ struct NotePostScreen: View {
                         .symbolEffect(.bounce, value: live.liked)
                         .scaleEffect(live.liked ? 1.12 : 1)
                         .animation(.spring(duration: 0.28, bounce: 0.45), value: live.liked)
-                    Text(CommunityContent.compact(live.likeCount + (live.liked ? 1 : 0)))
+                    Text(CommunityContent.compact(live.likeCount))
                         .font(.subheadline.weight(.medium))
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -804,32 +807,81 @@ struct NotePostScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(chinese ? zh("讚好") : "Like")
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                Task { await content.toggleSave(live.id) }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: live.saved ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 18, weight: .regular))
-                        .foregroundStyle(Theme.textPrimary)
-                        .scaleEffect(live.saved ? 1.06 : 1)
-                        .animation(.spring(duration: 0.32, bounce: 0.18), value: live.saved)
-                    Text(CommunityContent.compact(live.saveCount + (live.saved ? 1 : 0)))
-                        .font(.subheadline.weight(.medium))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
+            if !isOwnPost {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    Task { await content.toggleSave(live.id) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: live.saved ? "bookmark.fill" : "bookmark")
+                            .font(.system(size: 18, weight: .regular))
+                            .foregroundStyle(live.saved ? Theme.brand : Theme.textPrimary)
+                            .contentTransition(.symbolEffect(.replace))
+                            .scaleEffect(live.saved ? 1.06 : 1)
+                            .animation(.spring(duration: 0.32, bounce: 0.18), value: live.saved)
+                        Text(CommunityContent.compact(live.saveCount))
+                            .font(.subheadline.weight(.medium))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel(live.saved ? (chinese ? zh("取消收藏貼文") : "Unsave post") : (chinese ? zh("收藏貼文") : "Save post"))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(chinese ? zh("收藏") : "Save")
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            if !isOwnPost, !plan.stops.isEmpty {
+                saveRouteButton
+            }
         }
         .foregroundStyle(Theme.textPrimary)
         .padding(.horizontal, 16)
+        .padding(.vertical, 6)
         .background(Theme.surface)
         .overlay(alignment: .top) { Hairline() }
+    }
+
+    /// Saves a private copy of this post's route into the user's own "My routes" tab (separate from bookmarking the post).
+    private var saveRouteButton: some View {
+        let saved = hasSavedRoute
+        return Button {
+            guard !saved, !savingRoute else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            savingRoute = true
+            Task {
+                defer { savingRoute = false }
+                if await content.saveRouteCopy(from: live, chinese: chinese) != nil {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if savingRoute {
+                    ProgressView()
+                        .tint(Theme.onBrand)
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: saved ? "checkmark" : "plus")
+                        .font(.caption.weight(.bold))
+                    Text(saved
+                        ? (chinese ? zh("已存到我的路線") : "Saved to routes")
+                        : (chinese ? zh("存到我的路線") : "Save route"))
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(saved ? Theme.textPrimary : Theme.onBrand)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(saved ? Theme.fill : Theme.brand, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(XPress())
+        .disabled(saved || savingRoute)
+        .accessibilityLabel(saved
+            ? (chinese ? zh("已存到我的路線") : "Saved to My routes")
+            : (chinese ? zh("將這條路線存到我的路線") : "Save this route to My routes"))
     }
 }
 

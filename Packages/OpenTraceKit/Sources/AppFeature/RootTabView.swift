@@ -312,7 +312,8 @@ public struct RootTabView: View {
                     onOpenAuthor: openAuthor,
                     onEdit: { push(.account) },
                     onPlan: newPlan,
-                    onSettings: { push(.settings) }
+                    onSettings: { push(.settings) },
+                    onSavedPosts: { push(.savedPosts) }
                 )
             }
         }
@@ -358,6 +359,11 @@ public struct RootTabView: View {
                 onDelete: deleteLink
             )
             .toolbar(.hidden, for: .navigationBar)
+        case .savedPosts:
+            SavedPostsScreen(
+                onOpenNote: { push(.note($0)) },
+                onOpenAuthor: openAuthor
+            )
         case .settings:
             AppSettingsScreen(onOpen: push)
         case .appearance:

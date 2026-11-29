@@ -23,6 +23,10 @@ final class ContentStore {
     private var pending: [UUID: Itinerary] = [:]
     /// AI plans the user removed, so chats don't add them back.
     private var dismissed: Set<UUID> = []
+    /// Maps another user's post id to the private copy saved into My routes.
+    private var copiedSources: [UUID: UUID] = [:]
+    /// Keeps the latest like/save state of a post even after it is unsaved from Saved posts.
+    private var detachedRoutes: [UUID: RemoteRoute] = [:]
     var errorMessage: String?
 
     private let client: SupabaseClient?
@@ -54,6 +58,7 @@ final class ContentStore {
             myRoutes = cache.read([RemoteRoute].self, key: "myRoutes.\(userID)")?.value ?? []
             profile = cache.read(UserProfile.self, key: "profile.\(userID)")?.value
             dismissed = Set(cache.read([UUID].self, key: "dismissed.\(userID)")?.value ?? [])
+            copiedSources = cache.read([UUID: UUID].self, key: "copiedSources.\(userID)")?.value ?? [:]
             applyProfileToDevice()
         }
         await refreshAll()
@@ -61,7 +66,7 @@ final class ContentStore {
 
     func deactivate() {
         if let userID {
-            for key in ["myRoutes.\(userID)", "profile.\(userID)", "dismissed.\(userID)", "feed.\(userID)", "guides.\(userID)"] {
+            for key in ["myRoutes.\(userID)", "profile.\(userID)", "dismissed.\(userID)", "copiedSources.\(userID)", "feed.\(userID)", "guides.\(userID)"] {
                 cache.remove(key)
             }
         }
@@ -72,6 +77,8 @@ final class ContentStore {
         profile = nil
         pending = [:]
         dismissed = []
+        copiedSources = [:]
+        detachedRoutes = [:]
         extraFollows = []
         likeGeneration = [:]
         profileRoutes = [:]
@@ -152,7 +159,7 @@ final class ContentStore {
         for routes in profileRoutes.values {
             if let route = routes.first(where: { $0.id == id }) { return route }
         }
-        return nil
+        return detachedRoutes[id]
     }
 
     func routes(byGuide id: UUID) -> [RemoteRoute] {
@@ -308,6 +315,11 @@ final class ContentStore {
 
     // MARK: My routes
 
+    /// Posts by other people that the signed-in user bookmarked.
+    var savedPosts: [RemoteRoute] {
+        myRoutes.filter { $0.mine == false }
+    }
+
     /// Saved and own routes for My Routes, newest first, including plans still uploading.
     func savedRoutes(chinese: Bool) -> [SavedRoute] {
         let remote = myRoutes.map { $0.saved(chinese: chinese) }
@@ -319,6 +331,44 @@ final class ContentStore {
 
     func isInMyRoutes(_ id: UUID) -> Bool {
         pending[id] != nil || myRoutes.contains { $0.id == id }
+    }
+
+    /// True when the user already saved a copy of this post's route into My routes.
+    func hasRouteCopy(of route: RemoteRoute, chinese: Bool) -> Bool {
+        if let copyID = copiedSources[route.id],
+           pending[copyID] != nil || myRoutes.contains(where: { $0.id == copyID && $0.mine == true }) {
+            return true
+        }
+        let stopIDs = route.stops.map(\.id)
+        guard !stopIDs.isEmpty else { return false }
+        let titles = Set([route.title, route.titleZh, route.title(chinese: chinese)].filter { !$0.isEmpty })
+        if pending.values.contains(where: { $0.stops.map(\.id) == stopIDs && titles.contains($0.title) }) {
+            return true
+        }
+        return myRoutes.contains { item in
+            item.mine == true
+                && item.stops.map(\.id) == stopIDs
+                && (titles.contains(item.title) || titles.contains(item.title(chinese: chinese)))
+        }
+    }
+
+    /// Saves a private copy of another person's route into My routes (separate from bookmarking the post).
+    @discardableResult
+    func saveRouteCopy(from route: RemoteRoute, chinese: Bool) async -> Itinerary? {
+        guard userID != nil else {
+            errorMessage = AppDataError.signedOut.localizedDescription
+            return nil
+        }
+        guard !route.stops.isEmpty else { return nil }
+        var copy = route.plan(chinese: chinese)
+        copy.id = UUID()
+        copy.createdAt = Date()
+        if let userID {
+            copiedSources[route.id] = copy.id
+            cache.write(copiedSources, key: "copiedSources.\(userID)")
+        }
+        await saveOwn(copy)
+        return copy
     }
 
     /// Plans that appear in a chat are kept in My Routes, unless the user removed them.
@@ -393,6 +443,11 @@ final class ContentStore {
         let before = myRoutes
         myRoutes.removeAll { $0.id == id }
         pending[id] = nil
+        let staleCopies = copiedSources.filter { $0.value == id }.map(\.key)
+        if !staleCopies.isEmpty {
+            for key in staleCopies { copiedSources.removeValue(forKey: key) }
+            cache.write(copiedSources, key: "copiedSources.\(userID)")
+        }
         dismissed.insert(id)
         cache.write(Array(dismissed), key: "dismissed.\(userID)")
         if let index = feed.firstIndex(where: { $0.id == id }), feed[index].saved {
@@ -544,28 +599,53 @@ final class ContentStore {
             errorMessage = AppDataError.signedOut.localizedDescription
             return
         }
+        let snapshot = route(id: id)
+        let wasSaved = snapshot?.saved ?? false
+        let willSave = !wasSaved
         updateRoute(id) { route in
-            route.saved.toggle()
-            route.saveCount = max(0, route.saveCount + (route.saved ? 1 : -1))
+            route.saved = willSave
+            route.saveCount = max(0, route.saveCount + (willSave ? 1 : -1))
         }
+        applySavedPost(id: id, saved: willSave, source: snapshot, userID: userID)
         do {
             struct Params: Encodable { let p_route_id: UUID }
             let saved: Bool = try await client.call("toggle_save", Params(p_route_id: id))
-            if saved, let route = feedRoute(id) {
-                var entry = route
-                entry.mine = false
-                entry.savedAt = Date()
-                myRoutes.removeAll { $0.id == id }
-                myRoutes.insert(entry, at: 0)
-            } else {
-                myRoutes.removeAll { $0.id == id }
+            if saved != willSave {
+                updateRoute(id) { route in
+                    route.saved = saved
+                    route.saveCount = max(0, route.saveCount + (saved ? 1 : -1))
+                }
+                applySavedPost(id: id, saved: saved, source: snapshot, userID: userID)
             }
             cache.write(myRoutes, key: "myRoutes.\(userID)")
         } catch {
             updateRoute(id) { route in
-                route.saved.toggle()
-                route.saveCount = max(0, route.saveCount + (route.saved ? 1 : -1))
+                route.saved = wasSaved
+                route.saveCount = max(0, route.saveCount + (wasSaved ? 1 : -1))
             }
+            applySavedPost(id: id, saved: wasSaved, source: snapshot, userID: userID)
+        }
+    }
+
+    private func applySavedPost(id: UUID, saved: Bool, source: RemoteRoute?, userID: UUID) {
+        if saved {
+            guard let source, source.ownerID != userID else { return }
+            var entry = source
+            entry.saved = true
+            entry.saveCount = max(1, source.saved ? source.saveCount : source.saveCount + 1)
+            entry.mine = false
+            entry.savedAt = Date()
+            detachedRoutes[id] = entry
+            myRoutes.removeAll { $0.id == id && $0.mine != true }
+            myRoutes.insert(entry, at: 0)
+        } else {
+            if var entry = source {
+                let wasSaved = entry.saved
+                entry.saved = false
+                entry.saveCount = max(0, wasSaved ? entry.saveCount - 1 : entry.saveCount)
+                detachedRoutes[id] = entry
+            }
+            myRoutes.removeAll { $0.id == id && $0.mine != true }
         }
     }
 
@@ -624,6 +704,10 @@ final class ContentStore {
             route.mine = myRoutes[index].mine
             route.savedAt = myRoutes[index].savedAt
             myRoutes[index] = route
+        }
+        if var detached = detachedRoutes[id] {
+            change(&detached)
+            detachedRoutes[id] = detached
         }
         cache.write(feed, key: "feed.\(scope)")
     }

@@ -1379,8 +1379,8 @@ private struct EdgeBar<Bar: View>: ViewModifier {
     }
 }
 
-/// History and new-chat controls. Liquid glass discs, with no extra stroke.
-private struct GlassCircleButton: View {
+/// A round control in iOS liquid glass, with no extra stroke.
+struct GlassCircleButton: View {
     var symbol: String
     var label: String
     var action: () -> Void

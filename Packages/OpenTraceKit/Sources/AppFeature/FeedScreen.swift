@@ -9,9 +9,8 @@ import WTMap
 struct FeedScreen: View {
     var weatherText: String
     var warning: WeatherWarning?
-    /// Shown while a pasted link is being turned into a map pin.
-    var linkStatus: String
-    var onSaveLink: (String) -> Void
+    /// Home's plus button opens the AI tab.
+    var onOpenAI: () -> Void
     var onOpenPlan: (Itinerary) -> Void
     var onOpenNote: (UUID) -> Void
     var onShowPlace: (CatalogPlace, [ExplorePlace.Detail]) -> Void
@@ -56,7 +55,6 @@ struct FeedScreen: View {
     @State private var tabRowHeight: CGFloat = 46
     @State private var filterRowHeight: CGFloat = 56
     @State private var bottomInset: CGFloat = 0
-    @State private var addSheet = false
 
     private var chinese: Bool { locale.prefersChinese }
 
@@ -103,15 +101,6 @@ struct FeedScreen: View {
                 .allowsHitTesting(false)
         }
         .background(Theme.surface)
-        .sheet(isPresented: $addSheet) {
-            AddLinkSheet(chinese: chinese) { text in
-                addSheet = false
-                onSaveLink(text)
-            }
-            .presentationDetents([.height(360)])
-            .presentationCornerRadius(32)
-            .presentationBackground(Theme.surfaceElevated)
-        }
         .onChange(of: page) { _, new in
             guard let new, new != tab else { return }
             if pagingEnabled { tab = new } else { page = tab }
@@ -157,15 +146,7 @@ struct FeedScreen: View {
                     .accessibilityLabel("OpenTrace")
                     .accessibilityAddTraits(.isHeader)
             } trailing: {
-                XIconButton("plus", label: chinese ? zh("加入連結") : "Add a link") { addSheet = true }
-            }
-            if !linkStatus.isEmpty {
-                Text(linkStatus)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                GlassCircleButton(symbol: "plus", label: chinese ? zh("開啟 AI") : "Open AI", action: onOpenAI)
             }
         }
     }

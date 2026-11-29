@@ -23,8 +23,8 @@ public struct RootTabView: View {
     @State private var savedLinks: [SavedLink] = SavedLinkLibrary.load()
     @State private var pendingLinks: [PendingLink] = []
     @State private var linkNotice = ""
-    @State private var linkStatus = ""
-    @State private var linkAlert = ""
+    /// The Routes paste sheet. Home's plus button opens Routes and this sheet together.
+    @State private var pasteSheet = false
     @State private var prompt: PromptSeed?
     @State private var exploreQuery = ""
     @State private var mapPins: [WTMap.MapPin] = []
@@ -191,14 +191,6 @@ public struct RootTabView: View {
         } message: {
             Text(content.errorMessage ?? "")
         }
-        .alert(
-            chinese ? zh("未能標示在地圖上") : "Couldn't pin that on the map",
-            isPresented: Binding(get: { !linkAlert.isEmpty }, set: { if !$0 { linkAlert = "" } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(linkAlert)
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             let up = frame.minY < UIScreen.main.bounds.height - 1
@@ -218,8 +210,7 @@ public struct RootTabView: View {
                 FeedScreen(
                     weatherText: weatherText,
                     warning: weatherWarning,
-                    linkStatus: linkStatus,
-                    onSaveLink: { addLink($0, revealOnMap: true) },
+                    onOpenAI: { switchTo(.ask) },
                     onOpenPlan: openPlan,
                     onOpenNote: { push(.note($0)) },
                     onShowPlace: showPlace,
@@ -303,14 +294,14 @@ public struct RootTabView: View {
         case .routes:
             stack(.routes) {
                 MyRoutesScreen(
-                    routes: savedRoutes,
-                    onOpenMenu: openYou,
-                    onOpen: openPlan,
-                    onUpload: uploadRoute,
-                    onRemoveFromCommunity: { removeFromCommunity($0.plan) },
-                    onDelete: deleteRoute,
-                    onNewRoute: newPlan,
-                    onExplore: { switchTo(.home) }
+                    links: savedLinks,
+                    pendingLinks: pendingLinks,
+                    linkNotice: linkNotice,
+                    onAddLink: { addLink($0) },
+                    onShowLink: showOnMap,
+                    onPlanLink: planLink,
+                    onDeleteLink: deleteLink,
+                    pasteSheet: $pasteSheet
                 )
             }
         case .you:
@@ -628,19 +619,16 @@ public struct RootTabView: View {
 
     // MARK: Saves
 
-    private func addLink(_ text: String, revealOnMap: Bool = false) {
+    private func addLink(_ text: String) {
         guard let (url, _) = LinkAnalyzer.extract(text) else {
-            reportLink(chinese ? zh("找不到連結，請貼上完整的 Instagram 或小紅書網址。") : "That doesn't look like a link. Paste the full Instagram or RedNote address.", alert: revealOnMap)
+            linkNotice = chinese ? zh("找不到連結，請貼上完整的網址。") : "That doesn't look like a link. Paste the full address."
             return
         }
         if savedLinks.contains(where: { $0.url == url.absoluteString }) {
-            reportLink(chinese ? zh("此連結已收藏。") : "You've already saved that link.", alert: revealOnMap)
+            linkNotice = chinese ? zh("此連結已收藏。") : "You've already saved that link."
             return
         }
         linkNotice = ""
-        if revealOnMap {
-            linkStatus = chinese ? zh("正在找出地點…") : "Finding the place…"
-        }
         let pending = PendingLink(text: url.absoluteString)
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             pendingLinks.insert(pending, at: 0)
@@ -654,26 +642,14 @@ public struct RootTabView: View {
                 pendingLinks.removeAll { $0.id == pending.id }
                 if let link { savedLinks.insert(link, at: 0) }
             }
-            if revealOnMap { linkStatus = "" }
             guard let link else {
-                reportLink(asksChinese ? zh("無法讀取此連結，請再試一次。") : "Couldn't read that link. Try again.", alert: revealOnMap)
+                linkNotice = asksChinese ? zh("無法讀取此連結，請再試一次。") : "Couldn't read that link. Try again."
                 return
             }
             SavedLinkLibrary.save(savedLinks)
             UINotificationFeedbackGenerator().notificationOccurred(link.pinned ? .success : .warning)
-            if revealOnMap {
-                if link.pinned {
-                    showOnMap(link)
-                } else {
-                    linkAlert = asksChinese ? zh("已收藏，但未能在地圖上找到這個地點。") : "Saved, but the place couldn't be found on the map."
-                }
-            }
             await sync.push(.savedLinks, link, updatedAt: link.savedAt)
         }
-    }
-
-    private func reportLink(_ message: String, alert: Bool) {
-        if alert { linkAlert = message } else { linkNotice = message }
     }
 
     private func deleteLink(_ link: SavedLink) {

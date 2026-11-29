@@ -1,0 +1,49 @@
+name: Data pipeline
+
+on:
+  schedule:
+    - cron: "0 16 * * 0" # Sundays 16:00 UTC
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data-pipeline
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --extra dev
+
+      - name: Test geohash
+        run: uv run pytest tests/test_geohash.py -v
+
+      - name: Build areas
+        run: uv run python areas/build_areas.py
+
+      - name: Import amenities
+        run: uv run python amenities/import_amenities.py
+
+      - name: Import transit
+        run: uv run python transit/import_transit.py
+
+      - name: Import POIs
+        run: uv run python pois/import_pois.py
+
+      - name: Build offline SQLite
+        run: uv run python bundle/build_offline_db.py
+
+      - name: Upload offline.sqlite
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-sqlite
+          path: Packages/OpenTraceKit/Sources/WTPersistence/Resources/offline.sqlite
+          if-no-files-found: error
+          retention-days: 30

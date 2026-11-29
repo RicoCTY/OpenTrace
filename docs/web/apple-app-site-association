@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "CHLC3HK9S4.io.github.ricocty.opentrace",
+        "paths": [
+          "/invite/*",
+          "/r/*"
+        ]
+      }
+    ]
+  }
+}

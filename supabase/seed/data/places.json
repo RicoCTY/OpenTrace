@@ -1,0 +1,770 @@
+[
+  {
+    "id": "poi-aberdeen-typhoon",
+    "nameEn": "Aberdeen Typhoon Shelter",
+    "nameZh": "香港仔避風塘",
+    "category": "photo_spots",
+    "latitude": 22.2475,
+    "longitude": 114.1555
+  },
+  {
+    "id": "poi-airport-skydeck",
+    "nameEn": "Airport viewing (SkyPier / terminal periphery)",
+    "nameZh": "機場觀景（海天客運碼頭一帶）",
+    "category": "views",
+    "latitude": 22.315,
+    "longitude": 113.9365
+  },
+  {
+    "id": "poi-ap-lei-chau-waterfront",
+    "nameEn": "Ap Lei Chau Waterfront Promenade",
+    "nameZh": "鴨脷洲海濱長廊",
+    "category": "hidden_gems",
+    "latitude": 22.243,
+    "longitude": 114.152
+  },
+  {
+    "id": "poi-apliu-street",
+    "nameEn": "Apliu Street flea market",
+    "nameZh": "鴨寮街",
+    "category": "food_markets",
+    "latitude": 22.329,
+    "longitude": 114.1625
+  },
+  {
+    "id": "poi-art-museum",
+    "nameEn": "Hong Kong Museum of Art",
+    "nameZh": "香港藝術館",
+    "category": "history",
+    "latitude": 22.2938,
+    "longitude": 114.1722
+  },
+  {
+    "id": "poi-avenue-of-stars",
+    "nameEn": "Avenue of Stars",
+    "nameZh": "星光大道",
+    "category": "photo_spots",
+    "latitude": 22.2935,
+    "longitude": 114.1745
+  },
+  {
+    "id": "poi-big-buddha",
+    "nameEn": "Tian Tan Buddha",
+    "nameZh": "天壇大佛",
+    "category": "photo_spots",
+    "latitude": 22.254,
+    "longitude": 113.905
+  },
+  {
+    "id": "poi-bird-garden",
+    "nameEn": "Yuen Po Street Bird Garden",
+    "nameZh": "園圃街雀鳥花園",
+    "category": "hidden_gems",
+    "latitude": 22.326,
+    "longitude": 114.1725
+  },
+  {
+    "id": "poi-bowen-road",
+    "nameEn": "Bowen Road Fitness Trail",
+    "nameZh": "寶雲道健身徑",
+    "category": "nature",
+    "latitude": 22.273,
+    "longitude": 114.17
+  },
+  {
+    "id": "poi-bride-pool",
+    "nameEn": "Bride's Pool",
+    "nameZh": "新娘潭",
+    "category": "nature",
+    "latitude": 22.497,
+    "longitude": 114.235
+  },
+  {
+    "id": "poi-cattle-depot",
+    "nameEn": "Cattle Depot Artist Village",
+    "nameZh": "牛棚藝術村",
+    "category": "hidden_gems",
+    "latitude": 22.3205,
+    "longitude": 114.191
+  },
+  {
+    "id": "poi-central-market",
+    "nameEn": "Central Market",
+    "nameZh": "中環街市",
+    "category": "hidden_gems",
+    "latitude": 22.2838,
+    "longitude": 114.1555
+  },
+  {
+    "id": "poi-cheung-chau",
+    "nameEn": "Cheung Chau Pak Tai Temple area",
+    "nameZh": "長洲北帝廟一帶",
+    "category": "family",
+    "latitude": 22.2085,
+    "longitude": 114.0285
+  },
+  {
+    "id": "poi-chi-lin",
+    "nameEn": "Chi Lin Nunnery",
+    "nameZh": "志蓮淨苑",
+    "category": "history",
+    "latitude": 22.3405,
+    "longitude": 114.204
+  },
+  {
+    "id": "poi-citygate",
+    "nameEn": "Citygate Outlets",
+    "nameZh": "東薈城名店倉",
+    "category": "shopping",
+    "latitude": 22.289,
+    "longitude": 113.941
+  },
+  {
+    "id": "poi-clear-water-bay",
+    "nameEn": "Clear Water Bay Second Beach",
+    "nameZh": "清水灣第二灣泳灘",
+    "category": "family",
+    "latitude": 22.287,
+    "longitude": 114.294
+  },
+  {
+    "id": "poi-clock-tower",
+    "nameEn": "Former Kowloon-Canton Railway Clock Tower",
+    "nameZh": "前九廣鐵路鐘樓",
+    "category": "history",
+    "latitude": 22.294,
+    "longitude": 114.1695
+  },
+  {
+    "id": "poi-devils-peak",
+    "nameEn": "Devil's Peak",
+    "nameZh": "魔鬼山",
+    "category": "views",
+    "latitude": 22.2935,
+    "longitude": 114.2465
+  },
+  {
+    "id": "poi-discovery-bay",
+    "nameEn": "Discovery Bay plaza and beach",
+    "nameZh": "愉景灣廣場與泳灘",
+    "category": "family",
+    "latitude": 22.2965,
+    "longitude": 114.0165
+  },
+  {
+    "id": "poi-disneyland",
+    "nameEn": "Hong Kong Disneyland",
+    "nameZh": "香港迪士尼樂園",
+    "category": "family",
+    "latitude": 22.313,
+    "longitude": 114.0415
+  },
+  {
+    "id": "poi-dragon-back",
+    "nameEn": "Dragon's Back",
+    "nameZh": "龍脊",
+    "category": "nature",
+    "latitude": 22.2435,
+    "longitude": 114.242
+  },
+  {
+    "id": "poi-east-coast-park",
+    "nameEn": "East Coast Park Precinct",
+    "nameZh": "東岸公園主題區",
+    "category": "views",
+    "latitude": 22.2855,
+    "longitude": 114.205
+  },
+  {
+    "id": "poi-fanling-wai",
+    "nameEn": "Fanling Wai",
+    "nameZh": "粉嶺圍",
+    "category": "history",
+    "latitude": 22.4955,
+    "longitude": 114.14
+  },
+  {
+    "id": "poi-festival-walk",
+    "nameEn": "Festival Walk",
+    "nameZh": "又一城",
+    "category": "shopping",
+    "latitude": 22.3372,
+    "longitude": 114.1745
+  },
+  {
+    "id": "poi-flower-market",
+    "nameEn": "Flower Market Road",
+    "nameZh": "花墟道",
+    "category": "food_markets",
+    "latitude": 22.3255,
+    "longitude": 114.172
+  },
+  {
+    "id": "poi-garden-hill",
+    "nameEn": "Garden Hill",
+    "nameZh": "嘉頓山",
+    "category": "views",
+    "latitude": 22.3315,
+    "longitude": 114.166
+  },
+  {
+    "id": "poi-goldfish-market",
+    "nameEn": "Goldfish Market",
+    "nameZh": "金魚街",
+    "category": "hidden_gems",
+    "latitude": 22.324,
+    "longitude": 114.1705
+  },
+  {
+    "id": "poi-graham-street",
+    "nameEn": "Graham Street Market",
+    "nameZh": "嘉咸街市集",
+    "category": "food_markets",
+    "latitude": 22.2828,
+    "longitude": 114.1535
+  },
+  {
+    "id": "poi-happy-valley-racecourse",
+    "nameEn": "Happy Valley Racecourse",
+    "nameZh": "跑馬地馬場",
+    "category": "photo_spots",
+    "latitude": 22.2715,
+    "longitude": 114.1815
+  },
+  {
+    "id": "poi-harbour-city",
+    "nameEn": "Harbour City",
+    "nameZh": "海港城",
+    "category": "shopping",
+    "latitude": 22.2965,
+    "longitude": 114.1685
+  },
+  {
+    "id": "poi-high-island",
+    "nameEn": "High Island Reservoir East Dam",
+    "nameZh": "萬宜水庫東壩",
+    "category": "nature",
+    "latitude": 22.3615,
+    "longitude": 114.372
+  },
+  {
+    "id": "poi-hollywood-clock",
+    "nameEn": "Causeway Bay typhoon shelter walk",
+    "nameZh": "銅鑼灣避風塘散步",
+    "category": "photo_spots",
+    "latitude": 22.2835,
+    "longitude": 114.1855
+  },
+  {
+    "id": "poi-hong-kong-wetland",
+    "nameEn": "Hong Kong Wetland Park",
+    "nameZh": "香港濕地公園",
+    "category": "family",
+    "latitude": 22.4685,
+    "longitude": 114.005
+  },
+  {
+    "id": "poi-hopewell",
+    "nameEn": "Hopewell Centre revolving restaurant view",
+    "nameZh": "合和中心景觀",
+    "category": "views",
+    "latitude": 22.2755,
+    "longitude": 114.1715
+  },
+  {
+    "id": "poi-hsq",
+    "nameEn": "Hong Kong Heritage Museum",
+    "nameZh": "香港文化博物館",
+    "category": "history",
+    "latitude": 22.3765,
+    "longitude": 114.1855
+  },
+  {
+    "id": "poi-ifc-roof",
+    "nameEn": "IFC Mall rooftop terrace area",
+    "nameZh": "國際金融中心商場平台",
+    "category": "shopping",
+    "latitude": 22.2855,
+    "longitude": 114.1585
+  },
+  {
+    "id": "poi-jordan-road-ferry",
+    "nameEn": "West Kowloon Cultural District Art Park",
+    "nameZh": "西九文化區藝術公園",
+    "category": "hidden_gems",
+    "latitude": 22.3015,
+    "longitude": 114.1575
+  },
+  {
+    "id": "poi-jordan-valley-park",
+    "nameEn": "Jordan Valley Park",
+    "nameZh": "佐敦谷公園",
+    "category": "family",
+    "latitude": 22.324,
+    "longitude": 114.2205
+  },
+  {
+    "id": "poi-kai-tak-runway",
+    "nameEn": "Kai Tak Runway Park",
+    "nameZh": "啟德跑道公園",
+    "category": "photo_spots",
+    "latitude": 22.3095,
+    "longitude": 114.2135
+  },
+  {
+    "id": "poi-kowloon-walled-city-park",
+    "nameEn": "Kowloon Walled City Park",
+    "nameZh": "九龍寨城公園",
+    "category": "history",
+    "latitude": 22.332,
+    "longitude": 114.1905
+  },
+  {
+    "id": "poi-ladies-market",
+    "nameEn": "Ladies' Market",
+    "nameZh": "女人街",
+    "category": "food_markets",
+    "latitude": 22.3185,
+    "longitude": 114.1705
+  },
+  {
+    "id": "poi-lam-tsuen",
+    "nameEn": "Lam Tsuen Wishing Trees",
+    "nameZh": "林村許願樹",
+    "category": "hidden_gems",
+    "latitude": 22.4515,
+    "longitude": 114.147
+  },
+  {
+    "id": "poi-lamma-yung-shui",
+    "nameEn": "Lamma Island family trail start (Yung Shue Wan)",
+    "nameZh": "南丫島榕樹灣起步",
+    "category": "nature",
+    "latitude": 22.224,
+    "longitude": 114.1095
+  },
+  {
+    "id": "poi-lau-fau-shan",
+    "nameEn": "Lau Fau Shan",
+    "nameZh": "流浮山",
+    "category": "food_markets",
+    "latitude": 22.468,
+    "longitude": 113.985
+  },
+  {
+    "id": "poi-lei-yue-mun",
+    "nameEn": "Lei Yue Mun seafood village",
+    "nameZh": "鯉魚門海鮮村",
+    "category": "food_markets",
+    "latitude": 22.2865,
+    "longitude": 114.2395
+  },
+  {
+    "id": "poi-lion-rock",
+    "nameEn": "Lion Rock",
+    "nameZh": "獅子山",
+    "category": "views",
+    "latitude": 22.3525,
+    "longitude": 114.187
+  },
+  {
+    "id": "poi-lohas-park-promenade",
+    "nameEn": "LOHAS Park waterfront",
+    "nameZh": "康城海濱",
+    "category": "views",
+    "latitude": 22.2955,
+    "longitude": 114.2695
+  },
+  {
+    "id": "poi-lok-ma-chau-lookout",
+    "nameEn": "Lok Ma Chau Lookout",
+    "nameZh": "落馬洲觀景台",
+    "category": "views",
+    "latitude": 22.5085,
+    "longitude": 114.08
+  },
+  {
+    "id": "poi-ma-on-shan-promenade",
+    "nameEn": "Ma On Shan Promenade",
+    "nameZh": "馬鞍山海濱長廊",
+    "category": "views",
+    "latitude": 22.4245,
+    "longitude": 114.231
+  },
+  {
+    "id": "poi-maclehose-stage1",
+    "nameEn": "MacLehose Trail Stage 1 (Pak Tam Chung start)",
+    "nameZh": "麥理浩徑第一段（北潭涌起步）",
+    "category": "nature",
+    "latitude": 22.397,
+    "longitude": 114.321
+  },
+  {
+    "id": "poi-man-mo-temple",
+    "nameEn": "Man Mo Temple",
+    "nameZh": "文武廟",
+    "category": "history",
+    "latitude": 22.284,
+    "longitude": 114.1502
+  },
+  {
+    "id": "poi-mei-ho-house",
+    "nameEn": "Mei Ho House / Heritage of Mei Ho House",
+    "nameZh": "美荷樓生活館",
+    "category": "history",
+    "latitude": 22.3345,
+    "longitude": 114.1665
+  },
+  {
+    "id": "poi-mid-levels-escalator",
+    "nameEn": "Mid-Levels Escalator",
+    "nameZh": "中環至半山自動扶梯",
+    "category": "photo_spots",
+    "latitude": 22.2825,
+    "longitude": 114.155
+  },
+  {
+    "id": "poi-mplus",
+    "nameEn": "M+",
+    "nameZh": "M+",
+    "category": "history",
+    "latitude": 22.3018,
+    "longitude": 114.1565
+  },
+  {
+    "id": "poi-muni-wo",
+    "nameEn": "Mui Wo waterfront",
+    "nameZh": "梅窩海濱",
+    "category": "nature",
+    "latitude": 22.2645,
+    "longitude": 114.0015
+  },
+  {
+    "id": "poi-museum-of-history",
+    "nameEn": "Hong Kong Museum of History",
+    "nameZh": "香港歷史博物館",
+    "category": "family",
+    "latitude": 22.3015,
+    "longitude": 114.1775
+  },
+  {
+    "id": "poi-nan-lian",
+    "nameEn": "Nan Lian Garden",
+    "nameZh": "南蓮園池",
+    "category": "hidden_gems",
+    "latitude": 22.3395,
+    "longitude": 114.205
+  },
+  {
+    "id": "poi-ngong-ping-360",
+    "nameEn": "Ngong Ping 360",
+    "nameZh": "昂坪360",
+    "category": "views",
+    "latitude": 22.2555,
+    "longitude": 113.9015
+  },
+  {
+    "id": "poi-noon-day-gun",
+    "nameEn": "Noonday Gun",
+    "nameZh": "午炮",
+    "category": "history",
+    "latitude": 22.2828,
+    "longitude": 114.1835
+  },
+  {
+    "id": "poi-ocean-park",
+    "nameEn": "Ocean Park",
+    "nameZh": "海洋公園",
+    "category": "family",
+    "latitude": 22.2465,
+    "longitude": 114.1755
+  },
+  {
+    "id": "poi-pacific-place",
+    "nameEn": "Pacific Place",
+    "nameZh": "太古廣場",
+    "category": "shopping",
+    "latitude": 22.2775,
+    "longitude": 114.1655
+  },
+  {
+    "id": "poi-palace-museum",
+    "nameEn": "Hong Kong Palace Museum",
+    "nameZh": "香港故宮文化博物館",
+    "category": "history",
+    "latitude": 22.3005,
+    "longitude": 114.155
+  },
+  {
+    "id": "poi-peak-circle-walk",
+    "nameEn": "Peak Circle Walk",
+    "nameZh": "山頂環迴步行徑",
+    "category": "nature",
+    "latitude": 22.271,
+    "longitude": 114.148
+  },
+  {
+    "id": "poi-penfold-park",
+    "nameEn": "Penfold Park",
+    "nameZh": "彭福公園",
+    "category": "family",
+    "latitude": 22.399,
+    "longitude": 114.2035
+  },
+  {
+    "id": "poi-ping-shan",
+    "nameEn": "Ping Shan Heritage Trail",
+    "nameZh": "屏山文物徑",
+    "category": "history",
+    "latitude": 22.447,
+    "longitude": 114.0065
+  },
+  {
+    "id": "poi-pmq",
+    "nameEn": "PMQ",
+    "nameZh": "元創方",
+    "category": "hidden_gems",
+    "latitude": 22.2835,
+    "longitude": 114.1515
+  },
+  {
+    "id": "poi-quarry-bay-park",
+    "nameEn": "Quarry Bay Park",
+    "nameZh": "鰂魚涌公園",
+    "category": "family",
+    "latitude": 22.286,
+    "longitude": 114.2145
+  },
+  {
+    "id": "poi-repulse-bay",
+    "nameEn": "Repulse Bay Beach",
+    "nameZh": "淺水灣泳灘",
+    "category": "family",
+    "latitude": 22.2365,
+    "longitude": 114.197
+  },
+  {
+    "id": "poi-sai-kung-waterfront",
+    "nameEn": "Sai Kung waterfront promenade",
+    "nameZh": "西貢海濱長廊",
+    "category": "food_markets",
+    "latitude": 22.3815,
+    "longitude": 114.273
+  },
+  {
+    "id": "poi-sam-tung-uk",
+    "nameEn": "Sam Tung Uk Museum",
+    "nameZh": "三棟屋博物館",
+    "category": "history",
+    "latitude": 22.372,
+    "longitude": 114.1195
+  },
+  {
+    "id": "poi-science-museum",
+    "nameEn": "Hong Kong Science Museum",
+    "nameZh": "香港科學館",
+    "category": "family",
+    "latitude": 22.301,
+    "longitude": 114.177
+  },
+  {
+    "id": "poi-science-park",
+    "nameEn": "Hong Kong Science Park waterfront",
+    "nameZh": "香港科學園海濱",
+    "category": "hidden_gems",
+    "latitude": 22.4265,
+    "longitude": 114.211
+  },
+  {
+    "id": "poi-sha-tin-park",
+    "nameEn": "Sha Tin Park",
+    "nameZh": "沙田公園",
+    "category": "family",
+    "latitude": 22.3805,
+    "longitude": 114.1895
+  },
+  {
+    "id": "poi-sham-shui-po-fabric",
+    "nameEn": "Ki Lung Street fabric stalls",
+    "nameZh": "基隆街布匹檔",
+    "category": "hidden_gems",
+    "latitude": 22.3295,
+    "longitude": 114.1635
+  },
+  {
+    "id": "poi-sik-sik-yuen",
+    "nameEn": "Sik Sik Yuen Wong Tai Sin Temple",
+    "nameZh": "嗇色園黃大仙祠",
+    "category": "history",
+    "latitude": 22.3425,
+    "longitude": 114.1935
+  },
+  {
+    "id": "poi-space-museum",
+    "nameEn": "Hong Kong Space Museum",
+    "nameZh": "香港太空館",
+    "category": "family",
+    "latitude": 22.2945,
+    "longitude": 114.172
+  },
+  {
+    "id": "poi-stanley-market",
+    "nameEn": "Stanley Market",
+    "nameZh": "赤柱市集",
+    "category": "food_markets",
+    "latitude": 22.2185,
+    "longitude": 114.2125
+  },
+  {
+    "id": "poi-stanley-promenade",
+    "nameEn": "Stanley Promenade",
+    "nameZh": "赤柱海濱長廊",
+    "category": "views",
+    "latitude": 22.2195,
+    "longitude": 114.211
+  },
+  {
+    "id": "poi-star-ferry",
+    "nameEn": "Star Ferry Pier (TST)",
+    "nameZh": "天星碼頭（尖沙咀）",
+    "category": "photo_spots",
+    "latitude": 22.2938,
+    "longitude": 114.1685
+  },
+  {
+    "id": "poi-star-ferry-central",
+    "nameEn": "Central Pier waterfront",
+    "nameZh": "中環碼頭海濱",
+    "category": "photo_spots",
+    "latitude": 22.2875,
+    "longitude": 114.1605
+  },
+  {
+    "id": "poi-symphony",
+    "nameEn": "Tsim Sha Tsui Promenade",
+    "nameZh": "尖沙咀海濱長廊",
+    "category": "views",
+    "latitude": 22.2948,
+    "longitude": 114.1755
+  },
+  {
+    "id": "poi-symphony-of-lights",
+    "nameEn": "Symphony of Lights viewpoint",
+    "nameZh": "幻彩詠香江觀賞點",
+    "category": "views",
+    "latitude": 22.294,
+    "longitude": 114.1735
+  },
+  {
+    "id": "poi-tai-kwun",
+    "nameEn": "Tai Kwun",
+    "nameZh": "大館",
+    "category": "history",
+    "latitude": 22.2815,
+    "longitude": 114.154
+  },
+  {
+    "id": "poi-tai-o",
+    "nameEn": "Tai O fishing village",
+    "nameZh": "大澳漁村",
+    "category": "hidden_gems",
+    "latitude": 22.2545,
+    "longitude": 113.862
+  },
+  {
+    "id": "poi-tai-po-waterfront",
+    "nameEn": "Tai Po Waterfront Park",
+    "nameZh": "大埔海濱公園",
+    "category": "family",
+    "latitude": 22.4505,
+    "longitude": 114.1755
+  },
+  {
+    "id": "poi-temple-street",
+    "nameEn": "Temple Street Night Market",
+    "nameZh": "廟街夜市",
+    "category": "food_markets",
+    "latitude": 22.3065,
+    "longitude": 114.17
+  },
+  {
+    "id": "poi-ten-thousand-buddhas",
+    "nameEn": "Ten Thousand Buddhas Monastery",
+    "nameZh": "萬佛寺",
+    "category": "history",
+    "latitude": 22.3875,
+    "longitude": 114.185
+  },
+  {
+    "id": "poi-times-square",
+    "nameEn": "Times Square",
+    "nameZh": "時代廣場",
+    "category": "shopping",
+    "latitude": 22.2783,
+    "longitude": 114.182
+  },
+  {
+    "id": "poi-ting-kau-bridge-view",
+    "nameEn": "Ting Kau Bridge viewpoint (Approach Beach)",
+    "nameZh": "汀九橋觀景（近近水灣）",
+    "category": "photo_spots",
+    "latitude": 22.37,
+    "longitude": 114.08
+  },
+  {
+    "id": "poi-tko-waterfront",
+    "nameEn": "Tseung Kwan O Waterfront Park",
+    "nameZh": "將軍澳海濱公園",
+    "category": "family",
+    "latitude": 22.3045,
+    "longitude": 114.261
+  },
+  {
+    "id": "poi-tsuen-wan-waterfront",
+    "nameEn": "Tsuen Wan Riviera Park",
+    "nameZh": "荃灣海濱公園",
+    "category": "views",
+    "latitude": 22.3685,
+    "longitude": 114.11
+  },
+  {
+    "id": "poi-tuen-mun-park",
+    "nameEn": "Tuen Mun Park",
+    "nameZh": "屯門公園",
+    "category": "family",
+    "latitude": 22.392,
+    "longitude": 113.9745
+  },
+  {
+    "id": "poi-university-station-seafront",
+    "nameEn": "CUHK lakeside / University Station area",
+    "nameZh": "中文大學湖畔／大學站一帶",
+    "category": "photo_spots",
+    "latitude": 22.4135,
+    "longitude": 114.21
+  },
+  {
+    "id": "poi-victoria-park",
+    "nameEn": "Victoria Park",
+    "nameZh": "維多利亞公園",
+    "category": "family",
+    "latitude": 22.2818,
+    "longitude": 114.1885
+  },
+  {
+    "id": "poi-victoria-peak",
+    "nameEn": "Victoria Peak",
+    "nameZh": "太平山",
+    "category": "views",
+    "latitude": 22.2759,
+    "longitude": 114.1455
+  },
+  {
+    "id": "poi-wan-chai-market",
+    "nameEn": "Wan Chai Market Building",
+    "nameZh": "灣仔街市大樓",
+    "category": "food_markets",
+    "latitude": 22.2765,
+    "longitude": 114.1735
+  }
+]

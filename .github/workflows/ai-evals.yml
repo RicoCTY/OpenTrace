@@ -1,0 +1,30 @@
+name: AI Evals
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  push:
+    paths:
+      - "supabase/functions/generate-itinerary/**"
+      - "supabase/functions/_shared/azure.ts"
+      - "supabase/functions/_shared/hko.ts"
+      - ".github/workflows/ai-evals.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/generate-itinerary/**"
+      - "supabase/functions/_shared/azure.ts"
+      - "supabase/functions/_shared/hko.ts"
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Run offline AI eval suite
+        working-directory: supabase/functions
+        run: deno task eval

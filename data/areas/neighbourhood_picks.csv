@@ -1,0 +1,113 @@
+place_id,name_en,name_zh,district_code,lat,lon
+nb-central,Central,中環,CW,22.2810,114.1580
+nb-sheung-wan,Sheung Wan,上環,CW,22.2865,114.1500
+nb-kennedy-town,Kennedy Town,堅尼地城,CW,22.2813,114.1270
+nb-sai-ying-pun,Sai Ying Pun,西營盤,CW,22.2855,114.1420
+nb-mid-levels,Mid-Levels,半山區,CW,22.2780,114.1505
+nb-the-peak,The Peak,太平山,CW,22.2759,114.1455
+nb-soho,SoHo,蘇豪,CW,22.2818,114.1525
+nb-lan-kwai-fong,Lan Kwai Fong,蘭桂坊,CW,22.2808,114.1555
+nb-admiralty,Admiralty,金鐘,CW,22.2783,114.1647
+nb-wan-chai,Wan Chai,灣仔,WC,22.2770,114.1730
+nb-causeway-bay,Causeway Bay,銅鑼灣,WC,22.2800,114.1850
+nb-happy-valley,Happy Valley,跑馬地,WC,22.2695,114.1840
+nb-tin-hau,Tin Hau,天后,WC,22.2825,114.1920
+nb-north-point,North Point,北角,E,22.2910,114.2000
+nb-fortress-hill,Fortress Hill,炮台山,E,22.2882,114.1938
+nb-quarry-bay,Quarry Bay,鰂魚涌,E,22.2878,114.2100
+nb-tai-koo,Tai Koo,太古,E,22.2847,114.2165
+nb-sai-wan-ho,Sai Wan Ho,西灣河,E,22.2820,114.2220
+nb-shau-kei-wan,Shau Kei Wan,筲箕灣,E,22.2775,114.2290
+nb-heng-fa-chuen,Heng Fa Chuen,杏花邨,E,22.2768,114.2395
+nb-chai-wan,Chai Wan,柴灣,E,22.2645,114.2370
+nb-siu-sai-wan,Siu Sai Wan,小西灣,E,22.2630,114.2495
+nb-aberdeen,Aberdeen,香港仔,S,22.2482,114.1558
+nb-ap-lei-chau,Ap Lei Chau,鴨脷洲,S,22.2415,114.1550
+nb-wong-chuk-hang,Wong Chuk Hang,黃竹坑,S,22.2480,114.1680
+nb-stanley,Stanley,赤柱,S,22.2185,114.2120
+nb-repulse-bay,Repulse Bay,淺水灣,S,22.2365,114.1970
+nb-shek-o,Shek O,石澳,S,22.2305,114.2520
+nb-pok-fu-lam,Pok Fu Lam,薄扶林,S,22.2605,114.1380
+nb-cyberport,Cyberport,數碼港,S,22.2615,114.1300
+nb-tsim-sha-tsui,Tsim Sha Tsui,尖沙咀,YTM,22.2975,114.1722
+nb-jordan,Jordan,佐敦,YTM,22.3050,114.1715
+nb-yau-ma-tei,Yau Ma Tei,油麻地,YTM,22.3125,114.1705
+nb-mong-kok,Mong Kok,旺角,YTM,22.3193,114.1694
+nb-prince-edward,Prince Edward,太子,YTM,22.3248,114.1680
+nb-olympic,Olympic,奧運,YTM,22.3178,114.1602
+nb-tai-kok-tsui,Tai Kok Tsui,大角咀,YTM,22.3215,114.1620
+nb-sham-shui-po,Sham Shui Po,深水埗,SSP,22.3307,114.1622
+nb-cheung-sha-wan,Cheung Sha Wan,長沙灣,SSP,22.3360,114.1535
+nb-mei-foo,Mei Foo,美孚,SSP,22.3375,114.1395
+nb-nam-cheong,Nam Cheong,南昌,SSP,22.3265,114.1535
+nb-lai-chi-kok,Lai Chi Kok,荔枝角,SSP,22.3370,114.1480
+nb-kowloon-tong,Kowloon Tong,九龍塘,KC,22.3370,114.1760
+nb-kowloon-city,Kowloon City,九龍城,KC,22.3285,114.1915
+nb-to-kwa-wan,To Kwa Wan,土瓜灣,KC,22.3170,114.1885
+nb-hung-hom,Hung Hom,紅磡,KC,22.3035,114.1820
+nb-ho-man-tin,Ho Man Tin,何文田,KC,22.3165,114.1815
+nb-kai-tak,Kai Tak,啟德,KC,22.3240,114.2005
+nb-whampoa,Whampoa,黃埔,KC,22.3050,114.1900
+nb-wong-tai-sin,Wong Tai Sin,黃大仙,WTS,22.3415,114.1935
+nb-diamond-hill,Diamond Hill,鑽石山,WTS,22.3400,114.2015
+nb-san-po-kong,San Po Kong,新蒲崗,WTS,22.3355,114.1970
+nb-choi-hung,Choi Hung,彩虹,WTS,22.3348,114.2088
+nb-tsz-wan-shan,Tsz Wan Shan,慈雲山,WTS,22.3490,114.2000
+nb-kwun-tong,Kwun Tong,觀塘,KT,22.3120,114.2255
+nb-ngau-tau-kok,Ngau Tau Kok,牛頭角,KT,22.3155,114.2190
+nb-lam-tin,Lam Tin,藍田,KT,22.3068,114.2335
+nb-yau-tong,Yau Tong,油塘,KT,22.2975,114.2370
+nb-kowloon-bay,Kowloon Bay,九龍灣,KT,22.3235,114.2135
+nb-sau-mau-ping,Sau Mau Ping,秀茂坪,KT,22.3195,114.2320
+nb-tseung-kwan-o,Tseung Kwan O,將軍澳,SK,22.3075,114.2600
+nb-hang-hau,Hang Hau,坑口,SK,22.3155,114.2645
+nb-po-lam,Po Lam,寶琳,SK,22.3225,114.2560
+nb-lohas-park,LOHAS Park,康城,SK,22.2955,114.2690
+nb-sai-kung-town,Sai Kung Town,西貢市,SK,22.3815,114.2735
+nb-clear-water-bay,Clear Water Bay,清水灣,SK,22.2870,114.2940
+nb-sha-tin,Sha Tin,沙田,ST,22.3825,114.1880
+nb-tai-wai,Tai Wai,大圍,ST,22.3730,114.1785
+nb-fo-tan,Fo Tan,火炭,ST,22.3950,114.1980
+nb-ma-on-shan,Ma On Shan,馬鞍山,ST,22.4245,114.2315
+nb-wu-kai-sha,Wu Kai Sha,烏溪沙,ST,22.4290,114.2435
+nb-tai-po,Tai Po,大埔,TP,22.4505,114.1685
+nb-tai-mei-tuk,Tai Mei Tuk,大美督,TP,22.4755,114.2350
+nb-fanling,Fanling,粉嶺,N,22.4925,114.1385
+nb-sheung-shui,Sheung Shui,上水,N,22.5015,114.1280
+nb-lok-ma-chau,Lok Ma Chau,落馬洲,N,22.5085,114.0800
+nb-sha-tau-kok,Sha Tau Kok,沙頭角,N,22.5450,114.2235
+nb-tuen-mun,Tuen Mun,屯門,TM,22.3910,113.9765
+nb-siu-hong,Siu Hong,兆康,TM,22.4115,113.9785
+nb-yuen-long,Yuen Long,元朗,YL,22.4445,114.0225
+nb-tin-shui-wai,Tin Shui Wai,天水圍,YL,22.4580,114.0015
+nb-kam-tin,Kam Tin,錦田,YL,22.4400,114.0650
+nb-tsuen-wan,Tsuen Wan,荃灣,TW,22.3715,114.1140
+nb-sham-tseng,Sham Tseng,深井,TW,22.3670,114.0600
+nb-kwai-fong,Kwai Fong,葵芳,KW,22.3570,114.1275
+nb-kwai-chung,Kwai Chung,葵涌,KW,22.3665,114.1320
+nb-tsing-yi,Tsing Yi,青衣,KW,22.3585,114.1070
+nb-lai-king,Lai King,荔景,KW,22.3485,114.1260
+nb-tung-chung,Tung Chung,東涌,IS,22.2895,113.9415
+nb-discovery-bay,Discovery Bay,愉景灣,IS,22.2965,114.0165
+nb-mui-wo,Mui Wo,梅窩,IS,22.2645,114.0015
+nb-tai-o,Tai O,大澳,IS,22.2545,113.8620
+nb-cheung-chau,Cheung Chau,長洲,IS,22.2095,114.0290
+nb-lamma,Lamma,南丫島,IS,22.2000,114.1350
+nb-disneyland,Disneyland,迪士尼,IS,22.3130,114.0415
+nb-peng-chau,Peng Chau,坪洲,IS,22.2850,114.0385
+nb-jordan-valley,Jordan Valley,佐敦谷,KT,22.3240,114.2205
+nb-lok-fu,Lok Fu,樂富,WTS,22.3380,114.1870
+nb-shek-kip-mei,Shek Kip Mei,石硤尾,SSP,22.3325,114.1685
+nb-lai-chi-kok-bay,Lai Chi Kok Bay,荔枝角灣,SSP,22.3410,114.1400
+nb-park-island,Park Island,珀麗灣,TW,22.3495,114.0650
+nb-ting-kau,Ting Kau,汀九,TW,22.3700,114.0800
+nb-lei-tung,Lei Tung,利東,S,22.2420,114.1565
+nb-south-horizons,South Horizons,海怡半島,S,22.2435,114.1485
+nb-quarry-bay-park,Quarry Bay Park,鰂魚涌公園,E,22.2860,114.2145
+nb-braemar-hill,Braemar Hill,寶馬山,E,22.2835,114.2005
+nb-jardines-lookout,Jardine's Lookout,渣甸山,WC,22.2680,114.1950
+nb-tai-hang,Tai Hang,大坑,WC,22.2785,114.1925
+nb-university,University,大學,ST,22.4135,114.2100
+nb-science-park,Science Park,科學園,TP,22.4265,114.2110
+nb-lo-wu,Lo Wu,羅湖,N,22.5280,114.1135
+nb-hung-shui-kiu,Hung Shui Kiu,洪水橋,YL,22.4320,113.9970

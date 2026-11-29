@@ -287,7 +287,7 @@ struct NoteTile: View {
             .buttonStyle(.plain)
             HStack(alignment: .center, spacing: 6) {
                 Button(action: onOpenAuthor) {
-                    XAvatar(size: 18, initial: route.author.displayName, tint: route.author.tint)
+                    XAvatar(size: 18, photoURL: route.author.photoURL)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(route.author.displayName)
@@ -442,7 +442,7 @@ struct NotePostScreen: View {
             .accessibilityLabel(chinese ? zh("返回") : "Back")
             Button { onOpenAuthor(live.author.id) } label: {
                 HStack(spacing: 8) {
-                    XAvatar(size: 32, initial: live.author.displayName, tint: live.author.tint)
+                    XAvatar(size: 32, photoURL: live.author.photoURL)
                     Text(live.author.displayName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)

@@ -9,8 +9,10 @@ struct RouteAuthor: Codable, Hashable, Sendable {
     var handle: String?
     var displayName: String
     var avatarTint: String?
+    var avatarURL: String?
 
     var tint: Color? { avatarTint.flatMap(Color.init(hexString:)) }
+    var photoURL: URL? { avatarURL.flatMap(URL.init(string:)) }
 }
 
 /// A route as the server returns it, with the caller's like and save state.

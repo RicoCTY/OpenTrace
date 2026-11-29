@@ -308,6 +308,7 @@ public struct RootTabView: View {
                 ProfileScreen(
                     routes: savedRoutes,
                     onOpenPlan: openPlan,
+                    onOpenNote: { push(.note($0)) },
                     onEdit: { push(.account) },
                     onPlan: newPlan,
                     onSettings: { push(.settings) }
@@ -379,11 +380,16 @@ public struct RootTabView: View {
             ProfileScreen(
                 routes: savedRoutes,
                 onOpenPlan: openPlan,
+                onOpenNote: { push(.note($0)) },
                 onEdit: { push(.account) },
                 onPlan: newPlan
             )
         case .guide(let id):
-            ProfileScreen(personID: id, onOpenPlan: openPlan)
+            ProfileScreen(
+                personID: id,
+                onOpenPlan: openPlan,
+                onOpenNote: { push(.note($0)) }
+            )
         case .note(let id):
             if let route = content.route(id: id) {
                 NotePostScreen(route: route, onOpenAuthor: openAuthor)

@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import WTCore
 import WTDesignSystem
+import WTMap
 
 /// A profile laid out like Instagram. Your own page can change the icon and name.
 /// Another person's page uses the same layout, with Follow instead of Edit profile.
@@ -11,6 +12,8 @@ struct ProfileScreen: View {
     var personID: UUID? = nil
     var routes: [SavedRoute] = []
     var onOpenPlan: (Itinerary) -> Void
+    /// Opens a shared route the way Home does, as a post.
+    var onOpenNote: (UUID) -> Void = { _ in }
     var onEdit: () -> Void = {}
     var onPlan: () -> Void = {}
     /// Set on the profile tab. The gear stays on the profile until it is tapped.
@@ -30,7 +33,6 @@ struct ProfileScreen: View {
     @State private var followers = 0
     @State private var following = 0
     @State private var person: UserProfile?
-    @State private var personRoutes: [RemoteRoute] = []
     @State private var loadingPerson = false
     @State private var localPhoto: UIImage?
 
@@ -38,11 +40,11 @@ struct ProfileScreen: View {
     private var isSelf: Bool { personID == nil }
     private var shownName: String {
         if isSelf { return LocalProfile.shownName(name, chinese: chinese) }
-        let stored = person?.displayName ?? personRoutes.first?.author.displayName ?? ""
+        let stored = person?.displayName ?? theirRemote.first?.author.displayName ?? ""
         return LocalProfile.shownName(stored, chinese: chinese)
     }
     private var navName: String {
-        let raw = isSelf ? LocalProfile.shownHandle(handle) : "@\(person?.handle ?? personRoutes.first?.author.handle ?? "guest")"
+        let raw = isSelf ? LocalProfile.shownHandle(handle) : "@\(person?.handle ?? theirRemote.first?.author.handle ?? "guest")"
         return String(raw.drop(while: { $0 == "@" }))
     }
     private var shownBio: String {
@@ -51,29 +53,28 @@ struct ProfileScreen: View {
     }
     private var tintHex: String {
         if isSelf { return avatarTint.isEmpty ? (content.profile?.avatarTint ?? "") : avatarTint }
-        return person?.avatarTint ?? personRoutes.first?.author.avatarTint ?? ""
+        return person?.avatarTint ?? theirRemote.first?.author.avatarTint ?? ""
     }
     private var ownPhotoURL: URL? {
         let raw = content.profile?.avatarURL ?? storedAvatarURL
         guard !raw.isEmpty else { return nil }
         return URL(string: raw)
     }
-    private var sharedRoutes: [SavedRoute] { routes.filter { $0.sharedAt != nil } }
-    private var myRoutes: [SavedRoute] { routes.filter(\.mine) }
-    private var theirRoutes: [SavedRoute] {
-        personRoutes.map { route in
-            SavedRoute(
-                id: route.id,
-                plan: route.plan(chinese: chinese),
-                savedAt: route.publishedAt ?? route.updatedAt ?? Date(),
-                sharedAt: route.publishedAt,
-                mine: false
-            )
-        }
+    private var ownRemote: [RemoteRoute] { content.myRoutes.filter { $0.mine == true } }
+    private var theirRemote: [RemoteRoute] {
+        guard let personID else { return [] }
+        return content.routes(byGuide: personID)
     }
-    private var shown: [SavedRoute] {
-        if !isSelf { return theirRoutes }
-        return tab == 0 ? sharedRoutes : myRoutes
+    private var shownRemote: [RemoteRoute] {
+        if !isSelf { return theirRemote }
+        if tab == 0 { return ownRemote.filter(\.isShared) }
+        return ownRemote
+    }
+    /// Plans still on this device that the server has not confirmed.
+    private var pendingPlans: [Itinerary] {
+        guard isSelf, tab == 1 else { return [] }
+        let known = Set(ownRemote.map(\.id))
+        return routes.filter { $0.mine && !known.contains($0.id) }.map(\.plan)
     }
     private var followsThem: Bool {
         guard let personID else { return false }
@@ -288,45 +289,112 @@ struct ProfileScreen: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var gridIsEmpty: Bool { shownRemote.isEmpty && pendingPlans.isEmpty }
+
     @ViewBuilder
     private var routeGrid: some View {
-        if !isSelf, loadingPerson, personRoutes.isEmpty {
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 48)
-        } else if shown.isEmpty {
+        if !isSelf, loadingPerson, theirRemote.isEmpty {
+            noteColumns(placeholders: true)
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+        } else if gridIsEmpty {
             emptyState
         } else {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
-                ForEach(shown) { route in
-                    routeCell(route)
-                }
-            }
-            .padding(.top, 1)
+            noteColumns(placeholders: false)
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
         }
     }
 
-    private func routeCell(_ route: SavedRoute) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            onOpenPlan(route.plan)
-        } label: {
-            RouteSketch(points: RouteText.points(route.plan), numbered: false, compact: true)
-                .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
-                .overlay(alignment: .bottomLeading) {
-                    Text(route.plan.title)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(2)
-                        .padding(6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.surface.opacity(0.88))
-                }
-                .clipped()
+    private enum ColumnTile: Identifiable {
+        case remote(RemoteRoute)
+        case plan(Itinerary)
+        var id: UUID {
+            switch self {
+            case .remote(let route): route.id
+            case .plan(let plan): plan.id
+            }
         }
-        .buttonStyle(XPress())
-        .accessibilityLabel(route.plan.title)
+    }
+
+    private var columnTiles: [ColumnTile] {
+        shownRemote.map { .remote($0) } + pendingPlans.map { .plan($0) }
+    }
+
+    /// Two columns, the same rhythm as Home's For you.
+    private func noteColumns(placeholders: Bool) -> some View {
+        let tiles = columnTiles
+        let left = tiles.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+        let right = tiles.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
+        return HStack(alignment: .top, spacing: 8) {
+            column(left, placeholders: placeholders, tall: true)
+            column(right, placeholders: placeholders, tall: false)
+        }
+    }
+
+    private func column(_ tiles: [ColumnTile], placeholders: Bool, tall: Bool) -> some View {
+        LazyVStack(spacing: 14) {
+            if placeholders {
+                ForEach(0..<3, id: \.self) { index in
+                    NoteTileSkeleton(tall: tall ? index.isMultiple(of: 2) : !index.isMultiple(of: 2))
+                }
+            } else {
+                ForEach(tiles) { tile in
+                    switch tile {
+                    case .remote(let route): routeTile(route)
+                    case .plan(let plan): planTile(plan)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipped()
+    }
+
+    private func routeTile(_ route: RemoteRoute) -> some View {
+        let plan = route.plan(chinese: chinese)
+        return ProfileRouteTile(
+            title: route.title(chinese: chinese),
+            meta: RouteText.meta(plan, chinese: chinese),
+            likes: route.likeCount + (route.liked ? 1 : 0),
+            liked: route.liked,
+            ratio: Self.tileRatio(route.id),
+            cover: route,
+            plan: plan,
+            onOpen: { open(route) },
+            onLike: { Task { await content.toggleLike(route.id) } }
+        )
+    }
+
+    private func planTile(_ plan: Itinerary) -> some View {
+        ProfileRouteTile(
+            title: plan.title,
+            meta: RouteText.meta(plan, chinese: chinese),
+            likes: nil,
+            liked: false,
+            ratio: Self.tileRatio(plan.id),
+            cover: nil,
+            plan: plan,
+            onOpen: {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenPlan(plan)
+            },
+            onLike: {}
+        )
+    }
+
+    private func open(_ route: RemoteRoute) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if route.isShared || !isSelf {
+            onOpenNote(route.id)
+        } else {
+            onOpenPlan(route.plan(chinese: chinese))
+        }
+    }
+
+    private static func tileRatio(_ id: UUID) -> CGFloat {
+        let choices: [CGFloat] = [0.75, 1, 0.82, 1.15]
+        return choices[abs(id.hashValue) % choices.count]
     }
 
     private var emptyState: some View {
@@ -366,7 +434,6 @@ struct ProfileScreen: View {
             async let counts = content.followCounts(for: personID)
             await content.refreshRoutes(byGuide: personID)
             person = await profile
-            personRoutes = content.routes(byGuide: personID)
             let loaded = await counts
             followers = loaded.followers
             following = loaded.following
@@ -381,5 +448,89 @@ struct ProfileScreen: View {
         let loaded = await counts
         followers = loaded.followers
         following = loaded.following
+    }
+}
+
+/// A profile route card in the same shape as a Home For you tile: picture, title, then the route facts.
+private struct ProfileRouteTile: View {
+    var title: String
+    var meta: String
+    var likes: Int?
+    var liked: Bool
+    var ratio: CGFloat
+    var cover: RemoteRoute?
+    var plan: Itinerary
+    var onOpen: () -> Void
+    var onLike: () -> Void
+
+    @Environment(\.locale) private var locale
+    private var chinese: Bool { locale.prefersChinese }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Color.clear
+                        .aspectRatio(ratio, contentMode: .fit)
+                        .overlay { picture }
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            HStack(spacing: 6) {
+                Text(meta)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if let likes {
+                    Button(action: onLike) {
+                        HStack(spacing: 3) {
+                            Image(systemName: liked ? "heart.fill" : "heart")
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundStyle(liked ? Theme.danger : Theme.textSecondary)
+                                .contentTransition(.symbolEffect(.replace))
+                            Text(CommunityContent.compact(likes))
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                                .monospacedDigit()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(chinese ? zh("讚好") : "Like")
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        if let cover, let photo = cover.cover {
+            let stop = cover.stops.first
+            let name = [stop?.nameEn, stop?.nameZh, title].compactMap { $0 }.first { !$0.isEmpty } ?? title
+            PlacePhoto(
+                key: "note-\(cover.id.uuidString)",
+                name: name,
+                latitude: stop?.latitude ?? 0,
+                longitude: stop?.longitude ?? 0,
+                known: photo,
+                exact: true
+            )
+        } else {
+            RouteMapImage(id: plan.id.uuidString, points: RouteText.points(plan), modes: plan.legs.map(\.mode))
+        }
     }
 }

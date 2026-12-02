@@ -19,7 +19,7 @@ update public.app_config set value = '"9.9.9"' where key = 'min_supported_versio
 
 ## AI spend
 
-If spend approaches budget: lower `ai_daily_budget_usd` or disable `ai_enabled`. Fallback planner continues without charging.
+Plans are generated on the device with DeepSeek.
 
 ## Suspected location abuse
 

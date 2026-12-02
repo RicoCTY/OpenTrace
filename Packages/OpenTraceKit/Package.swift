@@ -1,8 +1,6 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-let featureDeps: [Target.Dependency] = ["WTCore", "WTDesignSystem", "WTBackend", "WTPersistence"]
-
 let package = Package(
     name: "OpenTraceKit",
     defaultLocalization: "en",
@@ -29,10 +27,6 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .target(
-            name: "WTLocation",
-            dependencies: ["WTCore", "WTPersistence"]
-        ),
-        .target(
             name: "WTTransit",
             dependencies: ["WTCore"]
         ),
@@ -41,30 +35,14 @@ let package = Package(
             dependencies: ["WTCore", "WTDesignSystem"]
         ),
         .target(
-            name: "WTBackend",
-            dependencies: [
-                "WTCore",
-                "WTPersistence",
-                "WTLocation",
-                "WTTransit",
-                .product(name: "Supabase", package: "supabase-swift"),
-            ],
-            resources: [.process("Resources")]
+            name: "FeatureExplore",
+            dependencies: ["WTCore", "WTDesignSystem", "WTPersistence", "WTMap", "WTTransit"]
         ),
-        .target(name: "FeatureOnboarding", dependencies: featureDeps),
-        .target(name: "FeatureExplore", dependencies: featureDeps + ["WTMap", "WTLocation", "FeatureAmenities", "WTTransit"]),
-        .target(name: "FeatureAmenities", dependencies: featureDeps + ["WTMap"]),
-        .target(name: "FeatureProgress", dependencies: featureDeps + ["WTMap", "WTLocation"]),
-        .target(name: "FeatureTogether", dependencies: featureDeps + ["WTMap"]),
-        .target(name: "FeatureRoutes", dependencies: featureDeps + ["WTMap"]),
-        .target(name: "FeatureModeration", dependencies: featureDeps),
-        .target(name: "FeatureAccount", dependencies: featureDeps + ["FeatureModeration"]),
         .target(
             name: "AppFeature",
             dependencies: [
-                "WTCore", "WTDesignSystem", "WTBackend", "WTMap", "WTTransit",
-                "FeatureOnboarding", "FeatureExplore", "FeatureAmenities",
-                "FeatureRoutes", "FeatureModeration", "FeatureAccount", "WTPersistence",
+                "WTCore", "WTDesignSystem", "WTMap", "WTTransit",
+                "FeatureExplore", "WTPersistence",
                 .product(name: "Supabase", package: "supabase-swift"),
             ],
             linkerSettings: [
@@ -74,7 +52,5 @@ let package = Package(
             ]
         ),
         .testTarget(name: "WTCoreTests", dependencies: ["WTCore"]),
-        .testTarget(name: "WTLocationTests", dependencies: ["WTLocation", "WTCore"]),
-        .testTarget(name: "WTPersistenceTests", dependencies: ["WTPersistence"]),
     ]
 )

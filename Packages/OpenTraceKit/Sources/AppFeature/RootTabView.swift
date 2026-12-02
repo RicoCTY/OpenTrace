@@ -5,7 +5,6 @@ import WTCore
 import WTDesignSystem
 import WTMap
 import FeatureExplore
-import WTBackend
 
 public struct RootTabView: View {
     @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue

@@ -1,5 +1,4 @@
 import CoreLocation
-import FeatureAmenities
 import MapKit
 import SwiftUI
 import UIKit

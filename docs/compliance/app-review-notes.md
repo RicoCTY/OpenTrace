@@ -11,22 +11,21 @@ Supported as a primary login. Email OTP is also available. Guest mode works offl
 
 ## Account deletion (5.1.1(v))
 
-Settings → Delete account. Apple users re-authenticate; the fresh `authorizationCode` is sent to our `delete-account` function, which exchanges and **revokes** the Apple token, deletes storage objects, then deletes the auth user (cascading rows). We do not store Apple refresh tokens.
+The `delete-account` function exchanges a fresh Apple `authorizationCode`, revokes the token, deletes storage objects, then deletes the auth user. The current Settings screen does not call it yet. We do not store Apple refresh tokens.
 
-## Location — walk sessions
+## Location
 
-- Permission: **When In Use** only (no Always in v1).
-- Purpose string explains walk sessions and precise location for accurate cell progress.
-- Background recording uses `CLBackgroundActivitySession` while a user-started walk is active (screen may lock). Sessions end after prolonged stationary time or a maximum duration.
-- Server stores **geohash-7 cells + day**, never GPS traces.
+- Permission: **When In Use** only.
+- Used to centre the map and show nearby places while the app is open.
+- The app does not record a background location trace.
 
 ## User-generated content (1.2)
 
-Filtering (Azure AI Content Safety), reporting, blocking, published contact (`support@opentrace.app`), and terms / community guidelines acceptance before first publish.
+A blocked-word check on publish (`publish_route`), reporting, blocking, and published contact (`support@opentrace.app`).
 
 ## Third-party AI (5.1.2(i))
 
-Before the first AI plan, a consent sheet explains that the rounded start point, preferences and optional note are sent to **Microsoft Azure OpenAI**, are not used for training under our `store: false` configuration, and that consent is revocable in Settings. Without consent, a non-AI “Classic plan” remains available.
+Route planning and community drafts are sent from the device to **DeepSeek** (`api.deepseek.com`). Settings states that routes are planned with DeepSeek from a curated list of Hong Kong places.
 
 ## OpenRice
 

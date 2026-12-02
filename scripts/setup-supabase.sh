@@ -50,11 +50,6 @@ supabase functions deploy
 
 # Set Edge Function secrets (never commit these):
 supabase secrets set \\
-  AZURE_OPENAI_ENDPOINT=... \\
-  AZURE_OPENAI_KEY=... \\
-  AZURE_OPENAI_DEPLOYMENT=itinerary-primary \\
-  CONTENT_SAFETY_ENDPOINT=... \\
-  CONTENT_SAFETY_KEY=... \\
   APPLE_TEAM_ID=... \\
   APPLE_KEY_ID=... \\
   APPLE_CLIENT_ID=io.github.ricocty.opentrace \\
@@ -63,10 +58,6 @@ supabase secrets set \\
 # Vault secrets for pg_cron (SQL editor):
 # select vault.create_secret('https://<ref>.supabase.co/functions/v1', 'edge_functions_url');
 # select vault.create_secret('<service_role_or_secret_key>', 'edge_functions_key');
-
-# GitHub Actions secrets:
-# SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD,
-# SUPABASE_PROJECT_ID_STAGING, SUPABASE_PROJECT_ID_PROD
 EOF
 
 echo

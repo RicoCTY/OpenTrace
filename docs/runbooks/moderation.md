@@ -27,13 +27,9 @@ Kinds: `publish_ban`, `reduced_reach`, `comment_ban`.
 
 Three distinct open reports on a route set `status = 'hidden'` automatically.
 
-## Content Safety outcomes (publish-route)
+## Publish check
 
-- High severity → rejected to the publisher with a reason.
-- Medium → `moderation_status = review`.
-- Low → approved.
-
-Validate Cantonese / Traditional Chinese samples before launch — Content Safety is stronger on English.
+`publish_route` strips links, emails and phone numbers. `private.post_needs_review` holds a post for a moderator when the text matches a blocked word. There is no external content-safety service.
 
 ## Contact
 

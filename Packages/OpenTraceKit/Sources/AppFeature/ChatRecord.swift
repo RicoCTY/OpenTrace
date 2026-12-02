@@ -1,6 +1,14 @@
 import Foundation
 import WTCore
 
+/// One clarifying question the AI asks in Chat mode so the user can pick options before getting a route.
+struct ChatQuestion: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var prompt: String
+    var options: [String]
+    var multiSelect: Bool = false
+}
+
 struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     enum Role: String, Codable, Sendable {
         case user
@@ -11,6 +19,8 @@ struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     var role: Role
     var text: String
     var plan: Itinerary?
+    /// Structured questions with selectable choices. Only the latest assistant message shows them.
+    var questions: [ChatQuestion]? = nil
     /// Short replies the user can tap to send next. Only the latest assistant message shows them.
     var suggestions: [String]?
 }
@@ -41,6 +51,19 @@ struct ChatSeed: Equatable {
 
 enum ChatLibrary {
     private static let storageKey = "opentrace.chat.records.v1"
+    private static let ownerKey = "opentrace.chat.owner.v1"
+
+    static var ownerID: UUID? {
+        UserDefaults.standard.string(forKey: ownerKey).flatMap(UUID.init(uuidString:))
+    }
+
+    static func setOwner(_ userID: UUID?) {
+        if let userID {
+            UserDefaults.standard.set(userID.uuidString, forKey: ownerKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: ownerKey)
+        }
+    }
 
     static func load() -> [ChatRecord] {
         guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [] }
@@ -52,6 +75,7 @@ enum ChatLibrary {
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: storageKey)
+        UserDefaults.standard.removeObject(forKey: ownerKey)
     }
 
     static func save(_ records: [ChatRecord]) {

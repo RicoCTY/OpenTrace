@@ -196,7 +196,7 @@ struct FeedScreen: View {
             }
             .padding(.horizontal, 8)
             .padding(.top, 8)
-            .offset(y: -chrome.progress * headerRowHeight)
+            .chromeOffset(chrome, travel: headerRowHeight)
         }
         .scrollIndicators(.visible, axes: .vertical)
         .safeAreaPadding(.top, chromeHeight)
@@ -206,16 +206,14 @@ struct FeedScreen: View {
     }
 
     private var feedFailure: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(chinese ? zh("暫時未能載入路線，請檢查網絡後再試。") : "Couldn't load routes. Check your connection and try again.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-            OutlineButton(chinese ? zh("再試一次") : "Try again", symbol: "arrow.clockwise") {
-                Task { await content.refreshFeed() }
-            }
+        EmptyState(
+            chinese ? zh("暫時未能載入路線") : "Couldn't load routes",
+            message: chinese ? zh("請檢查網絡後再試。") : "Check your connection and try again.",
+            symbol: "wifi.exclamationmark",
+            actionTitle: chinese ? zh("再試一次") : "Try again"
+        ) {
+            Task { await content.refreshFeed() }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
     }
 
     private func noteGrid(placeholders: Bool) -> some View {
@@ -292,16 +290,15 @@ struct FeedScreen: View {
 
     private func guideCard(_ guide: GuideProfile) -> some View {
         let follows = guide.following
-        let tint = guide.tint ?? Theme.brand
         return VStack(spacing: 6) {
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onOpenGuide(guide.id)
             } label: {
                 VStack(spacing: 6) {
-                    XAvatar(size: 60, initial: guide.displayName, tint: tint)
+                    XAvatar(size: 60)
                         .padding(4)
-                        .background(tint.opacity(0.16), in: Circle())
+                        .background(Theme.fill, in: Circle())
                     Text(guide.displayName)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.textPrimary)
@@ -326,11 +323,11 @@ struct FeedScreen: View {
                     Image(systemName: follows ? "checkmark" : "plus").font(.caption.weight(.heavy))
                     Text(follows ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
                 }
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(follows ? Theme.textPrimary : Theme.onInk)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(follows ? Theme.textPrimary : Theme.onBrand)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
-                .background(follows ? Theme.fill : Theme.ink, in: Capsule())
+                .background(follows ? Theme.fill : Theme.brand, in: Capsule())
                 .contentShape(Capsule())
             }
             .buttonStyle(XPress())
@@ -401,22 +398,25 @@ struct FeedScreen: View {
                 if places.isEmpty, nearbyState == .idle || nearbyState == .locating {
                     nearbyGrid(placeholders: true, places: [])
                 } else if places.isEmpty {
-                    Text(chinese ? zh("這個分類附近暫時沒有地點。") : "Nothing in this category nearby.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 28)
+                    EmptyState(
+                        chinese ? zh("附近暫時沒有地點") : "Nothing nearby here",
+                        message: chinese ? zh("試試切換其他分類或重新定位。") : "Try another category or locate again.",
+                        symbol: "mappin.slash"
+                    )
                 } else {
                     nearbyGrid(placeholders: false, places: places)
                 }
                 Color.clear.frame(height: 24)
             }
-            .offset(y: -chrome.progress * (headerRowHeight + filterRowHeight))
+            .chromeOffset(chrome, travel: headerRowHeight + filterRowHeight)
         }
         .scrollIndicators(.visible, axes: .vertical)
         .safeAreaPadding(.top, chromeHeight + filterRowHeight)
         .safeAreaPadding(.bottom, bottomInset)
-        .tracksHomeChrome(chrome, active: tab == 1, distance: headerRowHeight + filterRowHeight)
+        .scrollPosition($nearbyScroll)
+        .tracksHomeChrome(chrome, active: tab == 1, distance: headerRowHeight + filterRowHeight) { offset in
+            if nearbyRestored { memory.nearbyOffset = max(0, offset) }
+        }
         .overlay(alignment: .top) {
             // Sits under the home tabs, slides behind them on the way down and back out on the way up.
             nearbyFilters
@@ -424,11 +424,7 @@ struct FeedScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     if abs(filterRowHeight - height) > 0.5 { filterRowHeight = height }
                 }
-                .offset(y: chromeHeight - chrome.progress * (headerRowHeight + filterRowHeight))
-        }
-        .scrollPosition($nearbyScroll)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
-            if nearbyRestored { memory.nearbyOffset = max(0, offset) }
+                .chromeOffset(chrome, base: chromeHeight, travel: headerRowHeight + filterRowHeight)
         }
         .onAppear {
             if memory.nearbyOffset > 0 { nearbyScroll.scrollTo(y: memory.nearbyOffset) }
@@ -445,10 +441,10 @@ struct FeedScreen: View {
                 Spacer()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        filterTab(chinese ? zh("全部") : "All", selected: nearbyFilter == nil) { selectFilter(nil) }
+                    HStack(spacing: 8) {
+                        XChip(chinese ? zh("全部") : "All", selected: nearbyFilter == nil) { selectFilter(nil) }
                         ForEach(nearbyCategories, id: \.self) { category in
-                            filterTab(CatalogCategory.title(category, chinese: chinese), selected: nearbyFilter == category) {
+                            XChip(CatalogCategory.title(category, chinese: chinese), selected: nearbyFilter == category) {
                                 selectFilter(category)
                             }
                         }
@@ -480,23 +476,6 @@ struct FeedScreen: View {
         .padding(.trailing, 4)
         .padding(.top, 6)
         .padding(.bottom, 6)
-    }
-
-    /// Plain text tabs; the selected one sits in a light blue capsule.
-    private func filterTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(selected ? Theme.brandText : Theme.textPrimary)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(height: 38)
-                .background(selected ? Theme.brandSubtle : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(XPress())
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func selectFilter(_ value: String?) {
@@ -716,5 +695,5 @@ final class HomeFeedMemory {
     var nearby: [FeedScreen.NearbyPlace] = []
     var nearbyState = FeedScreen.NearbyState.idle
     var nearbyFilter: String?
-    var nearbyOffset: CGFloat = 0
+    @ObservationIgnored var nearbyOffset: CGFloat = 0
 }

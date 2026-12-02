@@ -17,8 +17,9 @@ struct ProfileScreen: View {
     var onOpenAuthor: (UUID) -> Void = { _ in }
     var onEdit: () -> Void = {}
     var onPlan: () -> Void = {}
-    /// Set on the profile tab. The gear stays on the profile until it is tapped.
+    /// Set on the profile tab. Settings sits on the top left; saved posts sits on the top right.
     var onSettings: (() -> Void)? = nil
+    var onSavedPosts: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
     @Environment(ContentStore.self) private var content
@@ -37,11 +38,18 @@ struct ProfileScreen: View {
     @State private var loadingPerson = false
     @State private var localPhoto: UIImage?
     @State private var followSheet: FollowListTab?
+    @State private var pendingDelete: DeleteTarget?
     /// Slides the handle and settings bar away while the profile scrolls down.
     @State private var barChrome = HomeChrome()
 
+    private struct DeleteTarget: Identifiable {
+        var id: UUID
+        var title: String
+        var shared: Bool
+    }
+
     private let titleBarHeight: CGFloat = 52
-    private var showsTitleBar: Bool { onSettings != nil }
+    private var showsTitleBar: Bool { onSettings != nil || onSavedPosts != nil }
 
     private var chinese: Bool { locale.prefersChinese }
     private var isSelf: Bool { personID == nil }
@@ -114,21 +122,17 @@ struct ProfileScreen: View {
                 routeGrid
             }
             .padding(.bottom, 24)
-            .offset(y: showsTitleBar ? -barChrome.progress * titleBarHeight : 0)
+            .chromeOffset(barChrome, travel: showsTitleBar ? titleBarHeight : 0)
         }
         .scrollIndicators(.hidden)
         .safeAreaPadding(.top, showsTitleBar ? titleBarHeight : 0)
-        .shrinksTabBar()
-        .tracksHomeChrome(barChrome, active: showsTitleBar, distance: titleBarHeight)
+        .tracksHomeChrome(barChrome, active: showsTitleBar, distance: titleBarHeight, shrinksTabBar: true)
         .overlay(alignment: .top) {
             if showsTitleBar {
-                titleBar
-                    .background(Theme.surface)
-                    .offset(y: -barChrome.progress * titleBarHeight)
-                    .frame(height: titleBarHeight, alignment: .top)
-                    .clipped()
-                    .allowsHitTesting(barChrome.progress < 0.5)
-                    .accessibilityHidden(barChrome.progress >= 1)
+                ChromeSlideBar(chrome: barChrome, height: titleBarHeight) {
+                    titleBar
+                        .background(Theme.surface)
+                }
             }
         }
         // Keep the status bar solid once the header slides away.
@@ -160,13 +164,33 @@ struct ProfileScreen: View {
             .presentationCornerRadius(32)
             .presentationBackground(Theme.surface)
         }
-        .navigationTitle(onSettings == nil ? navName : "")
+        .alert(
+            Text(chinese ? zh("刪除這條路線？") : "Delete this route?"),
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { target in
+            Button(chinese ? zh("取消") : "Cancel", role: .cancel) {}
+            Button(chinese ? zh("刪除") : "Delete", role: .destructive) {
+                Task { await content.delete(target.id) }
+            }
+        } message: { target in
+            if target.shared {
+                Text(chinese
+                    ? zh("「\(target.title)」將會從我的路線及主頁移除，刪除後無法復原。")
+                    : "“\(target.title)” will be removed from My routes and Home. This can't be undone.")
+            } else {
+                Text(chinese
+                    ? zh("「\(target.title)」將會從我的路線中移除，刪除後無法復原。")
+                    : "“\(target.title)” will be removed from My routes. This can't be undone.")
+            }
+        }
+        .navigationTitle(showsTitleBar ? "" : navName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbarBackground(Theme.surface, for: .navigationBar)
     }
 
-    /// Username centred, settings on the right, as on Instagram's own profile.
+    /// Settings on the left, username centred, saved posts on the right.
     private var titleBar: some View {
         ZStack {
             Text(navName)
@@ -177,8 +201,6 @@ struct ProfileScreen: View {
                 .padding(.horizontal, 64)
                 .accessibilityAddTraits(.isHeader)
             HStack {
-                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
-                Spacer(minLength: 0)
                 if let onSettings {
                     GlassCircleButton(
                         symbol: "gearshape",
@@ -187,6 +209,20 @@ struct ProfileScreen: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         onSettings()
                     }
+                } else {
+                    Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+                }
+                Spacer(minLength: 0)
+                if let onSavedPosts {
+                    GlassCircleButton(
+                        symbol: "bookmark",
+                        label: chinese ? zh("已收藏貼文") : "Saved posts"
+                    ) {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        onSavedPosts()
+                    }
+                } else {
+                    Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
                 }
             }
         }
@@ -232,8 +268,6 @@ struct ProfileScreen: View {
     private var avatar: some View {
         let mark = XAvatar(
             size: 86,
-            initial: tintHex.isEmpty ? nil : shownName,
-            tint: Color(hexString: tintHex),
             photo: isSelf ? localPhoto : nil,
             photoURL: isSelf ? (localPhoto == nil ? ownPhotoURL : nil) : person?.photoURL
         )
@@ -272,8 +306,8 @@ struct ProfileScreen: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 32)
-                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(height: 36)
+                .background(Theme.fill, in: Capsule())
         }
         .buttonStyle(XPress())
     }
@@ -291,10 +325,10 @@ struct ProfileScreen: View {
         } label: {
             Text(followsThem ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(followsThem ? Theme.textPrimary : Theme.onInk)
+                .foregroundStyle(followsThem ? Theme.textPrimary : Theme.onBrand)
                 .frame(maxWidth: .infinity)
-                .frame(height: 32)
-                .background(followsThem ? Theme.fill : Theme.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(height: 36)
+                .background(followsThem ? Theme.fill : Theme.brand, in: Capsule())
         }
         .buttonStyle(XPress())
     }
@@ -419,8 +453,9 @@ struct ProfileScreen: View {
 
     private func routeTile(_ route: RemoteRoute) -> some View {
         let plan = route.plan(chinese: chinese)
+        let title = route.title(chinese: chinese)
         return ProfileRouteTile(
-            title: route.title(chinese: chinese),
+            title: title,
             meta: RouteText.meta(plan, chinese: chinese),
             likes: route.likeCount + (route.liked ? 1 : 0),
             liked: route.liked,
@@ -428,13 +463,17 @@ struct ProfileScreen: View {
             cover: route,
             plan: plan,
             onOpen: { open(route) },
-            onLike: { Task { await content.toggleLike(route.id) } }
+            onLike: { Task { await content.toggleLike(route.id) } },
+            onDelete: isSelf ? {
+                pendingDelete = DeleteTarget(id: route.id, title: title, shared: route.isShared)
+            } : nil
         )
     }
 
     private func planTile(_ plan: Itinerary) -> some View {
-        ProfileRouteTile(
-            title: plan.title,
+        let title = plan.localizedTitle(chinese: chinese)
+        return ProfileRouteTile(
+            title: title,
             meta: RouteText.meta(plan, chinese: chinese),
             likes: nil,
             liked: false,
@@ -445,7 +484,10 @@ struct ProfileScreen: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onOpenPlan(plan)
             },
-            onLike: {}
+            onLike: {},
+            onDelete: isSelf ? {
+                pendingDelete = DeleteTarget(id: plan.id, title: title, shared: false)
+            } : nil
         )
     }
 
@@ -464,33 +506,19 @@ struct ProfileScreen: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: tab == 0 || !isSelf ? "square.and.arrow.up" : "point.topleft.down.to.point.bottomright.curvepath")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(Theme.textSecondary)
-                .accessibilityHidden(true)
-            Text(tab == 0 || !isSelf
+        EmptyState(
+            tab == 0 || !isSelf
                 ? (chinese ? zh("尚未分享路線") : "No shared routes")
-                : (chinese ? zh("尚未有路線") : "No routes yet"))
-                .font(.title3.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.center)
-            Text(!isSelf
+                : (chinese ? zh("尚未有路線") : "No routes yet"),
+            message: !isSelf
                 ? (chinese ? zh("這個人尚未分享路線。") : "This person hasn't shared a route yet.")
                 : (tab == 0
                     ? (chinese ? zh("上傳到社群的路線會顯示在這裡。") : "Routes you upload to the community show up here.")
-                    : (chinese ? zh("你規劃的路線會留在這裡。") : "Routes you plan stay here.")))
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-            if isSelf, tab == 1 {
-                InkButton(chinese ? zh("規劃路線") : "Plan a route", size: .compact, fullWidth: false, action: onPlan)
-                    .padding(.top, 8)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 40)
-        .padding(.vertical, 48)
+                    : (chinese ? zh("你規劃的路線會留在這裡。") : "Routes you plan stay here.")),
+            symbol: tab == 0 || !isSelf ? "square.and.arrow.up" : "point.topleft.down.to.point.bottomright.curvepath",
+            actionTitle: isSelf && tab == 1 ? (chinese ? zh("規劃路線") : "Plan a route") : nil,
+            action: isSelf && tab == 1 ? onPlan : nil
+        )
     }
 
     private func refreshCounts() async {
@@ -534,30 +562,36 @@ private struct ProfileRouteTile: View {
     var plan: Itinerary
     var onOpen: () -> Void
     var onLike: () -> Void
+    var onDelete: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
     private var chinese: Bool { locale.prefersChinese }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Color.clear
-                        .aspectRatio(ratio, contentMode: .fit)
-                        .overlay { picture }
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Text(title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 8)
-                }
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 8) {
+                Color.clear
+                    .aspectRatio(ratio, contentMode: .fit)
+                    .overlay { picture }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { onOpen() }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                guard let onDelete else { return }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onDelete()
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: chinese ? zh("刪除") : "Delete") { onDelete?() }
             HStack(spacing: 6) {
                 Text(meta)
                     .font(.caption)
@@ -659,17 +693,12 @@ private struct FollowListSheet: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if shown.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "person.2")
-                        .font(.system(size: 32, weight: .light))
-                        .foregroundStyle(Theme.textSecondary)
-                        .accessibilityHidden(true)
-                    Text(tab == 0
+                EmptyState(
+                    tab == 0
                         ? (chinese ? zh("尚未有追蹤者") : "No followers yet")
-                        : (chinese ? zh("尚未追蹤任何人") : "Not following anyone yet"))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                }
+                        : (chinese ? zh("尚未追蹤任何人") : "Not following anyone yet"),
+                    symbol: "person.2"
+                )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -698,12 +727,7 @@ private struct FollowListSheet: View {
                 onOpenAuthor(person.id)
             } label: {
                 HStack(spacing: 12) {
-                    XAvatar(
-                        size: 44,
-                        initial: (person.avatarTint ?? "").isEmpty ? nil : name,
-                        tint: person.tint,
-                        photoURL: person.photoURL
-                    )
+                    XAvatar(size: 44, photoURL: person.photoURL)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name)
                             .font(.subheadline.weight(.semibold))
@@ -726,10 +750,10 @@ private struct FollowListSheet: View {
                 } label: {
                     Text(follows ? (chinese ? zh("追蹤中") : "Following") : (chinese ? zh("追蹤") : "Follow"))
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(follows ? Theme.textPrimary : Theme.onInk)
+                        .foregroundStyle(follows ? Theme.textPrimary : Theme.onBrand)
                         .padding(.horizontal, 14)
-                        .frame(height: 30)
-                        .background(follows ? Theme.fill : Theme.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(height: 32)
+                        .background(follows ? Theme.fill : Theme.brand, in: Capsule())
                 }
                 .buttonStyle(XPress())
             }
@@ -745,5 +769,73 @@ private struct FollowListSheet: View {
         followers = await loadedFollowers
         following = await loadedFollowing
         loading = false
+    }
+}
+
+/// Posts by other users that the signed-in person bookmarked.
+struct SavedPostsScreen: View {
+    var onOpenNote: (UUID) -> Void
+    var onOpenAuthor: (UUID) -> Void
+
+    @Environment(\.locale) private var locale
+    @Environment(ContentStore.self) private var content
+
+    private var chinese: Bool { locale.prefersChinese }
+    private var posts: [RemoteRoute] { content.savedPosts }
+
+    var body: some View {
+        ScrollView {
+            if posts.isEmpty {
+                EmptyState(
+                    chinese ? zh("尚未收藏貼文") : "No saved posts yet",
+                    message: chinese ? zh("收藏其他人的路線貼文後，會顯示在這裡。") : "Bookmark other people's posts and they'll show up here.",
+                    symbol: "bookmark"
+                )
+            } else {
+                let left = posts.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+                let right = posts.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
+                HStack(alignment: .top, spacing: 8) {
+                    LazyVStack(spacing: 14) {
+                        ForEach(left) { route in
+                            tile(route)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    LazyVStack(spacing: 14) {
+                        ForEach(right) { route in
+                            tile(route)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .refreshable { await content.refreshMyRoutes() }
+        .task { if posts.isEmpty { await content.refreshMyRoutes() } }
+        .shrinksTabBar()
+        .navigationTitle(chinese ? zh("已收藏貼文") : "Saved posts")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarRole(.editor)
+        .toolbarBackground(Theme.surface, for: .navigationBar)
+        .background(Theme.surface.ignoresSafeArea())
+    }
+
+    private func tile(_ route: RemoteRoute) -> some View {
+        NoteTile(
+            route: route,
+            chinese: chinese,
+            onOpen: {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenNote(route.id)
+            },
+            onOpenAuthor: { onOpenAuthor(route.author.id) },
+            onLike: { Task { await content.toggleLike(route.id) } }
+        )
     }
 }

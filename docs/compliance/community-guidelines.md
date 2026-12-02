@@ -7,7 +7,7 @@ OpenTrace is for exploring Hong Kong together — not for meeting strangers for 
 - Share routes you have walked or carefully researched.
 - Use clear titles; tip text should help other walkers.
 - Report spam, harassment, hate, sexual content or dangerous misinfo.
-- Accept that titles, descriptions and tips are checked with **Microsoft Azure AI Content Safety** before going live.
+- Accept that titles, descriptions and tips are checked for blocked words and can be held for a moderator before they appear on Home.
 
 ## Don’t
 

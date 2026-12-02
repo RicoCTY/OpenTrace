@@ -177,12 +177,25 @@ private struct WikidataEntities: Decodable {
 }
 
 /// Limits how many Wikimedia API lookups run at once; image downloads themselves are not limited.
+/// Also pauses lookups briefly after a transport failure so unreachable networks do not spam sockets.
 private actor LookupGate {
     private var running = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var blockedUntil: Date?
     private let limit: Int
 
     init(limit: Int) { self.limit = limit }
+
+    func isBlocked() -> Bool {
+        guard let blockedUntil else { return false }
+        if Date() < blockedUntil { return true }
+        self.blockedUntil = nil
+        return false
+    }
+
+    func noteTransportFailure() {
+        blockedUntil = Date().addingTimeInterval(60)
+    }
 
     func enter() async {
         if running < limit {
@@ -201,6 +214,12 @@ private actor LookupGate {
     }
 }
 
+private enum LookupOutcome<T: Sendable>: Sendable {
+    case value(T)
+    case empty
+    case unreachable
+}
+
 @MainActor
 final class PlacePhotoStore {
     struct Photo {
@@ -215,6 +234,8 @@ final class PlacePhotoStore {
         configuration.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 150 << 20)
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.httpMaximumConnectionsPerHost = 6
+        configuration.timeoutIntervalForRequest = 8
+        configuration.timeoutIntervalForResource = 15
         configuration.httpAdditionalHeaders = ["User-Agent": "OpenTrace/1.0 (iOS; Hong Kong walking routes)"]
         return URLSession(configuration: configuration)
     }()
@@ -257,8 +278,15 @@ final class PlacePhotoStore {
             var ref = known ?? self.refs[key]?.photo
             let missed = self.misses[key] != nil
             if ref == nil, !missed {
-                ref = await Self.wikidata(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude)
-                if let ref { self.remember(ref, for: key, place: name) } else { self.rememberMiss(key) }
+                switch await Self.wikidata(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude) {
+                case .value(let found):
+                    ref = found
+                    self.remember(found, for: key, place: name)
+                case .empty:
+                    self.rememberMiss(key)
+                case .unreachable:
+                    break
+                }
             }
             if let ref, let image = await Self.image(ref, large: large) {
                 return Photo(image: image, ref: ref)
@@ -310,33 +338,75 @@ final class PlacePhotoStore {
 
     // MARK: Wikimedia Commons
 
-    nonisolated private static func request<T: Decodable>(_ host: String, _ items: [String: String], as type: T.Type) async -> T? {
+    nonisolated private static func request<T: Decodable & Sendable>(_ host: String, _ items: [String: String], as type: T.Type) async -> LookupOutcome<T> {
+        guard !Task.isCancelled else { return .unreachable }
+        if await gate.isBlocked() { return .unreachable }
         var components = URLComponents(string: "https://\(host)/w/api.php")!
         components.queryItems = (items.merging(["format": "json", "formatversion": "2"]) { a, _ in a })
             .map { URLQueryItem(name: $0.key, value: $0.value) }
-        guard let url = components.url else { return nil }
+        guard let url = components.url else { return .empty }
         await gate.enter()
-        var data: Data?
-        for attempt in 0..<3 {
-            if let (body, response) = try? await session.data(from: url) {
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                if status == 200 { data = body; break }
-                if status != 429 { break }
+        var outcome: LookupOutcome<T> = .empty
+        let blocked = await gate.isBlocked()
+        if Task.isCancelled || blocked {
+            outcome = .unreachable
+        } else {
+            for attempt in 0..<3 {
+                do {
+                    let (body, response) = try await session.data(from: url)
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    if status == 200 {
+                        if let decoded = try? JSONDecoder().decode(T.self, from: body) {
+                            outcome = .value(decoded)
+                        } else {
+                            outcome = .empty
+                        }
+                        break
+                    }
+                    if status == 429, attempt < 2 {
+                        try? await Task.sleep(for: .seconds(Double(attempt + 1)))
+                        continue
+                    }
+                    outcome = .empty
+                    break
+                } catch is CancellationError {
+                    outcome = .unreachable
+                    break
+                } catch let error as URLError where error.code == .cancelled {
+                    outcome = .unreachable
+                    break
+                } catch {
+                    await gate.noteTransportFailure()
+                    outcome = .unreachable
+                    break
+                }
             }
-            try? await Task.sleep(for: .seconds(Double(attempt + 1)))
         }
         await gate.leave()
-        return data.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        return outcome
     }
 
-    nonisolated private static func wikidata(name: String, latitude: Double, longitude: Double) async -> PhotoRef? {
-        guard let search = await request("www.wikidata.org", [
+    nonisolated private static func wikidata(name: String, latitude: Double, longitude: Double) async -> LookupOutcome<PhotoRef> {
+        let searchOutcome = await request("www.wikidata.org", [
             "action": "wbsearchentities", "search": name, "language": "en", "type": "item", "limit": "7",
-        ], as: WikidataSearch.self), !search.search.isEmpty else { return nil }
+        ], as: WikidataSearch.self)
+        let search: WikidataSearch
+        switch searchOutcome {
+        case .value(let value): search = value
+        case .empty: return .empty
+        case .unreachable: return .unreachable
+        }
+        guard !search.search.isEmpty else { return .empty }
         let ids = search.search.map(\.id)
-        guard let entities = await request("www.wikidata.org", [
+        let entitiesOutcome = await request("www.wikidata.org", [
             "action": "wbgetentities", "ids": ids.joined(separator: "|"), "props": "claims|labels", "languages": "en",
-        ], as: WikidataEntities.self) else { return nil }
+        ], as: WikidataEntities.self)
+        let entities: WikidataEntities
+        switch entitiesOutcome {
+        case .value(let value): entities = value
+        case .empty: return .empty
+        case .unreachable: return .unreachable
+        }
         let wanted = keywords(name)
         for id in ids {
             guard let entity = entities.entities[id],
@@ -345,17 +415,26 @@ final class PlacePhotoStore {
                   GeoMath.distanceMeters(fromLat: latitude, fromLon: longitude, toLat: point.latitude, toLon: point.longitude) < 3_000 else { continue }
             let label = entity.labels?["en"]?.value ?? ""
             if !wanted.isEmpty, Double(wanted.intersection(keywords(label)).count) / Double(wanted.count) < 0.75 { continue }
-            guard let result = await request("commons.wikimedia.org", [
+            switch await request("commons.wikimedia.org", [
                 "action": "query", "titles": "File:\(file)", "prop": "imageinfo", "iiprop": "url|mime|extmetadata",
                 "iiurlwidth": "500", "iiextmetadatafilter": "Artist|LicenseShortName|NonFree",
-            ], as: CommonsResult.self) else { return nil }
-            return result.query?.pages?.compactMap { ref(from: $0.imageinfo?.first) }.first
+            ], as: CommonsResult.self) {
+            case .value(let result):
+                if let found = result.query?.pages?.compactMap({ ref(from: $0.imageinfo?.first) }).first {
+                    return .value(found)
+                }
+                return .empty
+            case .empty:
+                return .empty
+            case .unreachable:
+                return .unreachable
+            }
         }
-        return nil
+        return .empty
     }
 
     nonisolated private static func commonsNearby(name: String, latitude: Double, longitude: Double) async -> (match: PhotoRef?, nearest: PhotoRef?) {
-        guard let result = await request("commons.wikimedia.org", [
+        guard case .value(let result) = await request("commons.wikimedia.org", [
             "action": "query", "generator": "geosearch", "ggscoord": "\(latitude)|\(longitude)", "ggsradius": "500",
             "ggslimit": "20", "ggsnamespace": "6", "prop": "imageinfo|coordinates",
             "codistancefrompoint": "\(latitude)|\(longitude)", "iiprop": "url|mime|extmetadata", "iiurlwidth": "500",

@@ -18,7 +18,7 @@ No harassment, illegal content, spam, scraping of third-party sites (including O
 
 ## AI itineraries
 
-AI plans are suggestions only — not safety, medical or accessibility guarantees. Always follow live weather warnings, road rules and your own judgement. Azure processes prompts under our Privacy Policy after you consent.
+AI plans are suggestions only — not safety, medical or accessibility guarantees. Always follow live weather warnings, road rules and your own judgement. DeepSeek processes prompts under our Privacy Policy when you ask for a plan or a community draft.
 
 ## Open data
 

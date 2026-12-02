@@ -208,10 +208,10 @@ struct GuideCard: View {
                             Text(chinese ? zh("規劃路線") : "Plan my route")
                         }
                     }
-                    .font(.body.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.onBrand)
-                    .padding(.horizontal, 22)
-                    .frame(height: 48)
+                    .padding(.horizontal, 20)
+                    .frame(height: 44)
                     .background(Theme.brand, in: Capsule())
                 }
                 .buttonStyle(XPress())

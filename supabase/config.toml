@@ -1,5 +1,5 @@
 # OpenTrace Supabase local / project config.
-# Secrets live in the dashboard or CI — never commit them here.
+# Secrets live in the dashboard — never commit them here.
 
 project_id = "opentrace"
 

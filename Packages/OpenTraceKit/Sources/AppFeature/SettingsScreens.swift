@@ -136,21 +136,34 @@ struct AccountInfoScreen: View {
     @Environment(\.locale) private var locale
     @Environment(ContentStore.self) private var content
     @Environment(SessionStore.self) private var session
+    @AppStorage(LocalProfile.nameKey) private var storedName = ""
+    @AppStorage(LocalProfile.handleKey) private var storedHandle = ""
+    @AppStorage(LocalProfile.bioKey) private var storedBio = ""
+    @AppStorage(LocalProfile.avatarRevisionKey) private var avatarRevision = 0
     @State private var name = ""
     @State private var handle = ""
     @State private var bio = ""
     @State private var tint = ""
     @State private var photoItem: PhotosPickerItem?
     @State private var picked: UIImage?
+    @State private var localPhoto: UIImage?
     @State private var loaded = false
     @State private var saving = false
     @State private var message: String?
+    @State private var savedNotice = false
     @State private var confirmSignOut = false
 
     private var chinese: Bool { locale.prefersChinese }
+    private var baselineName: String { content.profile?.displayName ?? storedName }
+    private var baselineHandle: String { content.profile?.handle ?? storedHandle }
+    private var baselineBio: String { content.profile?.bio ?? storedBio }
+    private var baselineTint: String { content.profile?.avatarTint ?? "" }
     private var changed: Bool {
-        guard let profile = content.profile else { return false }
-        return picked != nil || name != (profile.displayName ?? "") || handle != (profile.handle ?? "") || bio != (profile.bio ?? "") || tint != (profile.avatarTint ?? "")
+        picked != nil
+            || name.trimmingCharacters(in: .whitespacesAndNewlines) != baselineName.trimmingCharacters(in: .whitespacesAndNewlines)
+            || handle.trimmingCharacters(in: .whitespaces).lowercased() != baselineHandle.trimmingCharacters(in: .whitespaces).lowercased()
+            || bio.trimmingCharacters(in: .whitespacesAndNewlines) != baselineBio.trimmingCharacters(in: .whitespacesAndNewlines)
+            || tint != baselineTint
     }
 
     var body: some View {
@@ -173,11 +186,16 @@ struct AccountInfoScreen: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.top, -10)
-                field(chinese ? zh("簡介") : "Bio", text: $bio, placeholder: chinese ? zh("你喜歡怎樣遊覽香港？") : "How do you like to explore Hong Kong?", multiline: true)
+                field(chinese ? zh("簡介") : "Bio", text: $bio, placeholder: chinese ? zh("你喜歡怎樣遊覽香港？") : "How do you like to explore Hong Kong?", multiline: true, limit: 280)
                 if let message {
                     Text(message)
                         .font(.subheadline)
                         .foregroundStyle(Theme.danger)
+                }
+                if savedNotice {
+                    Label(chinese ? zh("已儲存個人檔案") : "Profile saved", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.success)
                 }
                 InkButton(chinese ? zh("儲存") : "Save", isLoading: saving, action: save)
                     .disabled(!changed || saving)
@@ -197,8 +215,19 @@ struct AccountInfoScreen: View {
         .scrollDismissesKeyboard(.immediately)
         .shrinksTabBar()
         .xNavigation(chinese ? zh("帳戶") : "Account")
-        .onAppear(perform: load)
+        .onAppear {
+            localPhoto = LocalAvatar.image()
+            load()
+        }
+        .task {
+            if content.profile == nil {
+                await content.refreshProfile()
+                if !changed { load(force: true) }
+            }
+        }
         .onChange(of: content.profile) { _, _ in if !changed { load(force: true) } }
+        .onChange(of: avatarRevision) { _, _ in localPhoto = LocalAvatar.image() }
+        .onChange(of: changed) { _, isDirty in if isDirty { savedNotice = false } }
         .confirmationDialog(chinese ? zh("要登出嗎？") : "Sign out of OpenTrace?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button(chinese ? zh("登出") : "Sign out", role: .destructive) {
                 Task { await session.signOut() }
@@ -211,24 +240,28 @@ struct AccountInfoScreen: View {
     private func load() { load(force: false) }
 
     private func load(force: Bool) {
-        guard force || !loaded, let profile = content.profile else { return }
-        name = profile.displayName ?? ""
-        handle = profile.handle ?? ""
-        bio = profile.bio ?? ""
-        tint = profile.avatarTint ?? ""
+        guard force || !loaded else { return }
+        if let profile = content.profile {
+            name = profile.displayName ?? ""
+            handle = profile.handle ?? ""
+            bio = profile.bio ?? ""
+            tint = profile.avatarTint ?? ""
+        } else {
+            name = storedName
+            handle = storedHandle
+            bio = storedBio
+            tint = ""
+        }
         loaded = true
     }
 
     private var avatarPicker: some View {
-        VStack(spacing: 8) {
+        let shownPhoto = picked ?? localPhoto
+        let remoteURL = shownPhoto == nil ? content.profile?.photoURL : nil
+        let avatar = XAvatar(size: 96, photo: shownPhoto, photoURL: remoteURL)
+        return VStack(spacing: 8) {
             PhotosPicker(selection: $photoItem, matching: .images) {
-                XAvatar(
-                    size: 96,
-                    initial: tint.isEmpty ? nil : name,
-                    tint: Color(hexString: tint),
-                    photo: picked ?? LocalAvatar.image(),
-                    photoURL: picked == nil && LocalAvatar.image() == nil ? content.profile?.photoURL : nil
-                )
+                avatar
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "camera.circle.fill")
                         .font(.system(size: 28))
@@ -245,6 +278,10 @@ struct AccountInfoScreen: View {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let image = UIImage(data: data) {
                         picked = image
+                        savedNotice = false
+                        message = nil
+                    } else {
+                        message = chinese ? zh("未能讀取所選相片，請選擇另一張。") : "Couldn't read that photo. Please try another one."
                     }
                 }
             }
@@ -262,18 +299,29 @@ struct AccountInfoScreen: View {
         }
         saving = true
         message = nil
+        savedNotice = false
+        let chosenImage = picked
         Task {
             defer { saving = false }
             do {
                 var uploaded: String?
-                if let picked, let jpeg = LocalAvatar.jpeg(picked) {
+                var uploadedJPEG: Data?
+                if let chosenImage, let jpeg = LocalAvatar.jpeg(chosenImage) {
                     uploaded = try await content.uploadAvatar(jpeg)
-                    try LocalAvatar.save(jpeg)
+                    uploadedJPEG = jpeg
                 }
                 try await content.updateProfile(name: name, handle: cleanHandle, bio: bio, tint: tint, avatarURL: uploaded)
+                if let uploadedJPEG {
+                    try? LocalAvatar.save(uploadedJPEG)
+                    localPhoto = UIImage(data: uploadedJPEG)
+                }
                 picked = nil
+                photoItem = nil
+                load(force: true)
+                savedNotice = true
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
+                Log.error("profile save failed: \(error)")
                 let text = String(describing: error)
                 message = text.contains("duplicate") || text.contains("23505")
                     ? (chinese ? zh("此帳戶名稱已被使用。") : "That handle is taken.")
@@ -282,11 +330,19 @@ struct AccountInfoScreen: View {
         }
     }
 
-    private func field(_ label: String, text: Binding<String>, placeholder: String, prefix: String? = nil, multiline: Bool = false) -> some View {
+    private func field(_ label: String, text: Binding<String>, placeholder: String, prefix: String? = nil, multiline: Bool = false, limit: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
+            HStack {
+                Text(label)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer()
+                if let limit {
+                    Text("\(text.wrappedValue.count)/\(limit)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(text.wrappedValue.count > limit ? Theme.danger : Theme.textSecondary)
+                }
+            }
             HStack(spacing: 2) {
                 if let prefix { Text(prefix).foregroundStyle(Theme.textSecondary) }
                 TextField(placeholder, text: text, axis: multiline ? .vertical : .horizontal)

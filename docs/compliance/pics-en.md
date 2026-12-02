@@ -14,16 +14,14 @@ OpenTrace. Contact: **support@opentrace.app**.
 |------|---------|
 | Apple / email account identifiers, profile fields | Create and manage your account |
 | Geohash-7 cells + visit day (not GPS traces) | Progress map, optional group sharing |
-| Rounded start (~100 m), preferences, optional note (with AI consent) | Generate walking itineraries via Microsoft Azure OpenAI |
+| Message, start point, preferences, place names from the on-device catalog | Generate walking itineraries and community drafts via DeepSeek |
 | Published routes and social graph | Share, moderate and personalise the feed |
-| Device diagnostics / analytics (no Ad ID, no coordinates in events) | Reliability and product improvement |
 | App Store transaction IDs (when credits ship) | Credit purchased AI plans |
 
 ## Classes of transferees
 
 - Supabase (Singapore) — hosting, auth, database  
-- Microsoft Azure — OpenAI itineraries and AI Content Safety / abuse monitoring  
-- Crash and analytics processors configured in the app  
+- DeepSeek (`api.deepseek.com`) — itineraries and community drafts  
 - Other users, only as you choose (groups, public routes)
 
 ## Retention and access

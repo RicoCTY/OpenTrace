@@ -5,7 +5,6 @@ import WTCore
 import WTDesignSystem
 import WTMap
 import FeatureExplore
-import WTBackend
 
 public struct RootTabView: View {
     @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
@@ -13,7 +12,11 @@ public struct RootTabView: View {
     @State private var tab = AppTab.home
     /// Whether the next tab sits to the right of the current one, so pages slide in from the right.
     @State private var slideForward = true
-    @State private var paths: [AppTab: [AppRoute]] = [:]
+    @State private var homePath: [AppRoute] = []
+    @State private var mapPath: [AppRoute] = []
+    @State private var askPath: [AppRoute] = []
+    @State private var routesPath: [AppRoute] = []
+    @State private var youPath: [AppRoute] = []
     @State private var chatLoad = 0
     @State private var chatSeed = ChatSeed(id: UUID(), messages: [])
     @State private var planSession = PlanSession()
@@ -51,18 +54,30 @@ public struct RootTabView: View {
     @State private var barShrink = HomeChrome()
     /// Chat history covers the AI page and slides in from the left, where its button sits.
     @State private var historyOpen = false
+    @State private var syncingUserItems = false
+    @State private var lastUserItemSync: Date?
     /// Home-indicator inset. The capsule sits over part of it, lower than the safe-area line.
     @State private var bottomSafe: CGFloat = 34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
 
     private var chinese: Bool { locale.prefersChinese }
     /// The home tab bar stays off the post page. It returns when that page is dismissed.
     private var viewingNote: Bool {
-        if case .note = paths[.home]?.last { return true }
+        if case .note = homePath.last { return true }
         return false
+    }
+    private var activePathCount: Int {
+        switch tab {
+        case .home: homePath.count
+        case .map: mapPath.count
+        case .ask: askPath.count
+        case .routes: routesPath.count
+        case .you: youPath.count
+        }
     }
     private var appearanceMode: AppearanceMode { AppearanceMode(rawValue: appearance) ?? .system }
     private var savedRoutes: [SavedRoute] { content.savedRoutes(chinese: chinese) }
@@ -88,11 +103,24 @@ public struct RootTabView: View {
         }
         .onAppear { appearanceMode.apply() }
         .onChange(of: appearance) { _, _ in appearanceMode.apply() }
-        .onChange(of: tab) { _, _ in
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, session.userID != nil {
+                Task { await syncUserItems() }
+            }
+        }
+        .onChange(of: historyOpen) { _, open in
+            if open, session.userID != nil {
+                Task { await syncUserItems() }
+            }
+        }
+        .onChange(of: tab) { _, newTab in
             homeChrome.reveal(animated: false)
             barShrink.reveal(animated: false)
+            if (newTab == .routes || newTab == .ask), session.userID != nil {
+                Task { await syncUserItems() }
+            }
         }
-        .onChange(of: paths) { _, _ in
+        .onChange(of: activePathCount) { _, _ in
             barShrink.reveal()
         }
     }
@@ -112,16 +140,39 @@ public struct RootTabView: View {
             conversations = []
             savedLinks = []
             chatSeed = ChatSeed(id: UUID(), messages: [])
-            paths = [:]
+            clearAllPaths()
+            lastUserItemSync = nil
             feedMemory = HomeFeedMemory()
             tab = .home
             clearShortcut()
             return
         }
         guard let new else { return }
+        // Never carry one account's local cache into another account.
+        if let owner = ChatLibrary.ownerID, owner != new {
+            ChatLibrary.clear()
+            conversations = []
+            chatSeed = ChatSeed(id: UUID(), messages: [])
+        }
+        if let owner = SavedLinkLibrary.ownerID, owner != new {
+            SavedLinkLibrary.clear()
+            savedLinks = []
+        }
+        ChatLibrary.setOwner(new)
+        SavedLinkLibrary.setOwner(new)
         await content.activate(userID: new)
-        if let merged = await sync.merge(.chats, local: conversations, updatedAt: \.updatedAt) {
+        await syncUserItems(force: true)
+    }
+
+    private func syncUserItems(force: Bool = false) async {
+        guard let userID = session.userID, !syncingUserItems else { return }
+        if !force, let last = lastUserItemSync, Date().timeIntervalSince(last) < 5 { return }
+        syncingUserItems = true
+        defer { syncingUserItems = false }
+        let userSync = UserItemSync(client: AppServices.shared.client, userID: userID)
+        if let merged = await userSync.merge(.chats, local: conversations, updatedAt: \.updatedAt) {
             conversations = ChatLibrary.trimmed(merged)
+            ChatLibrary.setOwner(userID)
             ChatLibrary.save(conversations)
             for record in conversations {
                 for message in record.messages {
@@ -129,16 +180,18 @@ public struct RootTabView: View {
                 }
             }
         }
-        if let merged = await sync.merge(.savedLinks, local: savedLinks, updatedAt: \.savedAt) {
+        if let merged = await userSync.merge(.savedLinks, local: savedLinks, updatedAt: \.savedAt) {
             savedLinks = merged.sorted { $0.savedAt > $1.savedAt }
+            SavedLinkLibrary.setOwner(userID)
             SavedLinkLibrary.save(savedLinks)
         }
+        lastUserItemSync = Date()
     }
 
     /// The capsule stays off the post page and while the keyboard is up. Every other page uses it.
     private var showsTabBar: Bool { !keyboardVisible && !viewingNote }
     /// The home feed drives the bar through `homeChrome`, which also slides its header. Every other page uses `barShrink`.
-    private var onHomeFeed: Bool { tab == .home && (paths[.home] ?? []).isEmpty }
+    private var onHomeFeed: Bool { tab == .home && homePath.isEmpty }
 
     /// The glass bar floats over every page. Each page reserves room for it with `TabBarClearance`,
     /// so lists scroll under the glass with their last row clear of it, and fixed content
@@ -152,9 +205,11 @@ public struct RootTabView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             if showsTabBar {
-                XTabBar(
+                FloatingTabBar(
                     selected: tab,
-                    compact: onHomeFeed ? homeChrome.progress : barShrink.progress,
+                    onHomeFeed: onHomeFeed,
+                    homeChrome: homeChrome,
+                    barShrink: barShrink,
                     onSelect: selectTab
                 )
                 .padding(.bottom, XTabBar.bottomGap)
@@ -174,7 +229,15 @@ public struct RootTabView: View {
                 onAsk: askAbout,
                 onSave: { saveRoute($0) },
                 onUpload: uploadRoute,
-                onRemoveFromCommunity: removeFromCommunity
+                onRemoveFromCommunity: removeFromCommunity,
+                onDelete: { target in
+                    if let route = savedRoutes.first(where: { $0.id == target.id }) {
+                        deleteRoute(route)
+                    } else {
+                        Task { await content.delete(target.id) }
+                    }
+                    presentedPlan = nil
+                }
             )
         }
         .task {
@@ -312,7 +375,8 @@ public struct RootTabView: View {
                     onOpenAuthor: openAuthor,
                     onEdit: { push(.account) },
                     onPlan: newPlan,
-                    onSettings: { push(.settings) }
+                    onSettings: { push(.settings) },
+                    onSavedPosts: { push(.savedPosts) }
                 )
             }
         }
@@ -338,10 +402,31 @@ public struct RootTabView: View {
     }
 
     private func pathBinding(_ owner: AppTab) -> Binding<[AppRoute]> {
-        Binding(
-            get: { paths[owner] ?? [] },
-            set: { paths[owner] = $0 }
-        )
+        switch owner {
+        case .home: $homePath
+        case .map: $mapPath
+        case .ask: $askPath
+        case .routes: $routesPath
+        case .you: $youPath
+        }
+    }
+
+    private func clearPath(for owner: AppTab) {
+        switch owner {
+        case .home: if !homePath.isEmpty { homePath = [] }
+        case .map: if !mapPath.isEmpty { mapPath = [] }
+        case .ask: if !askPath.isEmpty { askPath = [] }
+        case .routes: if !routesPath.isEmpty { routesPath = [] }
+        case .you: if !youPath.isEmpty { youPath = [] }
+        }
+    }
+
+    private func clearAllPaths() {
+        if !homePath.isEmpty { homePath = [] }
+        if !mapPath.isEmpty { mapPath = [] }
+        if !askPath.isEmpty { askPath = [] }
+        if !routesPath.isEmpty { routesPath = [] }
+        if !youPath.isEmpty { youPath = [] }
     }
 
     @ViewBuilder
@@ -358,6 +443,11 @@ public struct RootTabView: View {
                 onDelete: deleteLink
             )
             .toolbar(.hidden, for: .navigationBar)
+        case .savedPosts:
+            SavedPostsScreen(
+                onOpenNote: { push(.note($0)) },
+                onOpenAuthor: openAuthor
+            )
         case .settings:
             AppSettingsScreen(onOpen: push)
         case .appearance:
@@ -406,7 +496,7 @@ public struct RootTabView: View {
                 onPin: pinConversation,
                 onDelete: deleteConversation,
                 onNew: newPlan,
-                onClose: { paths[tab] = [] }
+                onClose: { clearPath(for: tab) }
             )
         }
     }
@@ -424,14 +514,14 @@ public struct RootTabView: View {
         homeChrome.reveal()
         homePlaceID = nil
         if next == tab {
-            paths[next] = []
+            clearPath(for: next)
         } else {
             slide(to: next)
         }
     }
 
     private func switchTo(_ next: AppTab) {
-        paths[next] = []
+        clearPath(for: next)
         slide(to: next)
     }
 
@@ -448,12 +538,13 @@ public struct RootTabView: View {
         guard next != tab else { return }
         let order = AppTab.allCases
         let forward = (order.firstIndex(of: next) ?? 0) > (order.firstIndex(of: tab) ?? 0)
-        let change = { withAnimation(reduceMotion ? nil : XTabBar.settle) { tab = next } }
         if forward == slideForward {
-            change()
+            withAnimation(reduceMotion ? nil : XTabBar.settle) { tab = next }
         } else {
             slideForward = forward
-            DispatchQueue.main.async(execute: change)
+            Task { @MainActor in
+                withAnimation(reduceMotion ? nil : XTabBar.settle) { tab = next }
+            }
         }
     }
 
@@ -464,7 +555,13 @@ public struct RootTabView: View {
     private func push(_ route: AppRoute) {
         dismissKeyboard()
         homeChrome.reveal(animated: false)
-        paths[tab, default: []].append(route)
+        switch tab {
+        case .home: homePath.append(route)
+        case .map: mapPath.append(route)
+        case .ask: askPath.append(route)
+        case .routes: routesPath.append(route)
+        case .you: youPath.append(route)
+        }
     }
 
     private func openAuthor(_ id: UUID) {
@@ -507,7 +604,8 @@ public struct RootTabView: View {
             openConversation(record)
         } else {
             let line = RouteText.routeLine(plan, chinese: routeChinese)
-            ask(routeChinese ? zh("請幫我修改「\(plan.title)」（\(line)）：") : "Change “\(plan.title)” (\(line)): ")
+            let title = plan.localizedTitle(chinese: routeChinese)
+            ask(routeChinese ? zh("請幫我修改「\(title)」（\(line)）：") : "Change “\(title)” (\(line)): ")
         }
     }
 
@@ -546,13 +644,15 @@ public struct RootTabView: View {
 
     private func pinConversation(_ record: ChatRecord) {
         guard let index = conversations.firstIndex(where: { $0.id == record.id }) else { return }
+        let now = Date()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
             conversations[index].pinned.toggle()
+            conversations[index].updatedAt = now
             conversations.sort(by: ChatLibrary.order)
         }
         ChatLibrary.save(conversations)
         if let saved = conversations.first(where: { $0.id == record.id }) {
-            Task { await sync.push(.chats, saved, updatedAt: Date()) }
+            Task { await sync.push(.chats, saved, updatedAt: saved.updatedAt) }
         }
     }
 
@@ -1173,5 +1273,23 @@ public struct RootTabView: View {
         if let alias = aliases[key] ?? aliases[ChineseScript.traditional(key)] { return alias }
         if key.contains("hong kong") || ChineseScript.traditional(typed).contains("香港") { return typed }
         return "\(typed), Hong Kong"
+    }
+}
+
+/// Isolates observation of `homeChrome.progress` and `barShrink.progress` so scrolling
+/// redraws only the tab bar capsule, never `RootTabView` or its `NavigationStack`.
+private struct FloatingTabBar: View {
+    var selected: AppTab
+    var onHomeFeed: Bool
+    let homeChrome: HomeChrome
+    let barShrink: HomeChrome
+    var onSelect: (AppTab) -> Void
+
+    var body: some View {
+        XTabBar(
+            selected: selected,
+            compact: onHomeFeed ? homeChrome.progress : barShrink.progress,
+            onSelect: onSelect
+        )
     }
 }

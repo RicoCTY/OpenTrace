@@ -129,7 +129,20 @@ struct PendingLink: Identifiable, Equatable {
 
 enum SavedLinkLibrary {
     private static let storageKey = "opentrace.saved.links.v1"
+    private static let ownerKey = "opentrace.saved.links.owner.v1"
     private static let limit = 300
+
+    static var ownerID: UUID? {
+        UserDefaults.standard.string(forKey: ownerKey).flatMap(UUID.init(uuidString:))
+    }
+
+    static func setOwner(_ userID: UUID?) {
+        if let userID {
+            UserDefaults.standard.set(userID.uuidString, forKey: ownerKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: ownerKey)
+        }
+    }
 
     static func load() -> [SavedLink] {
         guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [] }
@@ -141,6 +154,7 @@ enum SavedLinkLibrary {
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: storageKey)
+        UserDefaults.standard.removeObject(forKey: ownerKey)
     }
 
     static func save(_ links: [SavedLink]) {

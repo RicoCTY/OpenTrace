@@ -12,12 +12,11 @@ This Privacy Policy explains how OpenTrace (“we”, “the app”) collects, u
 - **Itinerary planning (with consent):** a start point rounded on device to about 100 m, preferences (time, interests, group type, modes), and an optional short note.
 - **Social:** routes you publish, likes, saves, follows, blocks, reports, group membership and shared cell progress when you opt in.
 - **Purchases (later):** App Store transaction identifiers to credit AI plans; purchased credits do not expire.
-- **Diagnostics:** crash reports (no advertising ID) and privacy-preserving analytics events that exclude coordinates and free text.
 
 ## 2. Where processing happens
 
 - **Supabase** hosts authentication, database and Edge Functions in **Singapore** (no Hong Kong region available).
-- **Microsoft Azure** (Southeast Asia / other supported regions for Content Safety) powers itinerary generation and text moderation. Azure may apply **abuse monitoring** on API use. We call Azure OpenAI with `store: false` so prompts/responses are not retained for model training by that API configuration.
+- **DeepSeek** (`api.deepseek.com`) generates walking itineraries and community drafts from the device. A request can include your message, a start point, preferences, and place names from the on-device catalog.
 - Open weather and transit live data may be requested from Hong Kong public APIs (e.g. HKO, operator arrival APIs) from the device or server.
 
 ## 3. Purposes
@@ -26,7 +25,7 @@ Provide the map and progress features; sync explored cells; optional group shari
 
 ## 4. Sharing
 
-We do not sell personal data. We share with processors (Supabase, Azure, analytics/crash vendors) under contracts; with group members only for cells you choose to share; with the public when you publish a route; and when required by law.
+We do not sell personal data. We share with processors (Supabase and DeepSeek) under contracts; with group members only for cells you choose to share; with the public when you publish a route; and when required by law.
 
 ## 5. Retention
 

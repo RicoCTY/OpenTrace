@@ -35,8 +35,8 @@ struct ChatHistoryScreen: View {
                 historyList
             }
             .scrollDismissesKeyboard(.immediately)
+            .shrinksTabBar()
         }
-        .shrinksTabBar()
         .xNavigation(chinese ? zh("對話紀錄") : "Chat History")
         .toolbar {
             if let onClose {
@@ -71,17 +71,19 @@ struct ChatHistoryScreen: View {
     private var historyList: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if conversations.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(chinese ? zh("尚未有對話") : "No chats yet")
-                        .font(.title3.weight(.heavy))
-                        .foregroundStyle(Theme.textPrimary)
-                    Text(chinese ? zh("向 AI 查詢路線，對話會保存在這裡。") : "Ask the AI for a route and your chats stay here.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                    InkButton(chinese ? zh("開始新對話") : "Start a chat", size: .compact, fullWidth: false, action: onNew)
-                        .padding(.top, 8)
-                }
-                .padding(20)
+                EmptyState(
+                    chinese ? zh("尚未有對話") : "No chats yet",
+                    message: chinese ? zh("向 AI 查詢路線，對話會保存在這裡。") : "Ask the AI for a route and your chats stay here.",
+                    symbol: "bubble.left.and.bubble.right",
+                    actionTitle: chinese ? zh("開始新對話") : "Start a chat",
+                    action: onNew
+                )
+            } else if filtered.isEmpty {
+                EmptyState(
+                    chinese ? zh("找不到相關對話") : "No matching chats",
+                    message: chinese ? zh("試試其他關鍵字。") : "Try a different search term.",
+                    symbol: "magnifyingglass"
+                )
             } else {
                 let pinned = filtered.filter(\.pinned)
                 let recent = filtered.filter { !$0.pinned }

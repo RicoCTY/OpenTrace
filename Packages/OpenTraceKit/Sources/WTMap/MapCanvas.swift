@@ -115,9 +115,9 @@ public struct MapCanvas: UIViewRepresentable {
     }
 
     public func makeUIView(context: Context) -> MKMapView {
-        let map = MKMapView(frame: .zero)
+        // Non-zero initial frame prevents CAMetalLayer from logging a 0x0 drawable before first layout.
+        let map = MKMapView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         map.delegate = context.coordinator
-        map.showsUserLocation = true
         map.showsCompass = false
         map.overrideUserInterfaceStyle = .light
         map.pointOfInterestFilter = .excludingAll
@@ -129,12 +129,21 @@ public struct MapCanvas: UIViewRepresentable {
             center: CLLocationCoordinate2D(latitude: 22.33, longitude: 114.16),
             span: MKCoordinateSpan(latitudeDelta: 1.2, longitudeDelta: 1.4)
         )
-        map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: boundary)
+        // Build the boundary from MKMapRect instead of coordinateRegion to avoid an iOS MapKit bug
+        // that swaps lat/lon when converting a coordinateRegion camera boundary to tile points.
+        map.cameraBoundary = MKMapView.CameraBoundary(mapRect: Self.mapRect(boundary))
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 200, maxCenterCoordinateDistance: 80_000)
-        map.setRegion(state.region, animated: false)
+        if CLLocationCoordinate2DIsValid(state.region.center) {
+            map.setRegion(state.region, animated: false)
+        }
         map.layoutMargins = UIEdgeInsets(top: topInset, left: 12, bottom: bottomInset, right: 12)
         context.coordinator.startHeading(on: map)
         return map
+    }
+
+    public static func dismantleUIView(_ map: MKMapView, coordinator: MapCoordinator) {
+        coordinator.stop()
+        map.delegate = nil
     }
 
     public func updateUIView(_ map: MKMapView, context: Context) {
@@ -142,14 +151,20 @@ public struct MapCanvas: UIViewRepresentable {
         context.coordinator.onSelect = onSelect
         context.coordinator.onBackgroundTap = onBackgroundTap
         context.coordinator.onUserZoom = onUserZoom
-        map.layoutMargins = UIEdgeInsets(top: topInset, left: 12, bottom: bottomInset, right: 12)
+        let margins = UIEdgeInsets(top: topInset, left: 12, bottom: bottomInset, right: 12)
+        if map.layoutMargins != margins {
+            map.layoutMargins = margins
+        }
         if context.coordinator.appliedLocate != locateToken {
             context.coordinator.appliedLocate = locateToken
-            if locateToken > 0, !context.coordinator.recenter(map) {
-                context.coordinator.pendingLocate = true
+            if locateToken > 0 {
+                context.coordinator.ensureLocationAuthorized(on: map)
+                if !context.coordinator.recenter(map) {
+                    context.coordinator.pendingLocate = true
+                }
             }
         }
-        if context.coordinator.appliedFocus != focusToken {
+        if context.coordinator.appliedFocus != focusToken, map.bounds.width > 0, map.bounds.height > 0 {
             context.coordinator.appliedFocus = focusToken
             focus(map, animated: true)
         }
@@ -159,13 +174,15 @@ public struct MapCanvas: UIViewRepresentable {
     }
 
     private func focus(_ map: MKMapView, animated: Bool) {
+        guard map.bounds.width > 0, map.bounds.height > 0 else { return }
         if route.count >= 2, !state.regionOverridesRoute {
-            var coordinates = route
+            var coordinates = route.filter(CLLocationCoordinate2DIsValid)
+            guard coordinates.count >= 2 else { return }
             let line = MKPolyline(coordinates: &coordinates, count: coordinates.count)
             // MKMapView already insets the fit by layoutMargins (the panel height), so this is only breathing room.
             let padding = UIEdgeInsets(top: 24, left: 28, bottom: 48, right: 28)
             map.setVisibleMapRect(line.boundingMapRect, edgePadding: padding, animated: animated)
-        } else {
+        } else if CLLocationCoordinate2DIsValid(state.region.center) {
             // A map rect, unlike a region, is fitted inside layoutMargins, so the sheet never covers the middle.
             map.setVisibleMapRect(Self.mapRect(state.region), edgePadding: .zero, animated: animated)
         }
@@ -173,8 +190,12 @@ public struct MapCanvas: UIViewRepresentable {
 
     private static func mapRect(_ region: MKCoordinateRegion) -> MKMapRect {
         let span = region.span
-        let corner = MKMapPoint(CLLocationCoordinate2D(latitude: region.center.latitude + span.latitudeDelta / 2, longitude: region.center.longitude - span.longitudeDelta / 2))
-        let opposite = MKMapPoint(CLLocationCoordinate2D(latitude: region.center.latitude - span.latitudeDelta / 2, longitude: region.center.longitude + span.longitudeDelta / 2))
+        let north = min(85.0, max(-85.0, region.center.latitude + span.latitudeDelta / 2))
+        let south = min(85.0, max(-85.0, region.center.latitude - span.latitudeDelta / 2))
+        let west = min(180.0, max(-180.0, region.center.longitude - span.longitudeDelta / 2))
+        let east = min(180.0, max(-180.0, region.center.longitude + span.longitudeDelta / 2))
+        let corner = MKMapPoint(CLLocationCoordinate2D(latitude: north, longitude: west))
+        let opposite = MKMapPoint(CLLocationCoordinate2D(latitude: south, longitude: east))
         return MKMapRect(x: min(corner.x, opposite.x), y: min(corner.y, opposite.y), width: abs(opposite.x - corner.x), height: abs(opposite.y - corner.y))
     }
 
@@ -265,17 +286,50 @@ public final class MapCoordinator: NSObject, MKMapViewDelegate, CLLocationManage
 
     func startHeading(on map: MKMapView) {
         headingMap = map
-        guard CLLocationManager.headingAvailable() else { return }
         headingManager.delegate = self
+        applyLocationAuthorization(headingManager.authorizationStatus, on: map)
+        guard CLLocationManager.headingAvailable() else { return }
         headingManager.headingFilter = 2
         headingManager.startUpdatingHeading()
     }
 
+    func ensureLocationAuthorized(on map: MKMapView) {
+        let status = headingManager.authorizationStatus
+        applyLocationAuthorization(status, on: map)
+        if status == .notDetermined {
+            headingManager.requestWhenInUseAuthorization()
+        }
+    }
+
+    func stop() {
+        headingManager.stopUpdatingHeading()
+        headingManager.delegate = nil
+        fogLink?.invalidate()
+        fogLink = nil
+        regionWork?.cancel()
+        regionWork = nil
+    }
+
+    private func applyLocationAuthorization(_ status: CLAuthorizationStatus, on map: MKMapView) {
+        let authorized = status == .authorizedWhenInUse || status == .authorizedAlways
+        if map.showsUserLocation != authorized {
+            map.showsUserLocation = authorized
+        }
+    }
+
+    nonisolated public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor [weak self] in
+            guard let self, let map = self.headingMap else { return }
+            self.applyLocationAuthorization(status, on: map)
+        }
+    }
+
     nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let degrees = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        MainActor.assumeIsolated {
-            heading = degrees
-            updateHeadingView()
+        Task { @MainActor [weak self] in
+            self?.heading = degrees
+            self?.updateHeadingView()
         }
     }
 
@@ -556,6 +610,7 @@ private enum MapMarkers {
     }
 }
 
+@MainActor
 final class FogTicker: NSObject {
     weak var owner: MapCoordinator?
     weak var link: CADisplayLink?

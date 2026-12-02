@@ -21,46 +21,56 @@ enum PlaceCatalog {
 struct PlannerReply: Sendable {
     var text: String
     var plan: Itinerary?
+    var questions: [ChatQuestion] = []
     var suggestions: [String] = []
 }
 
-/// The words of a community post. The AI drafts it from a route; the user edits it before posting.
+/// The words of a community post in both English and Traditional Chinese.
+/// The AI drafts both languages from a route; the user edits their current language before posting.
 struct PostDraft: Sendable, Equatable {
     var title: String
+    var titleZh: String
     var caption: String
+    var captionZh: String
     var tags: [String]
     /// One tip per stop, keyed by stop id.
     var tips: [String: String]
+    var tipsZh: [String: String]
 }
 
 struct DeepSeekPlanner: Sendable {
     var apiKey: String
     var model: String
 
-    /// Drafts a post for the community feed from a route. Returns nil when the AI can't be reached.
+    private static let traditionalChineseRule =
+        "Traditional Chinese as written in Hong Kong, using standard written Chinese (not Cantonese colloquial wording such as 嘅, 咗, 喺, 唔)"
+
+    /// Drafts a bilingual post (English + Traditional Chinese) for the community feed from a route.
+    /// Returns nil when the AI can't be reached.
     func writePost(for plan: Itinerary, chinese: Bool) async -> PostDraft? {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, !key.hasPrefix("$(") else { return nil }
         let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
-        let language = chinese ? ChineseScript.aiLanguage : "English"
         let stops = plan.stops.enumerated().map { index, stop in
-            "\(index + 1). id=\(stop.id) | \(stop.nameEn) | \(stop.nameZh) | \(stop.dwellMin) min | why: \(stop.why) | tip: \(stop.tip)"
+            "\(index + 1). id=\(stop.id) | \(stop.nameEn) | \(stop.nameZh) | \(stop.dwellMin) min | why: \(stop.localizedWhy(chinese: false)) / \(stop.localizedWhy(chinese: true)) | tip: \(stop.localizedTip(chinese: false)) / \(stop.localizedTip(chinese: true))"
         }.joined(separator: "\n")
         let legs = plan.legs.map { "\($0.fromName) to \($0.toName): \($0.mode), \($0.minutes) min" }.joined(separator: "\n")
         let system = """
-        You write posts for OpenTrace's community feed, where people in Hong Kong share walking routes, like a short Instagram or RedNote post.
-        Write in \(language). Sound like a friendly local who walked it, not an advert.
+        You write bilingual posts for OpenTrace's community feed, where people in Hong Kong share walking routes, like a short Instagram or RedNote post.
+        Write EVERY text field in BOTH natural English AND \(Self.traditionalChineseRule). Sound like a friendly local who walked it, not an advert.
         Reply with one json object and no markdown:
-        {"title": "...", "caption": "...", "tags": ["..."], "tips": {"<stop id>": "..."}}
-        - title: catchy and specific, under 40 characters (under 20 Chinese characters). No emoji, no hashtags.
-        - caption: two to four short sentences: who it suits, the feel of the walk, and one highlight. Under 280 characters.
-        - tags: three to five single lowercase words without #, such as food, harbour, heritage, rainyday.
-        - tips: one practical tip for every stop id given, under 100 characters each: best time, what to order, which exit, what to bring.
+        {"title": "...", "title_zh": "...", "caption": "...", "caption_zh": "...", "tags": ["..."], "tips": {"<stop id>": "..."}, "tips_zh": {"<stop id>": "..."}}
+        - title / title_zh: catchy and specific, under 40 English characters / under 20 Chinese characters. No emoji, no hashtags.
+        - caption / caption_zh: two to four short sentences: who it suits, the feel of the walk, and one highlight. Under 280 characters each.
+        - tags: three to five single lowercase English words without #, such as food, harbour, heritage, rainyday.
+        - tips / tips_zh: one practical tip for every stop id given, under 100 characters each: best time, what to order, which exit, what to bring.
         - Never include links, phone numbers, emails, prices you aren't sure of, or anyone's personal details.
         """
         let user = """
-        Route title: \(plan.title)
-        Summary: \(plan.summary)
+        Route title (EN): \(plan.localizedTitle(chinese: false))
+        Route title (ZH): \(plan.localizedTitle(chinese: true))
+        Summary (EN): \(plan.localizedSummary(chinese: false))
+        Summary (ZH): \(plan.localizedSummary(chinese: true))
         Length: \(plan.durationMin) min
         Stops:
         \(stops)
@@ -73,29 +83,91 @@ struct DeepSeekPlanner: Sendable {
             system: system,
             history: [("user", user)],
             temperature: 0.8,
-            maxTokens: 1200
+            maxTokens: 2000
         ) else { return nil }
         let json = ItineraryParser.strippedJSON(content)
         guard let data = json.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        let title = (object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let caption = (object["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let titleEn = (object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let titleZh = (object["title_zh"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let captionEn = (object["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let captionZh = (object["caption_zh"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let tags = ((object["tags"] as? [Any]) ?? [])
             .compactMap { ($0 as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased() }
             .filter { !$0.isEmpty }
         let known = Set(plan.stops.map(\.id))
-        var tips: [String: String] = [:]
+        var tipsEn: [String: String] = [:]
         for (id, value) in (object["tips"] as? [String: Any]) ?? [:] where known.contains(id) {
             if let tip = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tip.isEmpty {
-                tips[id] = String(tip.prefix(280))
+                tipsEn[id] = String(tip.prefix(280))
             }
         }
-        guard !title.isEmpty || !caption.isEmpty else { return nil }
+        var tipsZh: [String: String] = [:]
+        for (id, value) in (object["tips_zh"] as? [String: Any]) ?? [:] where known.contains(id) {
+            if let tip = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tip.isEmpty {
+                tipsZh[id] = String(tip.prefix(280))
+            }
+        }
+        guard !titleEn.isEmpty || !titleZh.isEmpty || !captionEn.isEmpty || !captionZh.isEmpty else { return nil }
+        let resolvedTitleEn = titleEn.isEmpty ? (titleZh.isEmpty ? plan.localizedTitle(chinese: false) : titleZh) : titleEn
+        let resolvedTitleZh = titleZh.isEmpty ? plan.localizedTitle(chinese: true) : titleZh
+        let resolvedCaptionEn = captionEn.isEmpty ? captionZh : captionEn
+        let resolvedCaptionZh = captionZh.isEmpty ? captionEn : captionZh
         return PostDraft(
-            title: String((title.isEmpty ? plan.title : title).prefix(120)),
-            caption: String(caption.prefix(2000)),
+            title: String(resolvedTitleEn.prefix(120)),
+            titleZh: String(resolvedTitleZh.prefix(120)),
+            caption: String(resolvedCaptionEn.prefix(2000)),
+            captionZh: String(resolvedCaptionZh.prefix(2000)),
             tags: Array(tags.prefix(5)),
-            tips: tips
+            tips: tipsEn,
+            tipsZh: tipsZh
+        )
+    }
+
+    /// Translates user-edited post fields into the paired language so both English and Chinese readers see matching text.
+    func translatePost(
+        title: String,
+        caption: String,
+        tips: [String: String],
+        toChinese: Bool
+    ) async -> (title: String, caption: String, tips: [String: String])? {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.hasPrefix("$(") else { return nil }
+        let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
+        let target = toChinese ? Self.traditionalChineseRule : "natural English"
+        let payload: [String: Any] = ["title": title, "caption": caption, "tips": tips]
+        guard let encoded = try? JSONSerialization.data(withJSONObject: payload),
+              let input = String(data: encoded, encoding: .utf8) else { return nil }
+        let system = """
+        Translate the given Hong Kong walking route post JSON into \(target).
+        Keep the tone friendly and natural like a local friend. Preserve all keys in "tips" unchanged.
+        Reply with one json object and no markdown:
+        {"title": "...", "caption": "...", "tips": {"<stop id>": "..."}}
+        """
+        guard let content = try? await complete(
+            apiKey: key,
+            model: chosenModel,
+            system: system,
+            history: [("user", input)],
+            temperature: 0.3,
+            maxTokens: 1400
+        ) else { return nil }
+        let json = ItineraryParser.strippedJSON(content)
+        guard let data = json.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let outTitle = (object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let outCaption = (object["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var outTips: [String: String] = [:]
+        for (id, value) in (object["tips"] as? [String: Any]) ?? [:] where tips[id] != nil {
+            if let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                outTips[id] = String(text.prefix(280))
+            }
+        }
+        guard !outTitle.isEmpty || !outCaption.isEmpty else { return nil }
+        return (
+            title: String((outTitle.isEmpty ? title : outTitle).prefix(120)),
+            caption: String((outCaption.isEmpty ? caption : outCaption).prefix(2000)),
+            tips: outTips
         )
     }
 
@@ -118,6 +190,53 @@ struct DeepSeekPlanner: Sendable {
             )
             try Task.checkCancellation()
             return Self.chatReply(content, catalog: catalog, chinese: chinese)
+        } catch _ where Task.isCancelled {
+            return PlannerReply(text: "", plan: nil)
+        } catch PlannerError.rejectedKey {
+            return PlannerReply(text: Self.rejectedKey(chinese), plan: nil)
+        } catch {
+            return PlannerReply(text: Self.failed(chinese), plan: nil)
+        }
+    }
+
+    /// Chats with the user about an existing route and returns an updated bilingual route when they ask to change it.
+    func editRoute(
+        current: Itinerary,
+        history: [(role: String, text: String)],
+        catalog: [CatalogPlace],
+        chinese: Bool
+    ) async -> PlannerReply {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.hasPrefix("$(") else {
+            return PlannerReply(text: Self.missingKey(chinese), plan: nil)
+        }
+        guard !catalog.isEmpty else {
+            return PlannerReply(text: Self.missingCatalog(chinese), plan: nil)
+        }
+        // Keep every existing stop parseable even if it came from outside the current place catalog.
+        let knownIDs = Set(catalog.map(\.id))
+        let extra = current.stops.filter { !knownIDs.contains($0.id) }.map { stop in
+            CatalogPlace(
+                id: stop.id,
+                nameEn: stop.nameEn,
+                nameZh: stop.nameZh,
+                category: "place",
+                latitude: stop.latitude,
+                longitude: stop.longitude
+            )
+        }
+        let mergedCatalog = catalog + extra
+        let chosenModel = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deepseek-flash" : model
+        do {
+            let content = try await complete(
+                apiKey: key,
+                model: chosenModel,
+                system: Self.editPrompt(current: current, catalog: mergedCatalog, chinese: chinese),
+                history: history,
+                temperature: 0.5
+            )
+            try Task.checkCancellation()
+            return Self.chatReply(content, catalog: mergedCatalog, chinese: chinese)
         } catch _ where Task.isCancelled {
             return PlannerReply(text: "", plan: nil)
         } catch PlannerError.rejectedKey {
@@ -150,11 +269,42 @@ struct DeepSeekPlanner: Sendable {
             .filter { !$0.isEmpty && $0.count <= 60 }
             .reduce(into: [String]()) { kept, item in if !kept.contains(item) { kept.append(item) } }
             .prefix(3)
-        if !words.isEmpty { return PlannerReply(text: words, plan: plan, suggestions: Array(suggestions)) }
+        let questions = parseQuestions(object["questions"])
+        if !words.isEmpty {
+            return PlannerReply(text: words, plan: plan, questions: plan == nil ? questions : [], suggestions: Array(suggestions))
+        }
         if let plan {
-            return PlannerReply(text: plan.summary.isEmpty ? madePlan(chinese) : plan.summary, plan: plan, suggestions: Array(suggestions))
+            let summary = plan.localizedSummary(chinese: chinese)
+            return PlannerReply(text: summary.isEmpty ? madePlan(chinese) : summary, plan: plan, suggestions: Array(suggestions))
+        }
+        if !questions.isEmpty {
+            let lead = chinese ? zh("先了解幾個細節，幫你規劃更合適的路線：") : "Tell me a bit more so I can tailor the best route:"
+            return PlannerReply(text: lead, plan: nil, questions: questions, suggestions: Array(suggestions))
         }
         return PlannerReply(text: object["plan"] is [String: Any] ? noMatch(chinese) : failed(chinese), plan: nil)
+    }
+
+    private static func parseQuestions(_ raw: Any?) -> [ChatQuestion] {
+        guard let list = raw as? [[String: Any]] else { return [] }
+        var result: [ChatQuestion] = []
+        for (index, item) in list.prefix(4).enumerated() {
+            let prompt = (item["prompt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let options = ((item["options"] as? [Any]) ?? [])
+                .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && $0.count <= 40 }
+                .reduce(into: [String]()) { kept, value in if !kept.contains(value) { kept.append(value) } }
+                .prefix(6)
+            guard !prompt.isEmpty, options.count >= 2 else { continue }
+            let id = (item["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let multi = (item["multi_select"] as? Bool) ?? (item["multiSelect"] as? Bool) ?? false
+            result.append(ChatQuestion(
+                id: (id?.isEmpty == false ? id! : "q-\(index)"),
+                prompt: String(prompt.prefix(120)),
+                options: Array(options),
+                multiSelect: multi
+            ))
+        }
+        return result
     }
 
     /// Three different routes from one trip brief. Fewer than three can come back if some cannot be read.
@@ -282,61 +432,117 @@ struct DeepSeekPlanner: Sendable {
     }
 
     private static func systemPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
-        let language = chinese
-            ? "Write title, summary, why, tip, instruction, and safety_notes in \(ChineseScript.aiLanguage)."
-            : "Write title, summary, why, tip, instruction, and safety_notes in English."
-        return """
+        """
         You are OpenTrace's Hong Kong itinerary planner. Plan a day a local friend would actually recommend.
         Reply with one json object and no markdown.
         \(routeRules)
-        \(language)
+        Bilingual route output (required):
+        - Write title, summary, why, tip, instruction, and safety_notes in natural English.
+        - ALSO write title_zh, summary_zh, why_zh, tip_zh, instruction_zh, and safety_notes_zh in \(Self.traditionalChineseRule).
         EXAMPLE JSON OUTPUT:
-        {"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]}
+        {"title":"Central views","title_zh":"中環海濱漫步","summary":"A short walk along the harbour.","summary_zh":"沿著海濱輕鬆散步，欣賞維港景色。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[{"mode":"walk","minutes":8,"instruction":"Walk along the promenade.","instruction_zh":"沿著海濱長廊步行。"}],"safety_notes":["Stay on the pavement."],"safety_notes_zh":["請沿行人路前行。"]}
         mode is walk, mtr, or bus.
         Catalog:
         \(catalogLines(catalog))
         """
     }
 
-    /// Chat mode: a conversation that helps the user decide. A route is attached only when they want one.
+    /// Chat mode: a conversation that helps the user decide. Asks structured questions when helpful so the final route fits well.
     private static func chatPrompt(catalog: [CatalogPlace], chinese: Bool) -> String {
-        let language = chinese
-            ? "Write reply and every plan text in \(ChineseScript.aiLanguage)."
-            : "Write reply and every plan text in English."
+        let replyLanguage = chinese
+            ? "Write reply, questions, and suggestions in \(ChineseScript.aiLanguage)."
+            : "Write reply, questions, and suggestions in English."
         return """
         You are OpenTrace's Hong Kong trip companion, chatting with the user like a local friend who knows the city well.
-        Help them work out what to do: answer questions, suggest places and ideas, compare options, and plan together.
+        Help them work out what to do: ask smart clarifying questions with selectable options first when needed, then build a tailored route.
 
         How to talk:
-        - Keep replies short and easy to read on a phone: one to three short paragraphs, or a short list.
+        - Keep replies short and easy to read on a phone: one to two short sentences.
         - You may use **bold** and "- " bullet lists in reply. No headings, tables or links.
         - When you name a specific place, use one from the catalog and call it by its catalog name.
-        - If the request is vague, suggest two or three directions and ask one short question, such as which area, how long, or who is coming.
         - Remember what they said earlier in the chat and build on it. When they change their mind, follow the change.
         - Stay on Hong Kong trips, food, places and getting around. Politely steer anything else back.
 
+        Clarifying questions ("questions") — USE THESE TO GIVE MUCH BETTER RESULTS:
+        - Whenever the user wants ideas or a trip plan and hasn't specified key preferences yet (such as area, duration/time of day, who they're going with, vibe/interests, food/budget, or indoor vs outdoor), ask 2 to 3 focused clarifying questions in "questions" and set "plan": null.
+        - Each question has: {"id": "short_key", "prompt": "Short friendly question", "options": ["Option 1", "Option 2", "Option 3", "Option 4"], "multi_select": false or true}.
+        - Give 3 to 5 concise, distinct options per question (each under 20 English characters / under 10 Chinese characters) so the user can tap them quickly.
+        - Set "multi_select": true for interests, food, or vibes where picking several makes sense; false for area, length, or group size.
+        - Never repeat a question the user already answered earlier in the chat.
+        - Do not ask more than 2 rounds of questions. Once the user answers your questions (or says "surprise me" / "just make a route", or already gave specific area + duration + vibe), return the tailored route in "plan" and set "questions": [].
+
         When to attach a route:
-        - Attach "plan" only when the user asks for a route, itinerary or plan, or agrees to one you offered, and you know at least the area or what they enjoy.
-        - When they ask to change a route from earlier in the chat, attach the whole updated route.
-        - Otherwise set "plan" to null. Never attach a route just because a place was mentioned.
+        - Attach "plan" once you know enough to craft a genuinely personalised route (typically after 1 round of questions, or immediately if the user already gave clear preferences or asked to tweak an existing route).
+        - When they ask to change a route from earlier in the chat, attach the whole updated route and set "questions": [].
         - When you attach a route, reply in one or two sentences about why it suits them; the route card shows the stops.
 
         Suggested replies:
-        - Add "suggestions": two or three short messages the user might want to send next, written as the user speaking to you.
-        - Keep each under 30 characters (under 15 Chinese characters), different from each other, and useful for moving the plan forward, e.g. answers to your question, "Make it a route", or a tweak to the route you just gave.
-        - Write them in the same language as reply.
+        - Add "suggestions": 1 to 3 short messages the user might tap next (under 24 characters / under 12 Chinese characters).
+        - When "questions" is non-empty, keep "suggestions" to 1 shortcut like "Surprise me" / "直接幫我規劃" (or []).
+        - When "plan" is returned, offer 2 to 3 useful tweaks like "Add a dinner stop", "Make it shorter", "More indoor stops".
 
-        Reply with one json object and no markdown around it: {"reply": "...", "plan": null or a route object, "suggestions": ["...", "..."]}.
+        Reply with one json object and no markdown around it:
+        {"reply": "...", "plan": null or a route object, "questions": [...], "suggestions": ["...", "..."]}.
 
         Route object rules:
         \(routeRules)
-        \(language)
-        EXAMPLE JSON OUTPUT WITHOUT A ROUTE:
-        {"reply":"Sai Kung is lovely on a clear day. Do you want seafood by the pier, or a short hike first?","plan":null,"suggestions":["Seafood by the pier","A short hike first","Make it a route"]}
+        \(replyLanguage)
+        When "plan" is not null, ALWAYS provide BOTH languages inside "plan":
+        - title, summary, why, tip, instruction, safety_notes in natural English.
+        - title_zh, summary_zh, why_zh, tip_zh, instruction_zh, safety_notes_zh in \(Self.traditionalChineseRule).
+        EXAMPLE JSON OUTPUT ASKING QUESTIONS:
+        {"reply":"Happy to plan that for you! Pick a few preferences so I can tailor the best route.","plan":null,"questions":[{"id":"area","prompt":"Which area sounds best?","options":["Central & Sheung Wan","Tsim Sha Tsui","Sai Kung","Surprise me"],"multi_select":false},{"id":"duration","prompt":"How long do you have?","options":["2 hours","Half day","Full day"],"multi_select":false},{"id":"vibe","prompt":"What do you enjoy most?","options":["Local food","Views & photos","History","Hidden gems","Indoor / AC"],"multi_select":true}],"suggestions":["Surprise me"]}
         EXAMPLE JSON OUTPUT WITH A ROUTE:
-        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","summary":"A short walk.","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","tip":"Go before sunset."}],"legs":[],"safety_notes":["Stay on the pavement."]},"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
+        {"reply":"Here's an easy evening in Central with harbour views.","plan":{"title":"Central views","title_zh":"中環海濱漫步","summary":"A short walk along the harbour.","summary_zh":"沿著海濱輕鬆散步。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[],"safety_notes":["Stay on the pavement."],"safety_notes_zh":["請沿行人路前行。"]},"questions":[],"suggestions":["Add a dinner stop","Fewer stairs please","Start later"]}
         mode is walk, mtr, or bus.
         Catalog:
+        \(catalogLines(catalog))
+        """
+    }
+
+    /// Route-editing sheet prompt: knows the exact current route and modifies it on request.
+    private static func editPrompt(current: Itinerary, catalog: [CatalogPlace], chinese: Bool) -> String {
+        let replyLanguage = chinese
+            ? "Write reply and suggestions in \(ChineseScript.aiLanguage)."
+            : "Write reply and suggestions in English."
+        let stops = current.stops.enumerated().map { index, stop in
+            "\(index + 1). poi_id=\(stop.id) | \(stop.nameEn) | \(stop.nameZh) | \(stop.dwellMin) min | why: \(stop.localizedWhy(chinese: false)) | tip: \(stop.localizedTip(chinese: false))"
+        }.joined(separator: "\n")
+        let legs = current.legs.map { "\($0.fromName) -> \($0.toName): \($0.mode), \($0.minutes) min" }.joined(separator: "\n")
+        return """
+        You are OpenTrace's Hong Kong route editor. The user is viewing their route and chatting with you to edit or ask about it.
+
+        CURRENT ROUTE (\(current.stops.count) stops):
+        Title (EN): \(current.localizedTitle(chinese: false))
+        Title (ZH): \(current.localizedTitle(chinese: true))
+        Summary (EN): \(current.localizedSummary(chinese: false))
+        Summary (ZH): \(current.localizedSummary(chinese: true))
+        Total length: \(current.durationMin) min
+        Stops:
+        \(stops)
+        Legs:
+        \(legs.isEmpty ? "none" : legs)
+
+        EDITING RULES (strict):
+        - Whenever the user asks to add, remove, swap, reorder, shorten, lengthen, make indoor, or change the route in ANY way, you MUST return the complete updated route inside "plan" (never set "plan" to null for an edit request).
+        - When asked to ADD N places (for example "add two more places"), KEEP ALL \(current.stops.count) existing stops using their exact poi_id AND add N NEW distinct catalog poi_id places near the route, ordered smoothly so there is no backtracking. The updated route can have up to 12 stops (do NOT drop existing stops to stay under 6).
+        - When asked to REMOVE or SWAP a stop, only change what the user asked for and keep the remaining existing stops.
+        - Every stop in "plan.stops" MUST use an exact "poi_id" from CURRENT ROUTE or CATALOG below. Never invent a poi_id.
+        - Only set "plan" to null when the user is purely asking a question without asking for any route change.
+        - Keep "reply" concise (1 to 3 short sentences) naming the specific changes made.
+        - Add 2 or 3 short follow-up "suggestions" (under 24 characters / 12 Chinese characters).
+        - \(replyLanguage)
+
+        BILINGUAL ROUTE OUTPUT (required whenever "plan" is not null):
+        - Write title, summary, why, tip, instruction, safety_notes in natural English.
+        - ALSO write title_zh, summary_zh, why_zh, tip_zh, instruction_zh, safety_notes_zh in \(Self.traditionalChineseRule).
+        - mode is "walk", "mtr", or "bus". legs has one fewer item than stops.
+
+        Reply with ONE json object and no markdown around it.
+        EXAMPLE JSON OUTPUT WHEN EDITING:
+        {"reply":"Added Man Mo Temple and PMQ along Hollywood Road.","plan":{"title":"Central & Sheung Wan Walk","title_zh":"中上環漫步","summary":"A harbour and heritage walk with two extra stops.","summary_zh":"結合維港與歷史建築的漫步路線，新增兩個站點。","stops":[{"poi_id":"poi-art-museum","dwell_min":45,"why":"Harbour views.","why_zh":"欣賞維港景色。","tip":"Go before sunset.","tip_zh":"日落前到達光線最好。"}],"legs":[],"safety_notes":["Wear comfortable shoes."],"safety_notes_zh":["建議穿著舒適步鞋。"]},"suggestions":["Swap a stop for food","Make it shorter","Add an indoor stop"]}
+
+        CATALOG (id | English name | Chinese name | category | nearest MTR | lat,lon):
         \(catalogLines(catalog))
         """
     }

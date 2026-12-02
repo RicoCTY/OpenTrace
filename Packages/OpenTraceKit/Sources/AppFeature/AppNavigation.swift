@@ -21,6 +21,7 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable {
 
 enum AppRoute: Hashable {
     case saves
+    case savedPosts
     case settings
     case appearance
     case account

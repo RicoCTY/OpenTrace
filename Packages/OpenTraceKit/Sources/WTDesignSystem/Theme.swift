@@ -55,7 +55,7 @@ public enum Theme {
 
     public static let cornerTile: CGFloat = 16
     public static let cornerButton: CGFloat = 12
-    public static let buttonHeight: CGFloat = 56
+    public static let buttonHeight: CGFloat = 52
     /// Sheet and panel titles.
     public static let sheetTitle = Font.system(size: 22, weight: .semibold)
     public static let avatar: CGFloat = 80

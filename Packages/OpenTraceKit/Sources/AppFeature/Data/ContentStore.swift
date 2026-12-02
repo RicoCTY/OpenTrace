@@ -23,6 +23,10 @@ final class ContentStore {
     private var pending: [UUID: Itinerary] = [:]
     /// AI plans the user removed, so chats don't add them back.
     private var dismissed: Set<UUID> = []
+    /// Maps another user's post id to the private copy saved into My routes.
+    private var copiedSources: [UUID: UUID] = [:]
+    /// Keeps the latest like/save state of a post even after it is unsaved from Saved posts.
+    private var detachedRoutes: [UUID: RemoteRoute] = [:]
     var errorMessage: String?
 
     private let client: SupabaseClient?
@@ -54,6 +58,7 @@ final class ContentStore {
             myRoutes = cache.read([RemoteRoute].self, key: "myRoutes.\(userID)")?.value ?? []
             profile = cache.read(UserProfile.self, key: "profile.\(userID)")?.value
             dismissed = Set(cache.read([UUID].self, key: "dismissed.\(userID)")?.value ?? [])
+            copiedSources = cache.read([UUID: UUID].self, key: "copiedSources.\(userID)")?.value ?? [:]
             applyProfileToDevice()
         }
         await refreshAll()
@@ -61,7 +66,7 @@ final class ContentStore {
 
     func deactivate() {
         if let userID {
-            for key in ["myRoutes.\(userID)", "profile.\(userID)", "dismissed.\(userID)", "feed.\(userID)", "guides.\(userID)"] {
+            for key in ["myRoutes.\(userID)", "profile.\(userID)", "dismissed.\(userID)", "copiedSources.\(userID)", "feed.\(userID)", "guides.\(userID)"] {
                 cache.remove(key)
             }
         }
@@ -72,6 +77,8 @@ final class ContentStore {
         profile = nil
         pending = [:]
         dismissed = []
+        copiedSources = [:]
+        detachedRoutes = [:]
         extraFollows = []
         likeGeneration = [:]
         profileRoutes = [:]
@@ -152,7 +159,7 @@ final class ContentStore {
         for routes in profileRoutes.values {
             if let route = routes.first(where: { $0.id == id }) { return route }
         }
-        return nil
+        return detachedRoutes[id]
     }
 
     func routes(byGuide id: UUID) -> [RemoteRoute] {
@@ -308,6 +315,11 @@ final class ContentStore {
 
     // MARK: My routes
 
+    /// Posts by other people that the signed-in user bookmarked.
+    var savedPosts: [RemoteRoute] {
+        myRoutes.filter { $0.mine == false }
+    }
+
     /// Saved and own routes for My Routes, newest first, including plans still uploading.
     func savedRoutes(chinese: Bool) -> [SavedRoute] {
         let remote = myRoutes.map { $0.saved(chinese: chinese) }
@@ -321,9 +333,59 @@ final class ContentStore {
         pending[id] != nil || myRoutes.contains { $0.id == id }
     }
 
+    /// Returns the id of the user's private copy of this post's route, if one exists in My routes.
+    func routeCopyID(of route: RemoteRoute, chinese: Bool) -> UUID? {
+        if let copyID = copiedSources[route.id],
+           pending[copyID] != nil || myRoutes.contains(where: { $0.id == copyID && $0.mine == true }) {
+            return copyID
+        }
+        let stopIDs = route.stops.map(\.id)
+        guard !stopIDs.isEmpty else { return nil }
+        let titles = Set([route.title, route.titleZh, route.title(chinese: chinese)].filter { !$0.isEmpty })
+        if let local = pending.values.first(where: { $0.stops.map(\.id) == stopIDs && titles.contains($0.title) }) {
+            return local.id
+        }
+        return myRoutes.first { item in
+            item.mine == true
+                && item.stops.map(\.id) == stopIDs
+                && (titles.contains(item.title) || titles.contains(item.title(chinese: chinese)))
+        }?.id
+    }
+
+    /// True when the user already saved a copy of this post's route into My routes.
+    func hasRouteCopy(of route: RemoteRoute, chinese: Bool) -> Bool {
+        routeCopyID(of: route, chinese: chinese) != nil
+    }
+
+    /// Saves a private copy of another person's route into My routes (separate from bookmarking the post).
+    @discardableResult
+    func saveRouteCopy(from route: RemoteRoute, chinese: Bool) async -> Itinerary? {
+        guard userID != nil else {
+            errorMessage = AppDataError.signedOut.localizedDescription
+            return nil
+        }
+        guard !route.stops.isEmpty else { return nil }
+        var copy = route.plan(chinese: chinese)
+        copy.id = UUID()
+        copy.createdAt = Date()
+        if let userID {
+            copiedSources[route.id] = copy.id
+            cache.write(copiedSources, key: "copiedSources.\(userID)")
+        }
+        await saveOwn(copy)
+        return copy
+    }
+
+    /// Removes the user's saved copy of another person's route from My routes.
+    func removeRouteCopy(of route: RemoteRoute, chinese: Bool) async {
+        guard let copyID = routeCopyID(of: route, chinese: chinese) else { return }
+        await delete(copyID)
+    }
+
     /// Plans that appear in a chat are kept in My Routes, unless the user removed them.
     func remember(_ plan: Itinerary) {
         guard userID != nil, !dismissed.contains(plan.id), !isInMyRoutes(plan.id) else { return }
+        pending[plan.id] = plan
         Task { await saveOwn(plan) }
     }
 
@@ -354,7 +416,19 @@ final class ContentStore {
             return
         }
         pending[plan.id] = plan
-        struct Params: Encodable {
+        struct BilingualParams: Encodable {
+            let p_id: UUID
+            let p_title: String
+            let p_description: String
+            let p_stops: [ItineraryStop]
+            let p_legs: [ItineraryLeg]
+            let p_distance_m: Int
+            let p_duration_min: Int
+            let p_tags: [String]
+            let p_title_zh: String
+            let p_description_zh: String
+        }
+        struct LegacyParams: Encodable {
             let p_id: UUID
             let p_title: String
             let p_description: String
@@ -364,23 +438,46 @@ final class ContentStore {
             let p_duration_min: Int
             let p_tags: [String]
         }
+        let titleEn = String(plan.title.prefix(120))
+        let titleZh = String((plan.titleZh ?? "").prefix(120))
+        let descriptionEn = plan.summary
+        let descriptionZh = plan.summaryZh ?? ""
+        let stops = Array(plan.stops.prefix(20))
+        let distanceM = plan.legs.reduce(0) { $0 + $1.distanceMeters }
         do {
-            let saved: RemoteRoute = try await client.call("upsert_my_route", Params(
-                p_id: plan.id,
-                p_title: String(plan.title.prefix(120)),
-                p_description: plan.summary,
-                p_stops: Array(plan.stops.prefix(20)),
-                p_legs: plan.legs,
-                p_distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
-                p_duration_min: plan.durationMin,
-                p_tags: []
-            ))
+            let saved: RemoteRoute
+            do {
+                saved = try await client.call("upsert_my_route", BilingualParams(
+                    p_id: plan.id,
+                    p_title: titleEn,
+                    p_description: descriptionEn,
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: [],
+                    p_title_zh: titleZh,
+                    p_description_zh: descriptionZh
+                ))
+            } catch {
+                guard Self.isMissingBilingualSignature(error) else { throw error }
+                saved = try await client.call("upsert_my_route", LegacyParams(
+                    p_id: plan.id,
+                    p_title: titleEn,
+                    p_description: descriptionEn,
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: []
+                ))
+            }
             pending[plan.id] = nil
             myRoutes.removeAll { $0.id == saved.id }
             myRoutes.insert(saved, at: 0)
             cache.write(myRoutes, key: "myRoutes.\(userID)")
         } catch {
-            Log.error("route upload failed, will retry: \(error.localizedDescription)")
+            Log.error("route upload failed, will retry: \(error)")
         }
     }
 
@@ -391,8 +488,18 @@ final class ContentStore {
     func delete(_ id: UUID) async {
         guard let client, let userID else { return }
         let before = myRoutes
+        let beforeFeed = feed
+        let wasOwn = myRoutes.contains { $0.id == id && $0.mine == true }
         myRoutes.removeAll { $0.id == id }
+        if wasOwn {
+            feed.removeAll { $0.id == id }
+        }
         pending[id] = nil
+        let staleCopies = copiedSources.filter { $0.value == id }.map(\.key)
+        if !staleCopies.isEmpty {
+            for key in staleCopies { copiedSources.removeValue(forKey: key) }
+            cache.write(copiedSources, key: "copiedSources.\(userID)")
+        }
         dismissed.insert(id)
         cache.write(Array(dismissed), key: "dismissed.\(userID)")
         if let index = feed.firstIndex(where: { $0.id == id }), feed[index].saved {
@@ -403,8 +510,10 @@ final class ContentStore {
             struct Params: Encodable { let p_id: UUID }
             try await client.perform("delete_my_route", Params(p_id: id))
             cache.write(myRoutes, key: "myRoutes.\(userID)")
+            if wasOwn { cache.write(feed, key: "feed.\(scope)") }
         } catch {
             myRoutes = before
+            feed = beforeFeed
             errorMessage = AuthMessage(error).english
         }
     }
@@ -422,7 +531,19 @@ final class ContentStore {
         guard let client, let userID else {
             return .failed(AppDataError.signedOut.localizedDescription)
         }
-        struct Params: Encodable {
+        struct BilingualParams: Encodable {
+            let p_id: UUID
+            let p_title: String
+            let p_description: String
+            let p_stops: [ItineraryStop]
+            let p_legs: [ItineraryLeg]
+            let p_distance_m: Int
+            let p_duration_min: Int
+            let p_tags: [String]
+            let p_title_zh: String
+            let p_description_zh: String
+        }
+        struct LegacyParams: Encodable {
             let p_id: UUID
             let p_title: String
             let p_description: String
@@ -436,17 +557,40 @@ final class ContentStore {
             let moderation_status: String
             let route: RemoteRoute
         }
+        let titleEn = String(plan.title.prefix(120))
+        let titleZh = String((plan.titleZh ?? "").prefix(120))
+        let descriptionEn = plan.summary
+        let descriptionZh = plan.summaryZh ?? ""
+        let stops = Array(plan.stops.prefix(20))
+        let distanceM = plan.legs.reduce(0) { $0 + $1.distanceMeters }
         do {
-            let reply: Reply = try await client.call("publish_route", Params(
-                p_id: plan.id,
-                p_title: String(plan.title.prefix(120)),
-                p_description: plan.summary,
-                p_stops: Array(plan.stops.prefix(20)),
-                p_legs: plan.legs,
-                p_distance_m: plan.legs.reduce(0) { $0 + $1.distanceMeters },
-                p_duration_min: plan.durationMin,
-                p_tags: tags
-            ))
+            let reply: Reply
+            do {
+                reply = try await client.call("publish_route", BilingualParams(
+                    p_id: plan.id,
+                    p_title: titleEn,
+                    p_description: descriptionEn,
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: tags,
+                    p_title_zh: titleZh,
+                    p_description_zh: descriptionZh
+                ))
+            } catch {
+                guard Self.isMissingBilingualSignature(error) else { throw error }
+                reply = try await client.call("publish_route", LegacyParams(
+                    p_id: plan.id,
+                    p_title: String(plan.localizedTitle(chinese: chinese).prefix(120)),
+                    p_description: plan.localizedSummary(chinese: chinese),
+                    p_stops: stops,
+                    p_legs: plan.legs,
+                    p_distance_m: distanceM,
+                    p_duration_min: plan.durationMin,
+                    p_tags: tags
+                ))
+            }
             pending[plan.id] = nil
             undismiss(plan.id)
             myRoutes.removeAll { $0.id == reply.route.id }
@@ -460,6 +604,11 @@ final class ContentStore {
             let code = ["rate_limited", "duplicate_route", "not_your_route", "invalid_title", "invalid_stops"].first { text.contains($0) }
             return .failed(Self.uploadMessage(code, chinese: chinese))
         }
+    }
+
+    private static func isMissingBilingualSignature(_ error: Error) -> Bool {
+        let text = String(describing: error)
+        return text.contains("PGRST202") || text.contains("p_title_zh") || text.contains("schema cache")
     }
 
     private static func uploadMessage(_ code: String?, chinese: Bool) -> String {
@@ -544,28 +693,53 @@ final class ContentStore {
             errorMessage = AppDataError.signedOut.localizedDescription
             return
         }
+        let snapshot = route(id: id)
+        let wasSaved = snapshot?.saved ?? false
+        let willSave = !wasSaved
         updateRoute(id) { route in
-            route.saved.toggle()
-            route.saveCount = max(0, route.saveCount + (route.saved ? 1 : -1))
+            route.saved = willSave
+            route.saveCount = max(0, route.saveCount + (willSave ? 1 : -1))
         }
+        applySavedPost(id: id, saved: willSave, source: snapshot, userID: userID)
         do {
             struct Params: Encodable { let p_route_id: UUID }
             let saved: Bool = try await client.call("toggle_save", Params(p_route_id: id))
-            if saved, let route = feedRoute(id) {
-                var entry = route
-                entry.mine = false
-                entry.savedAt = Date()
-                myRoutes.removeAll { $0.id == id }
-                myRoutes.insert(entry, at: 0)
-            } else {
-                myRoutes.removeAll { $0.id == id }
+            if saved != willSave {
+                updateRoute(id) { route in
+                    route.saved = saved
+                    route.saveCount = max(0, route.saveCount + (saved ? 1 : -1))
+                }
+                applySavedPost(id: id, saved: saved, source: snapshot, userID: userID)
             }
             cache.write(myRoutes, key: "myRoutes.\(userID)")
         } catch {
             updateRoute(id) { route in
-                route.saved.toggle()
-                route.saveCount = max(0, route.saveCount + (route.saved ? 1 : -1))
+                route.saved = wasSaved
+                route.saveCount = max(0, route.saveCount + (wasSaved ? 1 : -1))
             }
+            applySavedPost(id: id, saved: wasSaved, source: snapshot, userID: userID)
+        }
+    }
+
+    private func applySavedPost(id: UUID, saved: Bool, source: RemoteRoute?, userID: UUID) {
+        if saved {
+            guard let source, source.ownerID != userID else { return }
+            var entry = source
+            entry.saved = true
+            entry.saveCount = max(1, source.saved ? source.saveCount : source.saveCount + 1)
+            entry.mine = false
+            entry.savedAt = Date()
+            detachedRoutes[id] = entry
+            myRoutes.removeAll { $0.id == id && $0.mine != true }
+            myRoutes.insert(entry, at: 0)
+        } else {
+            if var entry = source {
+                let wasSaved = entry.saved
+                entry.saved = false
+                entry.saveCount = max(0, wasSaved ? entry.saveCount - 1 : entry.saveCount)
+                detachedRoutes[id] = entry
+            }
+            myRoutes.removeAll { $0.id == id && $0.mine != true }
         }
     }
 
@@ -625,6 +799,10 @@ final class ContentStore {
             route.savedAt = myRoutes[index].savedAt
             myRoutes[index] = route
         }
+        if var detached = detachedRoutes[id] {
+            change(&detached)
+            detachedRoutes[id] = detached
+        }
         cache.write(feed, key: "feed.\(scope)")
     }
 
@@ -633,7 +811,7 @@ final class ContentStore {
     /// Stores the profile photo in the public avatars bucket and returns its address.
     func uploadAvatar(_ data: Data) async throws -> String {
         guard let client, let userID else { throw AppDataError.signedOut }
-        let path = "\(userID.uuidString)/avatar.jpg"
+        let path = "\(userID.uuidString.lowercased())/avatar.jpg"
         try await client.storage.from("avatars").upload(
             path,
             data: data,
@@ -647,35 +825,41 @@ final class ContentStore {
     func updateProfile(name: String, handle: String, bio: String, tint: String, avatarURL: String? = nil) async throws {
         guard let client, let userID else { throw AppDataError.signedOut }
         struct Changes: Encodable {
+            let id: UUID
             let display_name: String
             let handle: String?
             let bio: String?
+            let bio_zh: String?
             let avatar_tint: String?
             let avatar_url: String?
             func encode(to encoder: Encoder) throws {
                 var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(id, forKey: .id)
                 try container.encode(display_name, forKey: .display_name)
                 if let handle { try container.encode(handle, forKey: .handle) } else { try container.encodeNil(forKey: .handle) }
                 if let bio { try container.encode(bio, forKey: .bio) } else { try container.encodeNil(forKey: .bio) }
+                try container.encodeNil(forKey: .bio_zh)
                 if let avatar_tint { try container.encode(avatar_tint, forKey: .avatar_tint) } else { try container.encodeNil(forKey: .avatar_tint) }
                 if let avatar_url { try container.encode(avatar_url, forKey: .avatar_url) }
             }
             enum CodingKeys: String, CodingKey {
-                case display_name, handle, bio, avatar_tint, avatar_url
+                case id, display_name, handle, bio, bio_zh, avatar_tint, avatar_url
             }
         }
         let cleanHandle = handle.trimmingCharacters(in: .whitespaces).lowercased()
         let cleanTint = tint.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
         let changes = Changes(
+            id: userID,
             display_name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             handle: cleanHandle.isEmpty ? nil : cleanHandle,
-            bio: bio.isEmpty ? nil : String(bio.prefix(280)),
+            bio: cleanBio.isEmpty ? nil : String(cleanBio.prefix(280)),
+            bio_zh: nil,
             avatar_tint: cleanTint.isEmpty ? nil : cleanTint,
             avatar_url: avatarURL
         )
         let row: UserProfile = try await client.from("profiles")
-            .update(changes)
-            .eq("id", value: userID)
+            .upsert(changes, onConflict: "id")
             .select(Self.profileColumns)
             .single()
             .execute()
@@ -689,6 +873,7 @@ final class ContentStore {
     private func applyProfileToDevice() {
         guard let profile else { return }
         let defaults = UserDefaults.standard
+        let previousURL = defaults.string(forKey: LocalProfile.avatarURLKey)
         defaults.set(profile.displayName ?? "", forKey: LocalProfile.nameKey)
         defaults.set(profile.handle ?? "", forKey: LocalProfile.handleKey)
         defaults.set(profile.bio ?? "", forKey: LocalProfile.bioKey)
@@ -701,8 +886,12 @@ final class ContentStore {
             defaults.removeObject(forKey: LocalProfile.avatarTintKey)
         }
         if let url = profile.avatarURL, !url.isEmpty {
+            if let previousURL, previousURL != url {
+                LocalAvatar.remove()
+            }
             defaults.set(url, forKey: LocalProfile.avatarURLKey)
         } else {
+            if previousURL != nil { LocalAvatar.remove() }
             defaults.removeObject(forKey: LocalProfile.avatarURLKey)
         }
     }

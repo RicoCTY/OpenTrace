@@ -63,14 +63,25 @@ enum RemoteJSON {
         return encoder
     }()
 
-    private static func parse(_ text: String) -> Date? {
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        if let date = plain.date(from: text) { return date }
+    static func parse(_ text: String) -> Date? {
+        var normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if normalized.contains(" ") {
+            normalized = normalized.replacingOccurrences(of: " ", with: "T")
+        }
+        // Trim >3 fractional second digits for ISO8601DateFormatter compatibility.
+        normalized = normalized.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
+        // supabase-swift's default encoder writes UTC dates without a trailing "Z" inside JSONB payloads.
+        let hasZone = normalized.hasSuffix("Z") || normalized.hasSuffix("z")
+            || normalized.range(of: #"[+-]\d{2}:?\d{2}$"#, options: .regularExpression) != nil
+        if !hasZone {
+            normalized += "Z"
+        }
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let trimmed = text.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
-        return fractional.date(from: trimmed)
+        if let date = fractional.date(from: normalized) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: normalized)
     }
 }
 

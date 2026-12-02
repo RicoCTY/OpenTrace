@@ -122,8 +122,6 @@ struct XTabBar: View {
     private func youAvatar(selected: Bool) -> some View {
         XAvatar(
             size: selected ? 25 : 28,
-            initial: avatarTint.isEmpty ? nil : profileName,
-            tint: Color(hexString: avatarTint),
             photo: avatarPhoto,
             photoURL: avatarPhoto == nil ? URL(string: avatarURL) : nil
         )
@@ -231,7 +229,8 @@ struct AvatarButton: View {
 
 enum RouteText {
     static func usesChinese(_ plan: Itinerary, localeChinese: Bool) -> Bool {
-        containsChinese(plan.title + plan.summary) || localeChinese
+        if plan.isBilingual { return localeChinese }
+        return containsChinese(plan.title + plan.summary) || localeChinese
     }
 
     static func containsChinese(_ text: String) -> Bool {
@@ -303,7 +302,7 @@ enum RouteText {
     }
 
     static func shareText(_ plan: Itinerary, chinese: Bool) -> String {
-        "\(plan.title)\n\(routeLine(plan, chinese: chinese))\n\(meta(plan, chinese: chinese)) · OpenTrace"
+        "\(plan.localizedTitle(chinese: chinese))\n\(routeLine(plan, chinese: chinese))\n\(meta(plan, chinese: chinese)) · OpenTrace"
     }
 }
 
@@ -319,7 +318,7 @@ struct RouteAttachment: View {
                 .frame(height: height)
             Hairline()
             VStack(alignment: .leading, spacing: 3) {
-                Text(plan.title)
+                Text(plan.localizedTitle(chinese: chinese))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)

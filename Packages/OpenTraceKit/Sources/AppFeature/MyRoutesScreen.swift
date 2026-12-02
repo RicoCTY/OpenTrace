@@ -52,7 +52,7 @@ struct MyRoutesScreen: View {
             }
             if isEmpty {
                 emptyState
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 28) {
@@ -65,11 +65,11 @@ struct MyRoutesScreen: View {
                             placeCard(link)
                         }
                         if shown.isEmpty {
-                            Text(chinese ? zh("找不到符合的收藏地點。") : "No saved places match that.")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.textSecondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 12)
+                            EmptyState(
+                                chinese ? zh("找不到符合的收藏地點") : "No saved places match",
+                                message: chinese ? zh("試試切換分類或更改搜尋字詞。") : "Try another tag or search term.",
+                                symbol: "magnifyingglass"
+                            )
                         }
                     }
                     .padding(.horizontal, 16)
@@ -143,7 +143,7 @@ struct MyRoutesScreen: View {
                     selectKind(nil)
                 }
                 ForEach(PlaceKind.allCases, id: \.self) { kind in
-                    XChip(kind.title(chinese: chinese), symbol: kind.symbol, selected: selectedKind == kind) {
+                    XChip(kind.title(chinese: chinese), selected: selectedKind == kind) {
                         selectKind(selectedKind == kind ? nil : kind)
                     }
                 }
@@ -262,21 +262,15 @@ struct MyRoutesScreen: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(chinese ? zh("尚未有收藏地點") : "No saved places yet")
-                .font(.system(size: 28, weight: .heavy))
-                .foregroundStyle(Theme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(chinese
+        EmptyState(
+            chinese ? zh("尚未有收藏地點") : "No saved places yet",
+            message: chinese
                 ? zh("貼上 Instagram、小紅書或其他連結。AI 會找出地點，並儲存在這裡。")
-                : "Paste an Instagram, RedNote or other link. The AI finds the place and saves it here.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            InkButton(chinese ? zh("加入連結") : "Add a link", size: .compact, fullWidth: false) { pasteSheet = true }
-                .padding(.top, 10)
+                : "Paste an Instagram, RedNote or other link. The AI finds the place and saves it here.",
+            symbol: "bookmark",
+            actionTitle: chinese ? zh("加入連結") : "Add a link"
+        ) {
+            pasteSheet = true
         }
-        .padding(.horizontal, 32)
-        .padding(.top, 40)
     }
 }

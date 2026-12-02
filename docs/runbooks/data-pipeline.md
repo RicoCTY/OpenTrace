@@ -1,6 +1,6 @@
 # Data pipeline runbook
 
-Weekly (and on-demand) Python jobs that turn open data and curated seeds into
+Local Python jobs that turn open data and curated seeds into
 GeoJSON / CSV outputs under `data/` and the app's bundled
 `Packages/OpenTraceKit/Sources/WTPersistence/Resources/offline.sqlite`.
 
@@ -75,12 +75,7 @@ uv run pytest tests/test_geohash.py -v
   `cell_count` as the **true** count, and sets `bundle_meta.areas_cells_sampled=1`.
   Prefers storing all cells when the total is under 80 000.
 
-## CI
-
-`.github/workflows/data-pipeline.yml` runs weekly (`cron`) and on
-`workflow_dispatch`. It uploads `offline.sqlite` as an artifact and does **not**
-commit from CI. Commit regenerated `data/**` and `offline.sqlite` from a local
-or reviewed run when the bundle should ship with the app.
+Run the commands above on your machine. Commit regenerated `data/**` and `offline.sqlite` when the bundle should ship with the app.
 
 ## Attribution
 

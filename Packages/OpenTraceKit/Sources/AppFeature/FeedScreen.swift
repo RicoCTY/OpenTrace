@@ -196,7 +196,7 @@ struct FeedScreen: View {
             }
             .padding(.horizontal, 8)
             .padding(.top, 8)
-            .offset(y: -chrome.progress * headerRowHeight)
+            .chromeOffset(chrome, travel: headerRowHeight)
         }
         .scrollIndicators(.visible, axes: .vertical)
         .safeAreaPadding(.top, chromeHeight)
@@ -408,12 +408,15 @@ struct FeedScreen: View {
                 }
                 Color.clear.frame(height: 24)
             }
-            .offset(y: -chrome.progress * (headerRowHeight + filterRowHeight))
+            .chromeOffset(chrome, travel: headerRowHeight + filterRowHeight)
         }
         .scrollIndicators(.visible, axes: .vertical)
         .safeAreaPadding(.top, chromeHeight + filterRowHeight)
         .safeAreaPadding(.bottom, bottomInset)
-        .tracksHomeChrome(chrome, active: tab == 1, distance: headerRowHeight + filterRowHeight)
+        .scrollPosition($nearbyScroll)
+        .tracksHomeChrome(chrome, active: tab == 1, distance: headerRowHeight + filterRowHeight) { offset in
+            if nearbyRestored { memory.nearbyOffset = max(0, offset) }
+        }
         .overlay(alignment: .top) {
             // Sits under the home tabs, slides behind them on the way down and back out on the way up.
             nearbyFilters
@@ -421,11 +424,7 @@ struct FeedScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     if abs(filterRowHeight - height) > 0.5 { filterRowHeight = height }
                 }
-                .offset(y: chromeHeight - chrome.progress * (headerRowHeight + filterRowHeight))
-        }
-        .scrollPosition($nearbyScroll)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
-            if nearbyRestored { memory.nearbyOffset = max(0, offset) }
+                .chromeOffset(chrome, base: chromeHeight, travel: headerRowHeight + filterRowHeight)
         }
         .onAppear {
             if memory.nearbyOffset > 0 { nearbyScroll.scrollTo(y: memory.nearbyOffset) }
@@ -696,5 +695,5 @@ final class HomeFeedMemory {
     var nearby: [FeedScreen.NearbyPlace] = []
     var nearbyState = FeedScreen.NearbyState.idle
     var nearbyFilter: String?
-    var nearbyOffset: CGFloat = 0
+    @ObservationIgnored var nearbyOffset: CGFloat = 0
 }

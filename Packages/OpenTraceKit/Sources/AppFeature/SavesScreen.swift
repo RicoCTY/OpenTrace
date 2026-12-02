@@ -99,57 +99,59 @@ struct SavesScreen: View {
     }
 
     private var list: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                pasteBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                if !notice.isEmpty {
-                    Text(notice)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.danger)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Filter.allCases, id: \.self) { item in
-                            XChip(item.title(chinese: chinese), selected: filter == item) { filter = item }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                Hairline()
-                ForEach(pending) { item in
-                    PendingLinkRow(item: item)
-                }
-                let shown = links.filter(filter.matches)
-                ForEach(shown) { link in
-                    SavedLinkRow(
-                        link: link,
-                        onOpen: {
-                            if link.pinned { onShowOnMap(link) } else { onPlan(link) }
-                        },
-                        onShowOnMap: { onShowOnMap(link) },
-                        onPlan: { onPlan(link) },
-                        onDelete: { onDelete(link) }
-                    )
-                }
-                if shown.isEmpty && pending.isEmpty {
-                    EmptyState(
-                        chinese ? zh("此分類尚未有收藏") : "Nothing saved here yet",
-                        message: chinese ? zh("試試切換其他分類或加入新連結。") : "Try another tag or add a new link.",
-                        symbol: "bookmark"
-                    )
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            pasteBar
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+            if !notice.isEmpty {
+                Text(notice)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.danger)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
             }
-            .padding(.bottom, 24)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Filter.allCases, id: \.self) { item in
+                        XChip(item.title(chinese: chinese), selected: filter == item) { filter = item }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            Hairline()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(pending) { item in
+                        PendingLinkRow(item: item)
+                    }
+                    let shown = links.filter(filter.matches)
+                    ForEach(shown) { link in
+                        SavedLinkRow(
+                            link: link,
+                            onOpen: {
+                                if link.pinned { onShowOnMap(link) } else { onPlan(link) }
+                            },
+                            onShowOnMap: { onShowOnMap(link) },
+                            onPlan: { onPlan(link) },
+                            onDelete: { onDelete(link) }
+                        )
+                    }
+                    if shown.isEmpty && pending.isEmpty {
+                        EmptyState(
+                            chinese ? zh("此分類尚未有收藏") : "Nothing saved here yet",
+                            message: chinese ? zh("試試切換其他分類或加入新連結。") : "Try another tag or add a new link.",
+                            symbol: "bookmark"
+                        )
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .scrollIndicators(.hidden)
+            .shrinksTabBar()
         }
-        .scrollDismissesKeyboard(.immediately)
-        .scrollIndicators(.hidden)
-        .shrinksTabBar()
     }
 
     private var pasteBar: some View {

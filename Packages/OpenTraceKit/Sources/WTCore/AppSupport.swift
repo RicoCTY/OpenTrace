@@ -72,7 +72,6 @@ public enum Log: Sendable {
 
     private static func write(_ level: String, _ message: String) {
         #if DEBUG
-        print("OpenTrace [\(level)] \(message)")
         if level == "ERROR" {
             logger.error("\(message, privacy: .public)")
         } else {

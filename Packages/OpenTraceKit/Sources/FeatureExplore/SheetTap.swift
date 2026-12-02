@@ -4,6 +4,7 @@ import SwiftUI
 /// A plain class on purpose: the drag and the tap end in the same instant, before SwiftUI state would update.
 final class SheetTapGate {
     var dragging = false
+    var sheetAtTop = true
     private var releasedAt = Date.distantPast
 
     func dragEnded() {

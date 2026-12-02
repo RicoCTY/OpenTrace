@@ -41,7 +41,7 @@ final class HomeChrome {
     }
 
     private func set(_ value: CGFloat) {
-        if progress != value { progress = value }
+        if abs(progress - value) > 0.0005 { progress = value }
     }
 }
 
@@ -57,17 +57,76 @@ struct ScrollSample: Equatable {
     }
 }
 
+private struct TrackChromeModifier: ViewModifier {
+    @Environment(\.tabBarShrink) private var tabBarShrink
+    let chrome: HomeChrome?
+    var active: Bool
+    var distance: CGFloat
+    var shrinkTabBar: Bool
+    var onOffset: ((CGFloat) -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: ScrollSample.self, of: ScrollSample.init) { old, new in
+                onOffset?(new.offset)
+                if shrinkTabBar {
+                    tabBarShrink?.track(from: old, to: new, distance: 60)
+                }
+                if active, let chrome {
+                    chrome.track(from: old, to: new, distance: distance)
+                }
+            }
+            .onScrollPhaseChange { _, phase in
+                guard phase == .idle else { return }
+                if shrinkTabBar { tabBarShrink?.settle() }
+                if active { chrome?.settle() }
+            }
+    }
+}
+
+/// Isolates observation of `chrome.progress` to just the vertical offset so scroll frames
+/// do not re-evaluate the enclosing screen or its scroll view.
+private struct ChromeOffsetModifier: ViewModifier {
+    let chrome: HomeChrome
+    var base: CGFloat
+    var travel: CGFloat
+
+    func body(content: Content) -> some View {
+        content.offset(y: base - chrome.progress * travel)
+    }
+}
+
 extension View {
     /// Feeds this list's scrolling into the home bars while it is the visible page.
-    func tracksHomeChrome(_ chrome: HomeChrome, active: Bool, distance: CGFloat) -> some View {
-        onScrollGeometryChange(for: ScrollSample.self, of: ScrollSample.init) { old, new in
-            guard active else { return }
-            chrome.track(from: old, to: new, distance: distance)
-        }
-        .onScrollPhaseChange { _, phase in
-            guard active, phase == .idle else { return }
-            chrome.settle()
-        }
+    func tracksHomeChrome(
+        _ chrome: HomeChrome,
+        active: Bool,
+        distance: CGFloat,
+        shrinksTabBar: Bool = false,
+        onOffset: ((CGFloat) -> Void)? = nil
+    ) -> some View {
+        modifier(TrackChromeModifier(
+            chrome: chrome,
+            active: active,
+            distance: distance,
+            shrinkTabBar: shrinksTabBar,
+            onOffset: onOffset
+        ))
+    }
+
+    /// Shrinks the tab bar while this list scrolls down and grows it back on the way up, as on Home.
+    func shrinksTabBar() -> some View {
+        modifier(TrackChromeModifier(
+            chrome: nil,
+            active: false,
+            distance: 0,
+            shrinkTabBar: true,
+            onOffset: nil
+        ))
+    }
+
+    func chromeOffset(_ chrome: HomeChrome, base: CGFloat = 0, travel: CGFloat) -> some View {
+        modifier(ChromeOffsetModifier(chrome: chrome, base: base, travel: travel))
     }
 }
 
@@ -76,24 +135,20 @@ extension EnvironmentValues {
     @Entry var tabBarShrink: HomeChrome?
 }
 
-/// Shrinks the tab bar while this list scrolls down and grows it back on the way up, as on Home.
-private struct ShrinksTabBar: ViewModifier {
-    @Environment(\.tabBarShrink) private var shrink
+/// Slides a single header bar out of its own frame as `chrome` collapses.
+struct ChromeSlideBar<Content: View>: View {
+    let chrome: HomeChrome
+    var height: CGFloat
+    @ViewBuilder var content: Content
 
-    func body(content: Content) -> some View {
+    var body: some View {
+        let progress = chrome.progress
         content
-            .onScrollGeometryChange(for: ScrollSample.self, of: ScrollSample.init) { old, new in
-                shrink?.track(from: old, to: new, distance: 60)
-            }
-            .onScrollPhaseChange { _, phase in
-                if phase == .idle { shrink?.settle() }
-            }
-    }
-}
-
-extension View {
-    func shrinksTabBar() -> some View {
-        modifier(ShrinksTabBar())
+            .offset(y: -progress * height)
+            .frame(height: height, alignment: .top)
+            .clipped()
+            .allowsHitTesting(progress < 0.5)
+            .accessibilityHidden(progress >= 1)
     }
 }
 

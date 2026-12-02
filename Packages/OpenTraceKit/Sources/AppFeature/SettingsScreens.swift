@@ -258,13 +258,10 @@ struct AccountInfoScreen: View {
     private var avatarPicker: some View {
         let shownPhoto = picked ?? localPhoto
         let remoteURL = shownPhoto == nil ? content.profile?.photoURL : nil
+        let avatar = XAvatar(size: 96, photo: shownPhoto, photoURL: remoteURL)
         return VStack(spacing: 8) {
             PhotosPicker(selection: $photoItem, matching: .images) {
-                XAvatar(
-                    size: 96,
-                    photo: shownPhoto,
-                    photoURL: remoteURL
-                )
+                avatar
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "camera.circle.fill")
                         .font(.system(size: 28))

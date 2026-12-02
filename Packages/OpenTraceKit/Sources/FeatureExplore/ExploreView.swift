@@ -123,7 +123,6 @@ public struct ExploreView: View {
     @State private var locateToken = 0
     @State private var hereName = ""
     @State private var didCenterOnUser = false
-    @State private var sheetAtTop = true
     /// How far the finger has pulled the sheet. Positive lowers it.
     @State private var sheetDrag: CGFloat = 0
     @State private var sheetDragActive = false
@@ -563,16 +562,21 @@ public struct ExploreView: View {
             }
             .padding(.bottom, 12)
             .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: sheetContentKey)
+            .background(alignment: .top) {
+                Color.clear
+                    .frame(height: 1)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        proxy.frame(in: .named("mapPanelScroll")).minY >= -1
+                    } action: { atTop in
+                        tapGate.sheetAtTop = atTop
+                    }
+            }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
+        .coordinateSpace(name: "mapPanelScroll")
         .scrollDisabled(sheetDrag > 0 || (detent != .full && place == nil))
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top <= 1
-        } action: { _, atTop in
-            sheetAtTop = atTop
-        }
     }
 
     /// The sheet follows the finger, then rests at the short bar, halfway, or fully open.
@@ -581,7 +585,7 @@ public struct ExploreView: View {
             .onChanged { value in
                 let dy = value.translation.height
                 if abs(value.translation.width) > abs(dy), !sheetDragActive { return }
-                if detent == .full || place != nil, !sheetAtTop, !sheetDragActive { return }
+                if detent == .full || place != nil, !tapGate.sheetAtTop, !sheetDragActive { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 tapGate.dragging = true

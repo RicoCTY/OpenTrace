@@ -777,7 +777,7 @@ struct PlannerScreen: View {
     /// Voice recording replaces this row with the hold hint. Typing leaves the buttons in place.
     private func setPromptsShown(_ shown: Bool) {
         guard promptsShown != shown else { return }
-        var transaction = Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.1))
+        let transaction = Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.1))
         withTransaction(transaction) { promptsShown = shown }
     }
 

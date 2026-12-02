@@ -122,21 +122,17 @@ struct ProfileScreen: View {
                 routeGrid
             }
             .padding(.bottom, 24)
-            .offset(y: showsTitleBar ? -barChrome.progress * titleBarHeight : 0)
+            .chromeOffset(barChrome, travel: showsTitleBar ? titleBarHeight : 0)
         }
         .scrollIndicators(.hidden)
         .safeAreaPadding(.top, showsTitleBar ? titleBarHeight : 0)
-        .shrinksTabBar()
-        .tracksHomeChrome(barChrome, active: showsTitleBar, distance: titleBarHeight)
+        .tracksHomeChrome(barChrome, active: showsTitleBar, distance: titleBarHeight, shrinksTabBar: true)
         .overlay(alignment: .top) {
             if showsTitleBar {
-                titleBar
-                    .background(Theme.surface)
-                    .offset(y: -barChrome.progress * titleBarHeight)
-                    .frame(height: titleBarHeight, alignment: .top)
-                    .clipped()
-                    .allowsHitTesting(barChrome.progress < 0.5)
-                    .accessibilityHidden(barChrome.progress >= 1)
+                ChromeSlideBar(chrome: barChrome, height: titleBarHeight) {
+                    titleBar
+                        .background(Theme.surface)
+                }
             }
         }
         // Keep the status bar solid once the header slides away.
